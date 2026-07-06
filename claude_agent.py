@@ -211,6 +211,16 @@ HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "huma
 MEMORY_FILE = "antibody_memory.json"
 LICHEN_WEIGHTS = "/scratch/fast/ziv/ABagent/models/lichen_model_weights.pt"
 
+# Hu-mAb (Marks et al., 2021) ships inside the SAbBox container (same image as
+# TAP) but its trained Random-Forest models are NOT baked in — the container
+# resolves them from <humab pkg>/dat, which is empty. We keep the .pkl models on
+# disk and bind-mount them into that path at run time. Directory must contain
+# hv1-7.pkl, kv1-6.pkl, lv1-10.pkl and kappa_lambda_classifier_100.pkl.
+HUMAB_MODELS_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "sabbox_local", "data", "humab_models"
+)
+HUMAB_DAT_IN_CONTAINER = "/sabdab-sabpred/code/lib/python/humab/dat"
+
 
 # =============================================================================
 # TOOL EXECUTION FUNCTIONS
@@ -1060,6 +1070,179 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
 
     except subprocess.TimeoutExpired:
         return {"success": False, "error": f"Timeout - TAP analysis exceeded {timeout}s"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def _parse_humab_scores_txt(path: str) -> dict:
+    """Parse a Hu-mAb '<name>.scores.<chain>.txt' file.
+
+    File format (fixed columns):
+        V-gene    Score     Threshold Classification
+        hv1       0.000     0.725     NOT HUMAN
+        ...
+    Returns per-V-gene scores plus a chain-level summary. A chain is considered
+    human by Hu-mAb if ANY V-gene score meets its threshold; the reported
+    best V-gene is the one with the largest (score - threshold) margin.
+    """
+    scores = {}
+    with open(path) as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) < 4 or parts[0].lower() == "v-gene":
+                continue
+            vgene = parts[0]
+            try:
+                score = float(parts[1])
+                threshold = float(parts[2])
+            except ValueError:
+                continue
+            classification = " ".join(parts[3:]).upper()
+            scores[vgene] = {
+                "score": score,
+                "threshold": threshold,
+                "human": classification == "HUMAN",
+                "margin": round(score - threshold, 4),
+            }
+
+    if not scores:
+        return {"scores": {}, "is_human": None, "best_vgene": None,
+                "best_score": None, "best_margin": None}
+
+    best_vgene = max(scores, key=lambda v: scores[v]["margin"])
+    return {
+        "scores": scores,
+        "is_human": any(v["human"] for v in scores.values()),
+        "best_vgene": best_vgene,
+        "best_score": scores[best_vgene]["score"],
+        "best_threshold": scores[best_vgene]["threshold"],
+        "best_margin": scores[best_vgene]["margin"],
+    }
+
+
+def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
+                      score_only: bool = True, vgene_h: str = None, vgene_l: str = None,
+                      threshold_h: float = None, threshold_l: float = None) -> dict:
+    """Execute Hu-mAb (Marks et al., 2021) humanness scoring / humanisation.
+
+    Runs the Hu-mAb CLI inside the SAbBox singularity image (same container as
+    TAP), bind-mounting the on-disk Random-Forest models into the package's
+    dat/ directory.
+
+    score_only=True (default): return per-V-gene humanness scores + thresholds +
+        classification for each supplied chain. This is the humanness CHECK used
+        alongside humatch_classify in Step 2.
+    score_only=False: run the full iterative humanisation and return the
+        humanised heavy/light sequences plus mutation counts.
+
+    Modes:
+        heavy and/or light may be supplied; at least one is required.
+        vgene_h / vgene_l force a target V-gene RF model (else Hu-mAb picks the
+        best-scoring V-gene). threshold_h / threshold_l override the humanised
+        score threshold (humanise mode only).
+    """
+    if not heavy and not light:
+        return {"success": False, "error": "Provide at least one of heavy / light"}
+
+    sing_env = os.environ.copy()
+    if os.path.isdir("/opt/host-libs"):
+        sing_env["LD_LIBRARY_PATH"] = "/opt/host-libs:" + sing_env.get("LD_LIBRARY_PATH", "")
+
+    try:
+        result = subprocess.run(["singularity", "--version"], capture_output=True, text=True, timeout=10, env=sing_env)
+        if result.returncode != 0:
+            return {"success": False, "error": f"Singularity not available: {result.stderr}"}
+    except FileNotFoundError:
+        return {"success": False, "error": "Singularity not installed"}
+    except Exception as e:
+        return {"success": False, "error": f"Singularity check failed: {e}"}
+
+    if not os.path.exists(TAP_SINGULARITY_IMAGE):
+        return {"success": False, "error": f"SAbBox Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
+    if not os.path.isdir(HUMAB_MODELS_DIR):
+        return {"success": False, "error": f"Hu-mAb models directory not found at {HUMAB_MODELS_DIR}"}
+    if not os.path.exists(os.path.join(HUMAB_MODELS_DIR, "hv1.pkl")):
+        return {"success": False, "error": f"Hu-mAb RF models (e.g. hv1.pkl) missing in {HUMAB_MODELS_DIR}"}
+
+    # Sanitise the run name so it can't escape the output dir.
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name) or "humab"
+
+    try:
+        from datetime import datetime
+        output_path = Path(f"humab_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}")
+        output_path.mkdir(exist_ok=True, parents=True)
+
+        bind_args = [
+            "--bind", f"{os.path.abspath(HUMAB_MODELS_DIR)}:{HUMAB_DAT_IN_CONTAINER}:ro",
+            "--bind", f"{output_path.absolute()}:/output",
+        ]
+
+        humab_args = ["Hu-mAb", "--name", safe_name, "--output", "/output"]
+        if heavy:
+            humab_args += ["--h_seq", heavy]
+        if light:
+            humab_args += ["--l_seq", light]
+        if score_only:
+            humab_args.append("--score_only")
+        if vgene_h:
+            humab_args += ["--vgene_h", vgene_h]
+        if vgene_l:
+            humab_args += ["--vgene_l", vgene_l]
+        if threshold_h is not None:
+            humab_args += ["--threshold_h", str(threshold_h)]
+        if threshold_l is not None:
+            humab_args += ["--threshold_l", str(threshold_l)]
+
+        # Scoring is fast (~10-20s). Humanisation iterates residue-by-residue and
+        # can take several minutes on heavily non-human inputs.
+        timeout = 180 if score_only else 1800
+
+        result = subprocess.run(
+            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + humab_args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=sing_env,
+        )
+
+        if result.returncode != 0:
+            return {"success": False, "error": result.stderr, "stdout": result.stdout}
+
+        output_files = [str(f) for f in output_path.glob("*")]
+        out = {
+            "success": True,
+            "mode": "score" if score_only else "humanise",
+            "output_dir": str(output_path.absolute()),
+            "output_files": output_files,
+        }
+
+        if score_only:
+            if heavy:
+                hp = output_path / f"{safe_name}.scores.heavy.txt"
+                out["heavy"] = _parse_humab_scores_txt(str(hp)) if hp.exists() else {"error": "score file not produced"}
+            if light:
+                lp = output_path / f"{safe_name}.scores.light.txt"
+                out["light"] = _parse_humab_scores_txt(str(lp)) if lp.exists() else {"error": "score file not produced"}
+        else:
+            # Humanised sequences are printed to stdout; the .txt files hold the
+            # full mutation report and are returned as artifacts.
+            for chain_key, label, orig in (("humanised_heavy", "heavy", heavy),
+                                           ("humanised_light", "light", light)):
+                if not orig:
+                    continue
+                m = re.search(rf"Humanised sequence \({label} chain\):\s*([A-Z]+)", result.stdout)
+                seq = m.group(1) if m else None
+                out[chain_key] = seq
+                mut_key = "mutations_h" if label == "heavy" else "mutations_l"
+                if seq and len(seq) == len(orig):
+                    out[mut_key] = sum(1 for a, b in zip(orig, seq) if a != b)
+                else:
+                    out[mut_key] = None
+
+        return out
+
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": f"Timeout - Hu-mAb exceeded {timeout}s"}
     except Exception as e:
         return {"success": False, "error": str(e)}
 

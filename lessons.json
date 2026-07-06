@@ -1,6 +1,18 @@
 {
   "lessons": [
     {
+      "tool": "run_humab",
+      "lesson": "Hu-mAb lives inside sabbox.sif (same image as TAP) but its Random-Forest models are NOT baked into the container — the humab package resolves them from /sabdab-sabpred/code/lib/python/humab/dat, which is empty. execute_run_humab bind-mounts sabbox_local/data/humab_models there. If you see FileNotFoundError for hv1.pkl or 'Kappa lambda classifier model file not available!', the models dir is missing or not bound.",
+      "added": "2026-07-06",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "In score mode Hu-mAb's built-in kappa/lambda classifier can mislabel a kappa light chain as lambda (observed on CD28 and trastuzumab kappa lights — both scored only against lv* V-genes). The humab source itself is inconsistent about which predict() index means kappa. Treat the light-chain V-gene FAMILY as advisory; do not switch kappa/lambda on Hu-mAb's call alone. Heavy-chain scoring is reliable (trastuzumab -> hv3 0.965).",
+      "added": "2026-07-06",
+      "confidence": "high"
+    },
+    {
       "tool": "run_lichen",
       "lesson": "n>=15 can hang or run >15 min even without filtering when GPU/CPU is shared; run in smaller chunks (n=5-10) and split across multiple calls. Reference estimate of ~45s is optimistic under contention.",
       "added": "2026-04-14",

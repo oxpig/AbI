@@ -36,6 +36,12 @@ execute_humatch_humanise(heavy=None, light=None, csv_file=None, heavy_col="heavy
 # Single: -> humanized_heavy, humanized_light, cnn_h, cnn_l, cnn_p, edits
 # Batch: csv_file -> output CSV
 
+execute_run_humab(heavy=None, light=None, name="humab", score_only=True, vgene_h=None, vgene_l=None, threshold_h=None, threshold_l=None) -> dict  # runs in sabbox.sif (like TAP) | score ~15s | humanise: minutes (RF-based, scales with #mutations needed; slower without a free GPU)
+# Hu-mAb (Marks et al. 2021): per-V-gene Random-Forest humanness scoring + humanisation. Runs INSIDE the SAbBox container (same image as TAP); the RF models are bind-mounted from sabbox_local/data/humab_models — no venv install.
+# score_only=True (DEFAULT — the humanness CHECK): per chain -> {is_human, best_vgene, best_score, best_threshold, best_margin, scores:{vgene:{score,threshold,human,margin}}}. A chain is "human" to Hu-mAb if ANY V-gene score >= that V-gene's threshold. Heavy or light alone is allowed.
+# score_only=False (humanisation): iterative residue substitution -> humanised_heavy, humanised_light, mutations_h, mutations_l. vgene_h/vgene_l force a target V-gene RF model; threshold_h/threshold_l override the humanised-score thresholds. CDR-preserving (framework mutations only), like humatch_humanise.
+# NOTE: Hu-mAb's built-in kappa/lambda classifier can mislabel kappa light chains as lambda in score mode — treat the light-chain V-gene *family* as advisory. Humatch remains the humanness priority; Hu-mAb is the complementary second signal.
+
 execute_predict_structure(heavy=None, light=None, output_name=None, antibodies=None) -> dict  # GPU | ~2.9 GB | ~14s
 # Single: heavy + light -> pdb_file
 # Batch: antibodies=[{name, heavy, light}, ...] -> output_dir with PDBs
@@ -162,10 +168,22 @@ Run `anarci_number` on both chains.
 
 ### Step 2: Humanize
 
-Run `humatch_classify` to assess humanness (CNN_H, CNN_L, CNN_P: 0-1).
-Thresholds: <0.5 low, 0.5-0.8 moderate, >0.8 good, >0.9 excellent.
+**Assess humanness with BOTH tools — this is mandatory for the first humanization step.** Humatch is the priority signal; Hu-mAb is the required complementary second signal.
 
-If CNN_H or CNN_L < 0.5: humanize with `humatch_humanise`. `humatch_humanise` modifies framework regions to resemble human germline while preserving CDRs (especially CDR-H3).
+1. **`humatch_classify` (priority)** → CNN_H, CNN_L, CNN_P (0-1). Thresholds: <0.5 low, 0.5-0.8 moderate, >0.8 good, >0.9 excellent.
+2. **`run_humab` (score_only=True)** → per-V-gene Random-Forest humanness for each chain, with `is_human`, `best_vgene`, `best_score` vs its `best_threshold`. Hu-mAb calls a chain human when any V-gene clears its threshold.
+
+**Acceptance gate — BOTH tools must agree the sequence is human. Humatch alone is NOT enough.**
+- **Both call it human** → accept (no humanization needed for that chain).
+- **They disagree** (one says human, the other not) → the sequence is **not** acceptable. Do **not** pass it on Humatch's score alone — keep humanizing.
+- **Both call it non-human** → humanize.
+- Light-chain kappa/lambda family from Hu-mAb is advisory only (see the tool NOTE) — do not switch kappa↔lambda on Hu-mAb's family call alone.
+
+**Humanization when a chain fails the gate:**
+- Generate humanized candidates with **`humatch_humanise`** (priority). When Hu-mAb flagged the chain, **also** run **`run_humab(score_only=False)`** to get Hu-mAb's own humanized output. `humatch_humanise`/`run_humab` both modify framework regions to resemble human germline while preserving CDRs (especially CDR-H3); `vgene_h`/`vgene_l` can target a specific V-gene family (e.g. Hu-mAb's `best_vgene`).
+- **Re-score every humanized candidate with BOTH tools** and keep only those both tools now call human.
+- **If Hu-mAb's humanized output is better** (clears both tools / more human) → use it.
+- **If Hu-mAb's humanized output is not better**, and you need to stay close to parental → move on to the **next candidate that is closest to the parental** (fewest mutations vs parental) among those that pass both tools.
 
 **Framework diversity — use multiple therapeutic V-gene families:**
 1. Run `humatch_humanise` with default settings (auto-selected V-gene)
