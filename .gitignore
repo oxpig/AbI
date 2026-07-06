@@ -1,0 +1,40 @@
+# ---- Environments / caches ----
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# ---- Container images (too large for GitHub) ----
+*.sif
+
+# ---- Large / generated data & outputs ----
+outputs/
+output/
+models/
+tmp/
+sabbox_local/
+*_output_*/
+structures_batch_*/
+
+# ---- Third-party / vendored packages (own upstream repos) ----
+ITsFlexible/
+pdbfixer/
+
+# ---- Generated result artifacts ----
+*.pdb
+*.parquet
+*.log
+*.status
+results_*.csv
+*_optimization_report.txt
+baseline_agent_optimization_report.txt
+final_pool.json
+new_candidates.json
+replacement_candidates.json
+pool_humatch_raw.json
+
+# ---- OS / editor cruft ----
+.DS_Store
+*.swp

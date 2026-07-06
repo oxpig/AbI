@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(PYTHONPATH=/scratch/fast/ziv/ABagent python:*)",
+      "Bash(PYTHONPATH=/scratch/fast/ziv/ABagent python3:*)",
+      "Bash(ls:*)",
+      "Bash(sort:*)",
+      "Bash(python3:*)",
+      "Bash(grep:*)",
+      "Bash(PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python:*)",
+      "Bash(/scratch/fast/ziv/ABagent/venv/bin/python:*)",
+      "Bash(export RUN_DIR=/scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-03-30/benchmark_case_4_1)",
+      "Read(//scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-03-30/benchmark_case_4_1/**)",
+      "Bash(python -c ':*)",
+      "Bash(nvidia-smi)",
+      "Bash(wait:*)",
+      "Bash(timeout 120 bash -c 'PYTHONPATH=/scratch/fast/ziv/ABagent python -c \":*)",
+      "Bash([ -f /tmp/lichen_output.json ])",
+      "Read(//tmp/**)",
+      "Bash(awk -F',' 'NR>1 {print NR, $19, $20, $21}' /scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-04-14/benchmark_case_22/results_case_22_round_2.csv)"
+    ]
+  }
+}

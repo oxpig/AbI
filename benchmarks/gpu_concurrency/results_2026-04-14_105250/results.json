@@ -1,0 +1,242 @@
+{
+  "serial_each": [
+    {
+      "scenario": "serial_each_trial1",
+      "wall_time": 41.46,
+      "jobs": [
+        {
+          "tool": "antifold",
+          "start": 1776160370.194627,
+          "end": 1776160377.6540308,
+          "duration": 7.46,
+          "returncode": 0,
+          "ok": true,
+          "log": "antifold_1776160370194.log"
+        },
+        {
+          "tool": "humatch_humanise",
+          "start": 1776160377.6555855,
+          "end": 1776160392.8373184,
+          "duration": 15.18,
+          "returncode": 0,
+          "ok": true,
+          "log": "humatch_humanise_1776160377655.log"
+        },
+        {
+          "tool": "ablang2_score",
+          "start": 1776160392.8377562,
+          "end": 1776160396.6630502,
+          "duration": 3.83,
+          "returncode": 0,
+          "ok": true,
+          "log": "ablang2_score_1776160392837.log"
+        },
+        {
+          "tool": "predict_structure",
+          "start": 1776160396.6651447,
+          "end": 1776160403.8372424,
+          "duration": 7.17,
+          "returncode": 0,
+          "ok": true,
+          "log": "predict_structure_1776160396664.log"
+        },
+        {
+          "tool": "lichen",
+          "start": 1776160403.8381376,
+          "end": 1776160411.6580656,
+          "duration": 7.82,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160403837.log"
+        }
+      ]
+    },
+    {
+      "scenario": "serial_each_trial2",
+      "wall_time": 33.63,
+      "jobs": [
+        {
+          "tool": "antifold",
+          "start": 1776160412.8635647,
+          "end": 1776160418.3693953,
+          "duration": 5.51,
+          "returncode": 0,
+          "ok": true,
+          "log": "antifold_1776160412863.log"
+        },
+        {
+          "tool": "humatch_humanise",
+          "start": 1776160418.3711176,
+          "end": 1776160429.3514657,
+          "duration": 10.98,
+          "returncode": 0,
+          "ok": true,
+          "log": "humatch_humanise_1776160418370.log"
+        },
+        {
+          "tool": "ablang2_score",
+          "start": 1776160429.3518758,
+          "end": 1776160432.150297,
+          "duration": 2.8,
+          "returncode": 0,
+          "ok": true,
+          "log": "ablang2_score_1776160429351.log"
+        },
+        {
+          "tool": "predict_structure",
+          "start": 1776160432.1521761,
+          "end": 1776160437.9915388,
+          "duration": 5.84,
+          "returncode": 0,
+          "ok": true,
+          "log": "predict_structure_1776160432151.log"
+        },
+        {
+          "tool": "lichen",
+          "start": 1776160437.9924145,
+          "end": 1776160446.4808357,
+          "duration": 8.49,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160437991.log"
+        }
+      ]
+    }
+  ],
+  "mixed_parallel_4": [
+    {
+      "scenario": "mixed_parallel_4_trial1",
+      "wall_time": 13.8,
+      "jobs": [
+        {
+          "tool": "ablang2_score",
+          "start": 1776160447.7053795,
+          "end": 1776160452.1983938,
+          "duration": 4.49,
+          "returncode": 0,
+          "ok": true,
+          "log": "ablang2_score_1776160447704.log"
+        },
+        {
+          "tool": "antifold",
+          "start": 1776160447.7034318,
+          "end": 1776160455.4540944,
+          "duration": 7.75,
+          "returncode": 0,
+          "ok": true,
+          "log": "antifold_1776160447702.log"
+        },
+        {
+          "tool": "predict_structure",
+          "start": 1776160447.710022,
+          "end": 1776160456.7434483,
+          "duration": 9.03,
+          "returncode": 0,
+          "ok": true,
+          "log": "predict_structure_1776160447709.log"
+        },
+        {
+          "tool": "humatch_humanise",
+          "start": 1776160447.7044594,
+          "end": 1776160461.4985433,
+          "duration": 13.79,
+          "returncode": 0,
+          "ok": true,
+          "log": "humatch_humanise_1776160447703.log"
+        }
+      ]
+    },
+    {
+      "scenario": "mixed_parallel_4_trial2",
+      "wall_time": 12.31,
+      "jobs": [
+        {
+          "tool": "ablang2_score",
+          "start": 1776160462.705877,
+          "end": 1776160467.9115796,
+          "duration": 5.21,
+          "returncode": 0,
+          "ok": true,
+          "log": "ablang2_score_1776160462705.log"
+        },
+        {
+          "tool": "antifold",
+          "start": 1776160462.7038841,
+          "end": 1776160469.5946114,
+          "duration": 6.89,
+          "returncode": 0,
+          "ok": true,
+          "log": "antifold_1776160462703.log"
+        },
+        {
+          "tool": "predict_structure",
+          "start": 1776160462.713153,
+          "end": 1776160472.1444929,
+          "duration": 9.43,
+          "returncode": 0,
+          "ok": true,
+          "log": "predict_structure_1776160462712.log"
+        },
+        {
+          "tool": "humatch_humanise",
+          "start": 1776160462.7047384,
+          "end": 1776160475.0095224,
+          "duration": 12.3,
+          "returncode": 0,
+          "ok": true,
+          "log": "humatch_humanise_1776160462704.log"
+        }
+      ]
+    }
+  ],
+  "lichen_collision_2x": [
+    {
+      "scenario": "lichen_collision_2x_trial1",
+      "wall_time": 9.37,
+      "jobs": [
+        {
+          "tool": "lichen",
+          "start": 1776160476.2240562,
+          "end": 1776160483.776655,
+          "duration": 7.55,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160476223.log"
+        },
+        {
+          "tool": "lichen",
+          "start": 1776160476.2233393,
+          "end": 1776160485.591294,
+          "duration": 9.37,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160476222.log"
+        }
+      ]
+    },
+    {
+      "scenario": "lichen_collision_2x_trial2",
+      "wall_time": 8.73,
+      "jobs": [
+        {
+          "tool": "lichen",
+          "start": 1776160486.7978516,
+          "end": 1776160494.6320217,
+          "duration": 7.83,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160486797.log"
+        },
+        {
+          "tool": "lichen",
+          "start": 1776160486.7969987,
+          "end": 1776160495.5245245,
+          "duration": 8.73,
+          "returncode": 0,
+          "ok": true,
+          "log": "lichen_1776160486796.log"
+        }
+      ]
+    }
+  ]
+}

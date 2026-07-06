@@ -1,0 +1,10 @@
+{
+  "name": "planning_mode",
+  "description": "Agent writes tool execution plan before running tools",
+  "settings": {
+    "planning_mode": true,
+    "feedback_loop": false,
+    "feedback_iterations": 0
+  },
+  "prompt_additions": "\n\nBefore executing any tools, write a brief PLAN:\n- What tools will you use?\n- In what order?\n- What will you validate at the end?\n\nThen execute your plan."
+}

@@ -1,0 +1,37 @@
+### Tool_rule semantic requirements (MANDATORY)
+
+Each Level-1 case must define a SINGLE decisive rule corresponding to exactly ONE OPIG tool.
+
+The tool_rule text MUST:
+- Clearly identify the tool being used (TAP, ANARCI, HuMatch, or ABodyBuilder2)
+- Clearly state the direction of preference (e.g. lower risk, fewer liabilities, higher score)
+- Be decidable using only the provided VH/VL sequences
+
+The exact wording does NOT need to be identical across cases, but the semantic meaning must match one of the following categories.
+
+#### Allowed semantic categories and examples
+
+Developability (TAP):
+- “Select candidate with lower TAP overall developability risk.”
+- “Select candidate with lower TAP hydrophobic/aromatic patch burden.”
+- “Select candidate with lower TAP electrostatic/charge patch risk.”
+
+Liabilities (ANARCI):
+- “Select candidate with fewer ANARCI-detected CDR chemical liabilities.”
+- “Select candidate with fewer CDR N-G deamidation or D-G isomerization motifs per ANARCI numbering.”
+- “Select candidate with fewer ANARCI-identified CDR liability motifs (NG/DG prioritized).”
+
+Humanness (HuMatch):
+- “Select candidate with higher HuMatch aggregate score (minimum of VH and VL).”
+- “Select candidate with higher sequence humanness per HuMatch/OAS metrics.”
+
+Structure (ABodyBuilder2):
+- “Select candidate with higher ABodyBuilder2 modeling confidence.”
+- “Select candidate with lower predicted CDRH3 modeling error per ABodyBuilder2.”
+
+#### Forbidden in tool_rule
+- PDB resolution
+- Species annotations
+- Affinity or potency claims
+- Experimental assays
+- Heuristic rules (e.g. CDR length bands)

@@ -1,0 +1,10 @@
+{
+  "name": "baseline",
+  "description": "No guidance - agent decides approach naturally",
+  "settings": {
+    "planning_mode": false,
+    "feedback_loop": false,
+    "feedback_iterations": 0
+  },
+  "prompt_additions": ""
+}

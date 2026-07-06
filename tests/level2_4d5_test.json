@@ -1,0 +1,31 @@
+{
+  "benchmark_name": "Level2_4D5_Optimization",
+  "version": "1.0",
+  "description": "Single case optimization test for Murine 4D5 (Trastuzumab precursor)",
+  "test_cases": [
+    {
+      "case_id": "L2_4D5_HUMANIZATION",
+      "category": "Optimization",
+      "optimize": ["humanness", "developability"],
+      "tool_rule": "Optimize humanness and developability while preserving antigen binding.",
+      "constraints": [
+        "CDR regions should be preserved or minimally modified to maintain binding.",
+        "No insertions or deletions that would disrupt the antibody fold.",
+        "Output multiple candidate sequences for experimental evaluation."
+      ],
+      "starting_sequence": {
+        "name": "Murine 4D5 (anti-HER2)",
+        "source": "Literature / Pre-Trastuzumab",
+        "VH": "EVQLQQSGPELVKPGASVKISCKASGYTFTDYTIHWVKQRPGQGLEWIGRIYPTNGYTRYDPKFKDKATLTVDKSSSTVYMELSSLTSEDTAVYYCSRWGGDGFYAMDYWGQGTTLTVSS",
+        "VL": "DIQMTQSPSSLSASVGDRVTITCRASQDVNTAVAWYQQKPGKAPKLLIYSASFLESGVPSRFSGSRSGTDFTLTISSLQPEDFATYYCQQHYTTPPTFGQGTKVEIK"
+      },
+      "reference_sequence": {
+        "name": "Trastuzumab (Herceptin)",
+        "source": "IMGT / Thera-SAbDab",
+        "VH": "EVQLVESGGGLVQPGGSLRLSCAASGFNIKDTYIHWVRQAPGKGLEWVARIYPTNGYTRYADSVKGRFTISADTSKNTAYLQMNSLRAEDTAVYYCSRWGGDGFYAMDYWGQGTLVTVSS",
+        "VL": "DIQMTQSPSSLSASVGDRVTITCRASQDVNTAVAWYQQKPGKAPKLLIYSASFLYSGVPSRFSGSRSGTDFTLTISSLQPEDFATYYCQQHYTTPPTFGQGTKVEIK"
+      },
+      "ground_truth_definition": "Reference is Trastuzumab - a successfully humanized therapeutic. Agent output should approach or exceed reference properties."
+    }
+  ]
+}

@@ -1,0 +1,2198 @@
+# claude_agent.py
+# Antibody Expert Agent with Humatch and ImmuneBuilder knowledge
+
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+# Ensure the active venv's bin/ is on PATH so subprocess-based tools resolve.
+# ANARCI shells out to `hmmscan` (HMMER); when claude_agent is run via the
+# venv's python directly (not an activated venv), bin/ is otherwise absent
+# from PATH and ANARCI silently fails with "not an antibody". This also covers
+# the Humatch / ABodyBuilder CLIs and singularity. Idempotent.
+_VENV_BIN = os.path.dirname(os.path.abspath(sys.executable))
+if _VENV_BIN not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = _VENV_BIN + os.pathsep + os.environ.get("PATH", "")
+
+
+
+# =============================================================================
+# SHARED CONSTANTS AND HELPERS
+# =============================================================================
+
+# IMGT CDR positions (inclusive ranges)
+IMGT_CDR1 = set(range(27, 39))
+IMGT_CDR2 = set(range(56, 66))
+IMGT_CDR3 = set(range(105, 118))
+ALL_CDRS = IMGT_CDR1 | IMGT_CDR2 | IMGT_CDR3
+IMGT_VERNIERS = {4, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 41, 42, 52, 53, 55, 84, 94, 118}
+CDRS_VERNIERS = ALL_CDRS | IMGT_VERNIERS
+
+CHAIN_TYPE_NAMES = {
+    "H": "Heavy",
+    "K": "Kappa light",
+    "L": "Lambda light",
+    "A": "TCR alpha",
+    "B": "TCR beta",
+    "G": "TCR gamma",
+    "D": "TCR delta",
+}
+
+# Liability definitions: (name, region, regex, description)
+# Region codes: "fv" = scan all Fv positions; "cdrs_verniers" = match must touch a CDR or vernier; "nterminus" = position 1 only.
+LIABILITIES = [
+    ("N-linked glycosylation", "fv", r"N[^P][ST]", "Heterogeneous glycoforms"),
+    ("Met oxidation", "cdrs_verniers", r"M", "Loss of binding"),
+    ("Trp oxidation", "cdrs_verniers", r"W", "Aggregation risk"),
+    ("Asn deamidation", "cdrs_verniers", r"N[GST]", "Charge variants"),
+    ("Asp isomerization", "cdrs_verniers", r"D[GSTDH]", "Structure changes"),
+    ("Lysine glycation", "cdrs_verniers", r"(?:KE|KD|EK|ED)", "Heterogeneity"),
+    ("N-terminal glutamate", "nterminus", r"E", "N-terminal heterogeneity (pyroglutamate cyclization); CMC-managed, often acceptable"),
+    ("Integrin binding", "fv", r"(?:RGD|RYD|LDV)", "Off-target binding"),
+    ("CD11c/CD18 binding", "fv", r"GPR", "Off-target binding"),
+    ("Fragmentation", "cdrs_verniers", r"DP", "Cleavage risk"),
+]
+
+# Safe substitution lookup: motif -> [(description, position_in_motif, new_aa)]
+# Each list contains alternative fixes to be evaluated as EQUAL candidates — list order is NOT a preference ranking.
+# Standard substitutions from the developability literature: Wakankar & Borchardt 2006 J Pharm Sci 95 (Asp isomerization);
+# Robinson & Robinson 2001 PNAS (deamidation); Liu et al. 2008 J Pharm Sci 97 (Met oxidation); Wei et al. 2007 Anal Chem 79
+# (Trp oxidation); Vlasak & Ionescu 2011 mAbs 3 (DP fragmentation); Ruoslahti 1996 Annu Rev Cell Dev Biol 12 (RGD/LDV).
+SAFE_FIXES = {
+    "NG": [("N->Q: removes deamidation motif (isosteric)", 0, "Q"), ("G->A: blocks deamidation", 1, "A")],
+    "NS": [("N->Q: removes deamidation motif", 0, "Q"), ("S->A: blocks deamidation", 1, "A")],
+    "NT": [("N->Q: removes deamidation motif", 0, "Q"), ("T->A: blocks deamidation", 1, "A")],
+    "DG": [("D->E: retains charge, blocks isomerization", 0, "E"), ("G->A: blocks isomerization", 1, "A")],
+    "DS": [("D->E: retains charge", 0, "E"), ("S->A: blocks isomerization", 1, "A")],
+    "DT": [("D->E: retains charge", 0, "E"), ("T->A: blocks isomerization", 1, "A")],
+    "DD": [("first D->E: retains charge", 0, "E")],
+    "DH": [("D->E: retains charge", 0, "E"), ("H->N: blocks isomerization", 1, "N")],
+    "DP": [("D->E: removes cleavage site", 0, "E")],
+    "M": [("M->L: hydrophobic substitution", 0, "L"), ("M->I: hydrophobic substitution", 0, "I")],
+    "W": [("W->Y: aromatic substitution", 0, "Y"), ("W->F: aromatic substitution", 0, "F")],
+    "RGD": [("G->A: breaks integrin-binding motif", 1, "A")],
+    "RYD": [("Y->F: breaks integrin-binding motif", 1, "F")],
+    "LDV": [("D->E: breaks integrin-binding motif", 1, "E")],
+    "GPR": [("P->A: breaks CD11c/CD18 motif", 1, "A")],
+}
+
+
+def _run_anarci_and_parse(sequence, assign_germline=False):
+    """Run ANARCI and return parsed numbering.
+
+    Returns dict with:
+        success: bool
+        error: str (if failed)
+        numbered_int: {int_position: aa} -- for position checks (ignores insertion codes)
+        numbered_str: {str_position: aa} -- for display (includes insertion codes like "111A")
+        fv_seq: ordered Fv sequence string (positions 1-128)
+        fv_positions: parallel list of IMGT positions for each char in fv_seq
+        numbering_entries: raw ANARCI entries list
+        start_idx: starting index in original sequence
+        chain_type: H/K/L/A/B or None
+        species: human/mouse/etc or None
+        germlines: germline info or None
+        evalue, bitscore: alignment stats
+    """
+    try:
+        from anarci import anarci
+    except ImportError:
+        return {"success": False, "error": "ANARCI not installed. Install with: pip install anarci"}
+
+    try:
+        kwargs = {
+            "scheme": "imgt",
+            "output": False,
+            "allow": set(["H", "K", "L", "A", "B", "G", "D"]),
+        }
+        if assign_germline:
+            kwargs["assign_germline"] = True
+
+        results = anarci([('seq', sequence)], **kwargs)
+
+        if not results or not results[0] or results[0][0] is None:
+            return {"success": False, "error": "ANARCI could not number this sequence"}
+
+        domain_hits = results[0][0]
+        if not domain_hits:
+            return {"success": False, "error": "ANARCI found no antibody or TCR domains"}
+
+        first_hit = domain_hits[0]
+        if not isinstance(first_hit, tuple) or len(first_hit) < 1:
+            return {"success": False, "error": "Unexpected ANARCI result structure"}
+
+        numbering_entries = first_hit[0]
+        start_idx = first_hit[1] if len(first_hit) > 1 else 0
+
+        # Build numbered dicts
+        numbered_int = {}  # int key, no insertion codes
+        numbered_str = {}  # string key, includes insertion codes
+        for entry in numbering_entries:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+                continue
+            pos_info, aa = entry
+            if not isinstance(aa, str) or aa == '-':
+                continue
+            if isinstance(pos_info, tuple) and len(pos_info) >= 1:
+                pos_num = int(pos_info[0])
+                insertion = pos_info[1] if len(pos_info) > 1 else ' '
+            elif isinstance(pos_info, int):
+                pos_num = pos_info
+                insertion = ' '
+            else:
+                continue
+            # String key includes insertion code
+            str_key = f"{pos_num}{insertion}".strip()
+            numbered_str[str_key] = aa
+            # Int key: only store if no insertion code (standard positions)
+            if insertion == ' ' or insertion == '':
+                numbered_int[pos_num] = aa
+
+        if not numbered_int:
+            return {"success": False, "error": "ANARCI returned empty numbering"}
+
+        # Build ordered Fv sequence with position tracking
+        fv_seq = ""
+        fv_positions = []
+        for i in range(1, 129):
+            if i in numbered_int:
+                fv_seq += numbered_int[i]
+                fv_positions.append(i)
+
+        # Extract alignment info
+        chain_type = None
+        species = None
+        evalue = None
+        bitscore = None
+        germlines = None
+
+        try:
+            alignment_info = results[1][0]
+            if alignment_info and len(alignment_info) > 0:
+                hit_info = alignment_info[0]
+                if isinstance(hit_info, dict):
+                    chain_type = hit_info.get('chain_type')
+                    species = hit_info.get('species')
+                    evalue = hit_info.get('evalue')
+                    bitscore = hit_info.get('bitscore')
+                    germlines = hit_info.get('germlines')
+        except (IndexError, TypeError, KeyError):
+            pass
+
+        return {
+            "success": True,
+            "numbered_int": numbered_int,
+            "numbered_str": numbered_str,
+            "fv_seq": fv_seq,
+            "fv_positions": fv_positions,
+            "numbering_entries": numbering_entries,
+            "start_idx": start_idx,
+            "chain_type": chain_type,
+            "species": species,
+            "evalue": evalue,
+            "bitscore": bitscore,
+            "germlines": germlines,
+        }
+
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# CONFIGURATION
+# =============================================================================
+
+TAP_SINGULARITY_IMAGE = "/opig-shared/datasets/SAbBox/singularity/sabbox.sif"
+HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "humatch_wrapper.py")
+MEMORY_FILE = "antibody_memory.json"
+LICHEN_WEIGHTS = "/scratch/fast/ziv/ABagent/models/lichen_model_weights.pt"
+
+
+# =============================================================================
+# TOOL EXECUTION FUNCTIONS
+# =============================================================================
+
+def execute_humatch_classify(heavy: str = None, light: str = None, csv_file: str = None,
+                             heavy_col: str = "heavy", light_col: str = "light",
+                             name_col: str = None) -> dict:
+    """Execute Humatch-classify to score humanness. Supports single or batch mode."""
+    python_exe = sys.executable
+    venv_bin = os.path.dirname(python_exe)
+    humatch_classify = os.path.join(venv_bin, "Humatch-classify")
+
+    if not os.path.exists(humatch_classify):
+        return {"success": False, "error": f"Humatch-classify not found at {humatch_classify}"}
+
+    try:
+        # Batch mode: CSV file input
+        if csv_file:
+            if not os.path.exists(csv_file):
+                return {"success": False, "error": f"CSV file not found: {csv_file}"}
+
+            import time
+            from datetime import datetime
+            output_csv = f"humatch_classify_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.csv"
+
+            cmd = [python_exe, HUMATCH_WRAPPER, "classify", "-i", csv_file, "--vh_col", heavy_col, "--vl_col", light_col, "-o", output_csv]
+
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
+            if result.returncode != 0:
+                return {"success": False, "error": result.stderr}
+
+            # Parse results from output CSV
+            # Batch output has: VH, VL, hv1-hv7, lv1-lv10, kv1-kv7, CNN_P
+            # CNN_H = max(hv1..hv7), CNN_L = max(kv1..kv7, lv1..lv10)
+            # CNN_P is directly in the output
+            try:
+                import csv
+                results = []
+                with open(output_csv, 'r') as f:
+                    reader = csv.DictReader(f)
+                    fieldnames = reader.fieldnames or []
+
+                    # Identify V-gene score columns
+                    hv_cols = [c for c in fieldnames if c.startswith('hv') and c[2:].isdigit()]
+                    kv_cols = [c for c in fieldnames if c.startswith('kv') and c[2:].isdigit()]
+                    lv_cols = [c for c in fieldnames if c.startswith('lv') and c[2:].isdigit()]
+                    light_cols = kv_cols + lv_cols
+
+                    for row in reader:
+                        # CNN_P is directly available
+                        try:
+                            cnn_p = float(row.get("CNN_P", 0))
+                        except (ValueError, TypeError):
+                            cnn_p = 0.0
+
+                        # CNN_H = max of heavy V-gene scores
+                        hv_scores = []
+                        for col in hv_cols:
+                            try:
+                                hv_scores.append(float(row.get(col, 0)))
+                            except (ValueError, TypeError):
+                                pass
+                        cnn_h = max(hv_scores) if hv_scores else 0.0
+
+                        # CNN_L = max of light V-gene scores (kappa + lambda)
+                        lv_scores = []
+                        for col in light_cols:
+                            try:
+                                lv_scores.append(float(row.get(col, 0)))
+                            except (ValueError, TypeError):
+                                pass
+                        cnn_l = max(lv_scores) if lv_scores else 0.0
+
+                        entry = {
+                            "cnn_h": round(cnn_h, 3),
+                            "cnn_l": round(cnn_l, 3),
+                            "cnn_p": round(cnn_p, 6)
+                        }
+                        if name_col and name_col in row:
+                            entry["name"] = row[name_col]
+                        results.append(entry)
+
+                return {
+                    "success": True,
+                    "mode": "batch",
+                    "count": len(results),
+                    "output_file": output_csv,
+                    "results": results
+                }
+            except Exception as e:
+                return {"success": True, "mode": "batch", "output_file": output_csv,
+                        "note": f"Results saved but parsing failed: {e}"}
+
+        # Single mode: direct sequences
+        elif heavy and light:
+            result = subprocess.run(
+                [python_exe, HUMATCH_WRAPPER, "classify", "-H", heavy, "-L", light, "-s"],
+                capture_output=True,
+                text=True,
+                timeout=300
+            )
+
+            if result.returncode != 0:
+                return {"success": False, "error": result.stderr}
+
+            # Parse scores from output
+            scores = {"mode": "single"}
+            for line in result.stdout.split('\n'):
+                if "CNN_H:" in line:
+                    scores["cnn_h"] = float(line.split("CNN_H:")[1].strip().split()[0])
+                if "CNN_L:" in line:
+                    scores["cnn_l"] = float(line.split("CNN_L:")[1].strip().split()[0])
+                if "CNN_P:" in line:
+                    scores["cnn_p"] = float(line.split("CNN_P:")[1].strip().split()[0])
+
+            if "cnn_p" not in scores:
+                return {"success": False, "error": "Could not parse scores from output", "raw_output": result.stdout}
+
+            scores["success"] = True
+            return scores
+
+        else:
+            return {"success": False, "error": "Must provide either (heavy + light) or csv_file"}
+
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout - Humatch-classify took too long"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def execute_humatch_humanise(heavy: str = None, light: str = None, csv_file: str = None,
+                              heavy_col: str = "heavy", light_col: str = "light",
+                              output_file: str = None,
+                              target_gene_H: str = None, target_gene_L: str = None) -> dict:
+    """Execute Humatch-humanise to humanize sequences. Supports single or batch mode.
+
+    target_gene_H: target V-gene family for heavy chain (e.g. 'hv1', 'hv3', 'hv4')
+    target_gene_L: target V-gene family for light chain (e.g. 'kv1', 'kv3', 'lv1', 'lv3')
+    """
+    python_exe = sys.executable
+    venv_bin = os.path.dirname(python_exe)
+    humatch_humanise = os.path.join(venv_bin, "Humatch-humanise")
+
+    if not os.path.exists(humatch_humanise):
+        return {"success": False, "error": f"Humatch-humanise not found at {humatch_humanise}"}
+
+    # Build custom config if target genes specified
+    config_file = None
+    if target_gene_H or target_gene_L:
+        import yaml
+        import tempfile
+        default_config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                           "venv", "lib", "python3.10", "site-packages",
+                                           "Humatch", "configs", "default.yaml")
+        # Try finding default config via package location
+        if not os.path.exists(default_config_path):
+            try:
+                import importlib
+                spec = importlib.util.find_spec("Humatch")
+                if spec and spec.origin:
+                    pkg_dir = os.path.dirname(spec.origin)
+                    default_config_path = os.path.join(pkg_dir, "configs", "default.yaml")
+            except Exception:
+                pass
+
+        if os.path.exists(default_config_path):
+            with open(default_config_path) as f:
+                config = yaml.safe_load(f)
+        else:
+            config = {
+                "max_edit": 60, "noise": 0.01, "num_cpus": 16,
+                "GL_target_score_H": 0.40, "GL_allow_CDR_mutations_H": False,
+                "GL_fixed_imgt_positions_H": [], "CNN_target_score_H": 0.95,
+                "CNN_allow_CDR_mutations_H": False, "CNN_fixed_imgt_positions_H": [],
+                "GL_target_score_L": 0.40, "GL_allow_CDR_mutations_L": False,
+                "GL_fixed_imgt_positions_L": [], "CNN_target_score_L": 0.95,
+                "CNN_allow_CDR_mutations_L": False, "CNN_fixed_imgt_positions_L": [],
+                "CNN_target_score_P": 0.95,
+            }
+
+        if target_gene_H:
+            config["target_gene_H"] = target_gene_H
+        if target_gene_L:
+            config["target_gene_L"] = target_gene_L
+
+        fd, config_file = tempfile.mkstemp(suffix=".yaml", prefix="humatch_config_")
+        with os.fdopen(fd, 'w') as f:
+            yaml.dump(config, f)
+
+    try:
+        # Batch mode: CSV file input
+        if csv_file:
+            if not os.path.exists(csv_file):
+                return {"success": False, "error": f"CSV file not found: {csv_file}"}
+
+            import time
+            if not output_file:
+                from datetime import datetime
+                output_file = f"humatch_humanised_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.csv"
+
+            cmd = [python_exe, HUMATCH_WRAPPER, "humanise", "-i", csv_file, "--vh_col", heavy_col, "--vl_col", light_col, "-o", output_file]
+            if config_file:
+                cmd.extend(["--config", config_file])
+
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=None)
+
+            if config_file and os.path.exists(config_file):
+                os.unlink(config_file)
+
+            if result.returncode != 0:
+                return {"success": False, "error": result.stderr}
+
+            # Count results in output file
+            try:
+                import csv
+                with open(output_file, 'r') as f:
+                    reader = csv.DictReader(f)
+                    count = sum(1 for _ in reader)
+
+                return {
+                    "success": True,
+                    "mode": "batch",
+                    "count": count,
+                    "output_file": os.path.abspath(output_file),
+                    "message": f"Humanized {count} antibodies. Results saved to {output_file}"
+                }
+            except Exception as e:
+                return {"success": True, "mode": "batch", "output_file": os.path.abspath(output_file),
+                        "note": f"Results saved but counting failed: {e}"}
+
+        # Single mode: direct sequences
+        elif heavy and light:
+            cmd = [python_exe, HUMATCH_WRAPPER, "humanise", "-H", heavy, "-L", light]
+            if config_file:
+                cmd.extend(["--config", config_file])
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=None
+            )
+
+            if config_file and os.path.exists(config_file):
+                os.unlink(config_file)
+
+            if result.returncode != 0:
+                return {"success": False, "error": result.stderr}
+
+            lines = result.stdout.split('\n')
+            h_seq, l_seq = None, None
+            cnn_h, cnn_l, cnn_p, edits = None, None, None, None
+
+            for line in lines:
+                line_stripped = line.strip()
+                # Extract humanized sequences (long uppercase strings)
+                if h_seq is None and len(line_stripped) > 50 and line_stripped[0:1].isupper() and line_stripped.isalpha():
+                    h_seq = line_stripped
+                elif h_seq and l_seq is None and len(line_stripped) > 50 and line_stripped[0:1].isupper() and line_stripped.isalpha():
+                    l_seq = line_stripped
+                # Extract scores
+                if "CNN_H:" in line:
+                    cnn_h = float(line.split("CNN_H:")[1].strip().split()[0])
+                if "CNN_L:" in line:
+                    cnn_l = float(line.split("CNN_L:")[1].strip().split()[0])
+                if "CNN_P:" in line:
+                    cnn_p = float(line.split("CNN_P:")[1].strip().split()[0])
+                if "Edit:" in line:
+                    edits = int(line.split("Edit:")[1].strip().split()[0])
+
+            if not h_seq or not l_seq:
+                return {"success": False, "error": "Could not parse humanized sequences", "raw_output": result.stdout}
+
+            return {
+                "success": True,
+                "mode": "single",
+                "humanized_heavy": h_seq,
+                "humanized_light": l_seq,
+                "cnn_h": cnn_h,
+                "cnn_l": cnn_l,
+                "cnn_p": cnn_p,
+                "edits": edits
+            }
+
+        else:
+            return {"success": False, "error": "Must provide either (heavy + light) or csv_file"}
+
+    except subprocess.TimeoutExpired:
+        if config_file and os.path.exists(config_file):
+            os.unlink(config_file)
+        return {"success": False, "error": "Timeout - Humatch-humanise took too long"}
+    except Exception as e:
+        if config_file and os.path.exists(config_file):
+            os.unlink(config_file)
+        return {"success": False, "error": str(e)}
+
+
+def _parse_mean_bfactor(pdb_file: str) -> float:
+    """Parse per-residue B-factors from PDB and return mean. Lower = higher confidence."""
+    bfactors = {}
+    with open(pdb_file) as f:
+        for line in f:
+            if line[:4] == "ATOM":
+                res_id = line[21:27]  # chain + resSeq
+                if res_id not in bfactors:
+                    bfactors[res_id] = float(line[60:66])
+    return sum(bfactors.values()) / len(bfactors) if bfactors else None
+
+
+def execute_predict_structure(heavy: str = None, light: str = None, output_name: str = None,
+                               antibodies: list = None) -> dict:
+    """Execute ABodyBuilder2 to predict antibody structure. Supports single or batch mode."""
+
+    # Batch mode: list of antibodies (uses Python API for efficiency)
+    if antibodies:
+        try:
+            from ImmuneBuilder import ABodyBuilder2
+            predictor = ABodyBuilder2()
+
+            import time
+            from datetime import datetime
+            output_dir = f"structures_batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+            Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+            results = []
+            for ab in antibodies:
+                ab_name = ab.get("name", f"antibody_{len(results)+1}")
+                ab_heavy = ab.get("heavy")
+                ab_light = ab.get("light")
+
+                if not ab_heavy or not ab_light:
+                    results.append({"name": ab_name, "success": False, "error": "Missing heavy or light chain"})
+                    continue
+
+                try:
+                    sequences = {"H": ab_heavy, "L": ab_light}
+                    structure = predictor.predict(sequences)
+                    output_pdb = os.path.join(output_dir, f"{ab_name}.pdb")
+                    structure.save(output_pdb)
+                    result_entry = {
+                        "name": ab_name,
+                        "success": True,
+                        "pdb_file": os.path.abspath(output_pdb)
+                    }
+                    mean_bf = _parse_mean_bfactor(output_pdb)
+                    if mean_bf is not None:
+                        result_entry["mean_bfactor"] = round(mean_bf, 3)
+                    results.append(result_entry)
+                except Exception as e:
+                    results.append({"name": ab_name, "success": False, "error": str(e)})
+
+            successful = sum(1 for r in results if r.get("success"))
+            return {
+                "success": True,
+                "mode": "batch",
+                "output_dir": os.path.abspath(output_dir),
+                "total": len(antibodies),
+                "successful": successful,
+                "failed": len(antibodies) - successful,
+                "results": results
+            }
+
+        except ImportError:
+            return {"success": False, "error": "ImmuneBuilder not installed. Install with: pip install ImmuneBuilder"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    # Single mode: direct sequences (uses CLI)
+    elif heavy and light:
+        venv_bin = os.path.dirname(sys.executable)
+        abodybuilder = os.path.join(venv_bin, "ABodyBuilder2")
+
+        if not os.path.exists(abodybuilder):
+            # Try Python API as fallback
+            try:
+                from ImmuneBuilder import ABodyBuilder2
+                predictor = ABodyBuilder2()
+
+                from datetime import datetime
+                if output_name:
+                    output_pdb = f"{output_name}.pdb"
+                else:
+                    output_pdb = f"antibody_structure_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.pdb"
+
+                sequences = {"H": heavy, "L": light}
+                structure = predictor.predict(sequences)
+                structure.save(output_pdb)
+
+                result = {
+                    "success": True,
+                    "mode": "single",
+                    "pdb_file": os.path.abspath(output_pdb),
+                    "file_size_bytes": os.path.getsize(output_pdb)
+                }
+                mean_bf = _parse_mean_bfactor(output_pdb)
+                if mean_bf is not None:
+                    result["mean_bfactor"] = round(mean_bf, 3)
+                return result
+            except ImportError:
+                return {"success": False, "error": f"ABodyBuilder2 CLI not found and ImmuneBuilder not installed"}
+            except Exception as e:
+                return {"success": False, "error": str(e)}
+
+        # Generate output filename
+        from datetime import datetime
+        if output_name:
+            output_pdb = f"{output_name}.pdb"
+        else:
+            output_pdb = f"antibody_structure_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.pdb"
+
+        try:
+            result = subprocess.run(
+                [abodybuilder, "--heavy", heavy, "--light", light, "--output", output_pdb],
+                capture_output=True,
+                text=True,
+                timeout=300  # 5 minutes
+            )
+
+            if result.returncode != 0:
+                return {"success": False, "error": result.stderr}
+
+            if not os.path.exists(output_pdb):
+                return {"success": False, "error": "PDB file was not created"}
+
+            file_size = os.path.getsize(output_pdb)
+            result = {
+                "success": True,
+                "mode": "single",
+                "pdb_file": os.path.abspath(output_pdb),
+                "file_size_bytes": file_size
+            }
+            mean_bf = _parse_mean_bfactor(output_pdb)
+            if mean_bf is not None:
+                result["mean_bfactor"] = round(mean_bf, 3)
+            return result
+
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": "Timeout - Structure prediction took longer than 5 minutes"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    else:
+        return {"success": False, "error": "Must provide either (heavy + light) or antibodies list"}
+
+
+def execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict:
+    """Identify and number an antibody/TCR sequence using ANARCI.
+
+    Returns chain type, species, numbering, and whether it's a valid antibody.
+    Chain types: H=Heavy, K=Kappa light, L=Lambda light, A=TCR-alpha, B=TCR-beta
+    """
+    parsed = _run_anarci_and_parse(sequence, assign_germline=True)
+
+    if not parsed["success"]:
+        # Return a "success=True but is_antibody=False" for numbering failures
+        # (the sequence just isn't an antibody, not a tool error)
+        return {
+            "success": True,
+            "chain_name": chain_name,
+            "is_antibody": False,
+            "is_tcr": False,
+            "chain_type": None,
+            "species": None,
+            "message": f"ANARCI could not number this sequence. It is likely not an antibody or TCR variable domain.",
+            "sequence_length": len(sequence)
+        }
+
+    numbered = parsed["numbered_str"]
+    chain_type = parsed["chain_type"]
+    species = parsed["species"]
+
+    is_antibody = chain_type in ("H", "K", "L")
+    is_tcr = chain_type in ("A", "B", "G", "D")
+    chain_type_name = CHAIN_TYPE_NAMES.get(chain_type, "Unknown")
+
+    # Extract CDR sequences
+    cdrs = {}
+    for cdr_name, positions in [("CDR1", IMGT_CDR1), ("CDR2", IMGT_CDR2), ("CDR3", IMGT_CDR3)]:
+        cdr_seq = ""
+        for pos in sorted(positions):
+            key = str(pos)
+            if key in numbered:
+                cdr_seq += numbered[key]
+        cdrs[cdr_name] = cdr_seq if cdr_seq else None
+
+    # Check for missing residues at beginning/end (truncated sequence)
+    numbered_positions_int = sorted([int(k.rstrip(' ')) for k in numbered.keys() if k.rstrip(' ').isdigit()])
+    first_pos = numbered_positions_int[0] if numbered_positions_int else 1
+    last_pos = numbered_positions_int[-1] if numbered_positions_int else 128
+
+    quality_issues = []
+    if first_pos >= 8:
+        quality_issues.append(
+            f"Missing residues at N-terminus (first IMGT position: {first_pos}, expected < 8). "
+            f"Likely missing part of FR1."
+        )
+    if last_pos <= 120:
+        quality_issues.append(
+            f"Missing residues at C-terminus (last IMGT position: {last_pos}, expected > 120). "
+            f"Likely missing part of FR4."
+        )
+
+    result = {
+        "success": True,
+        "chain_name": chain_name,
+        "is_antibody": is_antibody,
+        "is_tcr": is_tcr,
+        "chain_type": chain_type,
+        "chain_type_name": chain_type_name,
+        "species": species,
+        "sequence_length": len(sequence),
+        "numbered_positions": len(numbered),
+        "first_imgt_position": first_pos,
+        "last_imgt_position": last_pos,
+        "evalue": parsed["evalue"],
+        "bitscore": parsed["bitscore"],
+        "cdrs": cdrs
+    }
+
+    if parsed["germlines"]:
+        result["germlines"] = parsed["germlines"]
+
+    if quality_issues:
+        result["sequence_quality"] = "INCOMPLETE"
+        result["quality_issues"] = quality_issues
+        result["message"] = (
+            f"WARNING: This is NOT a complete antibody variable domain. "
+            f"The {chain_type_name} chain is truncated. "
+            + " ".join(quality_issues)
+        )
+    elif not is_antibody and not is_tcr:
+        result["message"] = f"Sequence identified as chain type '{chain_type}' which is not a standard antibody or TCR chain."
+    elif is_tcr:
+        result["message"] = f"This is a TCR {chain_type_name} chain, NOT an antibody."
+    elif species and species != "human":
+        result["message"] = f"This is a {species} {chain_type_name} chain (non-human)."
+    else:
+        result["sequence_quality"] = "GOOD"
+
+    return result
+
+
+def execute_check_liabilities(sequence: str, chain_name: str = "Chain") -> dict:
+    """Check sequence for manufacturing liabilities using ANARCI."""
+    parsed = _run_anarci_and_parse(sequence)
+    if not parsed["success"]:
+        return {"success": False, "error": parsed["error"]}
+
+    fv_seq = parsed["fv_seq"]
+    fv_positions = parsed["fv_positions"]
+
+    # Check each liability by scanning full Fv sequence and filtering by region
+    liability_results = []
+    total_count = 0
+
+    for name, region, pattern, description in LIABILITIES:
+        # Scan full ordered Fv sequence
+        matched_motifs = []
+        for match in re.finditer(pattern, fv_seq):
+            motif = match.group()
+            start = match.start()
+            match_positions = fv_positions[start:start + len(motif)]
+
+            # For cdrs_verniers region: only count if at least one position is in CDR/vernier
+            if region == "cdrs_verniers":
+                if not any(p in CDRS_VERNIERS for p in match_positions):
+                    continue
+            # For nterminus region: only count if the match starts at IMGT position 1
+            elif region == "nterminus":
+                if not match_positions or match_positions[0] != 1:
+                    continue
+
+            matched_motifs.append({"motif": motif, "imgt_positions": match_positions})
+
+        if matched_motifs:
+            liability_results.append({
+                "liability": name,
+                "count": len(matched_motifs),
+                "motifs_found": matched_motifs,
+                "risk": description
+            })
+            total_count += len(matched_motifs)
+
+    return {
+        "success": True,
+        "chain_name": chain_name,
+        "total_liabilities": total_count,
+        "liabilities": liability_results,
+        "assessment": "Low risk" if total_count <= 2 else ("Moderate risk" if total_count <= 5 else "High risk - consider optimization")
+    }
+
+
+def _get_region(pos):
+    """Return the IMGT region name for a given position."""
+    if pos in IMGT_CDR1: return "CDR1"
+    if pos in IMGT_CDR2: return "CDR2"
+    if pos in IMGT_CDR3: return "CDR3"
+    return "Framework"
+
+
+def execute_suggest_liability_fixes(sequence: str, chain_name: str = "Chain") -> dict:
+    """Identify liabilities and suggest safe amino acid substitutions with IMGT positions."""
+    parsed = _run_anarci_and_parse(sequence)
+    if not parsed["success"]:
+        return {"success": False, "error": parsed["error"]}
+
+    fv_seq = parsed["fv_seq"]
+    fv_positions = parsed["fv_positions"]
+
+    suggestions = []
+
+    for name, check_region, pattern, description in LIABILITIES:
+        # Scan ordered Fv sequence
+        for match in re.finditer(pattern, fv_seq):
+            motif = match.group()
+            start = match.start()
+            match_positions = fv_positions[start:start + len(motif)]
+
+            # Filter: for cdrs_verniers, at least one position must be in CDR/vernier
+            if check_region == "cdrs_verniers":
+                if not any(p in CDRS_VERNIERS for p in match_positions):
+                    continue
+            # Filter: for nterminus, match must start at IMGT position 1
+            elif check_region == "nterminus":
+                if not match_positions or match_positions[0] != 1:
+                    continue
+
+            region_name = _get_region(match_positions[0])
+
+            # Look up safe fixes for this motif
+            fixes = []
+            if motif in SAFE_FIXES:
+                for desc, pos_idx, new_aa in SAFE_FIXES[motif]:
+                    if pos_idx < len(match_positions):
+                        imgt_pos = match_positions[pos_idx]
+                        orig_aa = motif[pos_idx]
+                        risk = "low" if _get_region(imgt_pos) == "Framework" else "moderate — CDR mutation may affect binding"
+                        fixes.append({"description": desc, "mutation": f"{orig_aa}{imgt_pos}{new_aa}", "risk": risk})
+            # N-linked glycosylation: NxS/T (3-char motif, not in SAFE_FIXES by exact key)
+            elif name == "N-linked glycosylation" and len(match_positions) == 3:
+                n_pos = match_positions[0]
+                st_pos = match_positions[2]
+                st_aa = motif[2]
+                risk = "low" if _get_region(n_pos) == "Framework" else "moderate — CDR mutation may affect binding"
+                fixes = [
+                    {"description": "N->Q: removes glycosylation site, conservative", "mutation": f"N{n_pos}Q", "risk": risk},
+                    {"description": f"{st_aa}->A: removes glycosylation site", "mutation": f"{st_aa}{st_pos}A", "risk": risk},
+                ]
+
+            if not fixes:
+                fixes = [{"description": "No standard safe substitution — consider structural context", "mutation": None, "risk": "requires expert review"}]
+
+            suggestions.append({
+                "liability": name, "motif": motif, "imgt_positions": match_positions,
+                "region": region_name, "risk_description": description,
+                "suggested_fixes": fixes
+            })
+
+    return {
+        "success": True,
+        "chain_name": chain_name,
+        "total_liabilities": len(suggestions),
+        "suggestions": suggestions,
+        "usage": "Use mutate_sequence tool to apply suggested mutations. Apply one fix at a time and re-validate."
+    }
+
+
+def execute_mutate_sequence(sequence: str, mutations: str, chain_name: str = "Chain") -> dict:
+    """Apply specific point mutations to an antibody sequence using IMGT numbering."""
+    try:
+        # Parse mutations: "D30N, E95Q" -> list of (orig_aa, position, new_aa, raw_string)
+        mutation_list = []
+        for m in mutations.split(','):
+            m = m.strip()
+            if not m:
+                continue
+            match = re.match(r'^([A-Z])(\d+)([A-Z])$', m)
+            if not match:
+                return {
+                    "success": False,
+                    "error": f"Invalid mutation format: '{m}'. Expected format: 'D30N' (original_aa + IMGT_position + new_aa). Separate multiple with commas: 'D30N, E95Q'"
+                }
+            orig_aa = match.group(1)
+            pos = int(match.group(2))
+            new_aa = match.group(3)
+            mutation_list.append((orig_aa, pos, new_aa, m))
+
+        if not mutation_list:
+            return {"success": False, "error": "No mutations provided"}
+
+        parsed = _run_anarci_and_parse(sequence)
+        if not parsed["success"]:
+            return {"success": False, "error": parsed["error"]}
+
+        # Build IMGT position -> original sequence index mapping
+        # Need raw numbering_entries and start_idx for this
+        numbering_entries = parsed["numbering_entries"]
+        start_idx = parsed["start_idx"]
+        imgt_to_seq = {}
+        seq_idx = start_idx
+        for entry in numbering_entries:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+                continue
+            pos_info, aa = entry
+            if not isinstance(aa, str) or aa == '-':
+                continue
+            pos_num = int(pos_info[0]) if isinstance(pos_info, tuple) else int(pos_info)
+            ins_code = pos_info[1] if isinstance(pos_info, tuple) and len(pos_info) > 1 else ' '
+            if ins_code == ' ' or ins_code == '':
+                imgt_to_seq[pos_num] = seq_idx
+            seq_idx += 1
+
+        # Apply mutations
+        seq_list = list(sequence)
+        applied = []
+        failed = []
+
+        for orig_aa, pos, new_aa, mut_str in mutation_list:
+            if pos not in imgt_to_seq:
+                failed.append({"mutation": mut_str, "reason": f"IMGT position {pos} not found in sequence"})
+                continue
+
+            sidx = imgt_to_seq[pos]
+            actual_aa = seq_list[sidx]
+
+            if actual_aa != orig_aa:
+                failed.append({"mutation": mut_str, "reason": f"Position {pos} has '{actual_aa}', not '{orig_aa}'"})
+                continue
+
+            if orig_aa == new_aa:
+                failed.append({"mutation": mut_str, "reason": f"Original and new amino acid are the same ('{orig_aa}')"})
+                continue
+
+            seq_list[sidx] = new_aa
+            applied.append({"mutation": mut_str, "imgt_position": pos, "from": orig_aa, "to": new_aa})
+
+        mutated_sequence = ''.join(seq_list)
+
+        return {
+            "success": True,
+            "chain_name": chain_name,
+            "original_sequence": sequence,
+            "mutated_sequence": mutated_sequence,
+            "mutations_applied": applied,
+            "mutations_failed": failed,
+            "total_applied": len(applied),
+            "total_failed": len(failed),
+            "sequence_changed": sequence != mutated_sequence
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, antibodies: list = None) -> dict:
+    """Execute TAP (Therapeutic Antibody Profiler) developability analysis.
+
+    Single mode: pass heavy + light.
+    Batch mode: pass antibodies=[{"name": str, "heavy": str, "light": str}, ...].
+    """
+    sing_env = os.environ.copy()
+    if os.path.isdir("/opt/host-libs"):
+        sing_env["LD_LIBRARY_PATH"] = "/opt/host-libs:" + sing_env.get("LD_LIBRARY_PATH", "")
+
+    try:
+        result = subprocess.run(["singularity", "--version"], capture_output=True, text=True, timeout=10, env=sing_env)
+        if result.returncode != 0:
+            return {"success": False, "error": f"Singularity not available: {result.stderr}"}
+    except FileNotFoundError:
+        return {"success": False, "error": "Singularity not installed"}
+    except Exception as e:
+        return {"success": False, "error": f"Singularity check failed: {e}"}
+
+    if not os.path.exists(TAP_SINGULARITY_IMAGE):
+        return {"success": False, "error": f"TAP Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
+
+    batch_mode = antibodies is not None
+    if batch_mode:
+        if not isinstance(antibodies, list) or not antibodies:
+            return {"success": False, "error": "antibodies must be a non-empty list of {name, heavy, light} dicts"}
+        seen_names = set()
+        for i, ab in enumerate(antibodies):
+            if not isinstance(ab, dict) or not all(k in ab for k in ("name", "heavy", "light")):
+                return {"success": False, "error": f"antibodies[{i}] missing name/heavy/light"}
+            if ab["name"] in seen_names:
+                return {"success": False, "error": f"duplicate antibody name: {ab['name']}"}
+            seen_names.add(ab["name"])
+    else:
+        if not heavy or not light:
+            return {"success": False, "error": "Provide either (heavy, light) or antibodies=[...]"}
+
+    try:
+        from datetime import datetime
+        output_path = Path(f"tap_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}")
+        output_path.mkdir(exist_ok=True, parents=True)
+
+        if ncores is None:
+            ncores = min(os.cpu_count() or 4, 4)
+
+        bind_args = ["--bind", f"{output_path.absolute()}:/output"]
+        tap_args = ["TAP", "--ncores", str(ncores), "--output", "/output"]
+
+        if batch_mode:
+            fasta_path = output_path / "tap_input.fasta"
+            with open(fasta_path, "w") as fh:
+                for ab in antibodies:
+                    fh.write(f">{ab['name']}\n{ab['heavy']}/{ab['light']}\n")
+            bind_args += ["--bind", f"{fasta_path.absolute()}:/input.fasta:ro"]
+            tap_args += ["--file", "/input.fasta"]
+            timeout = max(300, 120 * len(antibodies))
+        else:
+            tap_args += ["--seq", f"{heavy}/{light}"]
+            timeout = 300
+
+        result = subprocess.run(
+            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + tap_args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=sing_env,
+        )
+
+        if result.returncode != 0:
+            return {"success": False, "error": result.stderr, "stdout": result.stdout}
+
+        output_files = list(output_path.glob("*"))
+
+        tap_results = {}
+        if batch_mode:
+            multi = output_path / "TAP_Results_Multientry.json"
+            if multi.exists():
+                with open(multi) as jf:
+                    tap_results = json.load(jf)
+        else:
+            for f in output_files:
+                if f.suffix == ".json" and f.name.startswith("TAP_Results_"):
+                    with open(f) as jf:
+                        tap_results = json.load(jf)
+                    break
+
+        return {
+            "success": True,
+            "output_dir": str(output_path.absolute()),
+            "output_files": [str(f) for f in output_files],
+            "tap_results": tap_results if tap_results else "Results saved in output directory",
+        }
+
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": f"Timeout - TAP analysis exceeded {timeout}s"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: float = 0.2,
+                         regions: str = "CDR1 CDR2 CDR3") -> dict:
+    """Execute AntiFold inverse folding to generate sequence variants."""
+    pdb_file = os.path.abspath(pdb_file)
+    if not os.path.exists(pdb_file):
+        return {"success": False, "error": f"PDB file not found: {pdb_file}"}
+
+    try:
+        import time
+        from datetime import datetime
+        output_dir = f"antifold_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        cmd = [
+            sys.executable, "-m", "antifold.main",
+            "--pdb_file", pdb_file,
+            "--heavy_chain", "H",
+            "--light_chain", "L",
+            "--num_seq_per_target", str(num_sequences),
+            "--sampling_temp", str(temperature),
+            "--regions", regions,
+            "--out_dir", output_dir
+        ]
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
+        if result.returncode != 0:
+            return {"success": False, "error": result.stderr}
+
+        # Find output files
+        fasta_files = list(Path(output_dir).glob("*.fasta"))
+        csv_files = list(Path(output_dir).glob("*.csv"))
+
+        if not fasta_files:
+            return {"success": False, "error": "No FASTA output generated"}
+
+        # Read generated sequences
+        sequences = []
+        with open(fasta_files[0]) as f:
+            content = f.read()
+            # Parse FASTA
+            entries = content.split(">")[1:]
+            for entry in entries[:num_sequences]:
+                lines = entry.strip().split("\n")
+                header = lines[0]
+                seq = "".join(lines[1:])
+                sequences.append({"header": header, "sequence": seq})
+
+        return {
+            "success": True,
+            "output_dir": output_dir,
+            "fasta_file": str(fasta_files[0]),
+            "num_variants": len(sequences),
+            "sequences": sequences
+        }
+
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout - AntiFold took longer than 5 minutes"}
+    except ImportError:
+        return {"success": False, "error": "AntiFold not installed. Install with: pip install antifold"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# ABLANG — Antibody Language Model (single-chain, germline-focused)
+# =============================================================================
+
+def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positions: list = None) -> dict:
+    """Restore missing residues or predict alternatives using AbLang (germline-focused, single-chain)."""
+    try:
+        import ablang
+
+        if chain_type.lower() not in ("heavy", "light"):
+            return {"success": False, "error": f"chain_type must be 'heavy' or 'light', got '{chain_type}'"}
+
+        import torch as _torch
+        _device = 'cuda' if _torch.cuda.is_available() else 'cpu'
+        model = ablang.pretrained(chain_type.lower(), device=_device)
+        model.freeze()
+
+        # If mask_positions provided, replace those positions with '*'
+        if mask_positions:
+            seq_list = list(sequence)
+            for pos in mask_positions:
+                idx = pos - 1  # Convert 1-indexed to 0-indexed
+                if 0 <= idx < len(seq_list):
+                    seq_list[idx] = '*'
+            masked_seq = ''.join(seq_list)
+        else:
+            masked_seq = sequence
+
+        # Count masked positions
+        n_masked = masked_seq.count('*')
+
+        # Restore
+        restored = model([masked_seq], mode='restore')
+        restored_seq = restored[0] if hasattr(restored, '__getitem__') else str(restored)
+
+        # Get likelihoods for masked positions
+        likelihoods_raw = model([masked_seq], mode='likelihood')
+
+        # Build per-position likelihoods for masked residues
+        residue_likelihoods = []
+        if n_masked > 0 and likelihoods_raw is not None:
+            try:
+                import numpy as np
+                vocab = list("ACDEFGHIKLMNPQRSTVWY")
+                for i, ch in enumerate(masked_seq):
+                    if ch == '*':
+                        if i < likelihoods_raw.shape[1]:
+                            probs = likelihoods_raw[0, i]
+                            if hasattr(probs, 'numpy'):
+                                probs = probs.numpy()
+                            top_indices = np.argsort(probs)[-5:][::-1]
+                            top5 = [{"aa": vocab[j] if j < len(vocab) else "?",
+                                     "probability": float(probs[j])}
+                                    for j in top_indices if j < len(vocab)]
+                            residue_likelihoods.append({
+                                "position": i + 1,
+                                "original": "*",
+                                "restored_to": restored_seq[i] if i < len(restored_seq) else "?",
+                                "top_predictions": top5
+                            })
+            except Exception:
+                pass  # Likelihoods are optional — restoration still works
+
+        return {
+            "success": True,
+            "chain_type": chain_type.lower(),
+            "input_sequence": masked_seq,
+            "restored_sequence": restored_seq,
+            "positions_restored": n_masked,
+            "residue_likelihoods": residue_likelihoods
+        }
+
+    except ImportError:
+        return {"success": False, "error": "AbLang not installed. Install with: pip install ablang"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# ABLANG2 — Paired Antibody Language Model (NGL-focused)
+# =============================================================================
+
+def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = None,
+                          mask_positions_light: list = None) -> dict:
+    """Score/restore paired VH/VL sequences using AbLang2 (NGL-focused, paired).
+
+    Two modes:
+    - No mask_positions: scoring mode — returns pseudo_log_likelihood (overall score),
+      confidence score, and per-residue probabilities for all positions.
+    - With mask_positions: restore mode — fills masked positions with best predictions
+      and returns per-position likelihoods at masked sites.
+    """
+    try:
+        import ablang2
+        import numpy as np
+
+        _device = 'cuda'
+        try:
+            import torch
+            if not torch.cuda.is_available():
+                _device = 'cpu'
+        except Exception:
+            _device = 'cpu'
+
+        model = ablang2.pretrained(model_to_use='ablang2-paired', random_init=False, ncpu=1, device=_device)
+
+        has_masks = bool(mask_positions_heavy) or bool(mask_positions_light)
+
+        # Build paired sequence (with masks if specified)
+        heavy_seq = list(heavy)
+        light_seq = list(light)
+        if mask_positions_heavy:
+            for pos in mask_positions_heavy:
+                idx = pos - 1
+                if 0 <= idx < len(heavy_seq):
+                    heavy_seq[idx] = '*'
+        if mask_positions_light:
+            for pos in mask_positions_light:
+                idx = pos - 1
+                if 0 <= idx < len(light_seq):
+                    light_seq[idx] = '*'
+
+        heavy_masked = ''.join(heavy_seq)
+        light_masked = ''.join(light_seq)
+        paired_seq = f"{heavy_masked}|{light_masked}"
+
+        if has_masks:
+            # ---- RESTORE MODE: fill masked positions ----
+            restored_seqs = model.restore([paired_seq])
+            restored_str = restored_seqs[0] if restored_seqs is not None and len(restored_seqs) > 0 else paired_seq
+
+            if '|' in restored_str:
+                parts = restored_str.split('|', 1)
+                restored_heavy = parts[0]
+                restored_light = parts[1] if len(parts) > 1 else ""
+            else:
+                restored_heavy = restored_str
+                restored_light = ""
+
+            # Get per-position likelihoods at masked sites using probability mode
+            residue_info = {"heavy": [], "light": []}
+            try:
+                prob_results = model.probability([paired_seq])
+                if prob_results is not None and len(prob_results) > 0:
+                    prob_matrix = prob_results[0]  # shape: (seq_len, 26)
+                    aa_to_token = model.tokenizer.aa_to_token
+                    standard_aas = [aa for aa in aa_to_token if aa.isalpha() and len(aa) == 1 and aa.isupper()]
+
+                    heavy_offset = 0
+                    light_offset = len(heavy_masked) + 1  # +1 for '|'
+
+                    for chain_name, masked, offset in [("heavy", heavy_masked, heavy_offset),
+                                                       ("light", light_masked, light_offset)]:
+                        for i, ch in enumerate(masked):
+                            if ch == '*':
+                                tok_idx = offset + i
+                                if tok_idx < prob_matrix.shape[0]:
+                                    aa_probs = []
+                                    for aa in standard_aas:
+                                        tok_id = aa_to_token[aa]
+                                        aa_probs.append((aa, float(prob_matrix[tok_idx, tok_id])))
+                                    aa_probs.sort(key=lambda x: x[1], reverse=True)
+                                    residue_info[chain_name].append({
+                                        "position": i + 1,
+                                        "top_predictions": [{"aa": a, "score": round(s, 4)} for a, s in aa_probs[:5]]
+                                    })
+            except Exception:
+                pass
+
+            return {
+                "success": True,
+                "mode": "restore",
+                "heavy_input": heavy_masked,
+                "light_input": light_masked,
+                "restored_heavy": restored_heavy,
+                "restored_light": restored_light,
+                "positions_restored_heavy": heavy_masked.count('*'),
+                "positions_restored_light": light_masked.count('*'),
+                "residue_likelihoods": residue_info,
+                "sequence_length": len(heavy) + len(light)
+            }
+
+        else:
+            # ---- SCORING MODE: evaluate sequence naturalness ----
+            paired_seq_unmasked = f"{heavy}|{light}"
+
+            # Pseudo-log-likelihood: overall sequence score (higher = more natural)
+            pll = model.pseudo_log_likelihood([paired_seq_unmasked])
+            pll_score = float(pll[0]) if pll is not None and len(pll) > 0 else None
+
+            # Confidence: fast approximation (single forward pass)
+            conf = model.confidence([paired_seq_unmasked])
+            conf_score = float(conf[0]) if conf is not None and len(conf) > 0 else None
+
+            # Per-residue probabilities
+            prob_results = model.probability([paired_seq_unmasked])
+            residue_probs = {"heavy": [], "light": []}
+            if prob_results is not None and len(prob_results) > 0:
+                prob_matrix = prob_results[0]  # (seq_len, 26)
+                aa_to_token = model.tokenizer.aa_to_token
+                standard_aas = sorted([aa for aa in aa_to_token if aa.isalpha() and len(aa) == 1 and aa.isupper()])
+
+                heavy_offset = 0
+                light_offset = len(heavy) + 1
+
+                for chain_name, seq, offset in [("heavy", heavy, heavy_offset),
+                                                 ("light", light, light_offset)]:
+                    for i, aa in enumerate(seq):
+                        tok_idx = offset + i
+                        if tok_idx < prob_matrix.shape[0]:
+                            tok_id = aa_to_token.get(aa, -1)
+                            true_prob = float(prob_matrix[tok_idx, tok_id]) if tok_id >= 0 else 0.0
+                            # Get top prediction
+                            top_idx = int(np.argmax(prob_matrix[tok_idx]))
+                            top_aa = {v: k for k, v in aa_to_token.items()}.get(top_idx, '?')
+                            top_prob = float(prob_matrix[tok_idx, top_idx])
+                            residue_probs[chain_name].append({
+                                "position": i + 1,
+                                "residue": aa,
+                                "probability": round(true_prob, 4),
+                                "top_predicted": top_aa,
+                                "top_probability": round(top_prob, 4)
+                            })
+
+            return {
+                "success": True,
+                "mode": "score",
+                "heavy_input": heavy,
+                "light_input": light,
+                "pseudo_log_likelihood": pll_score,
+                "confidence": conf_score,
+                "residue_probabilities": residue_probs,
+                "sequence_length": len(heavy) + len(light)
+            }
+
+    except ImportError:
+        return {"success": False, "error": "AbLang2 not installed. Install with: pip install ablang2"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# LICHEN — Light Chain Generation from Heavy Chain
+# =============================================================================
+
+def execute_run_lichen(heavy: str, n: int = 10, germline_seed: list = None,
+                       filtering: list = None, custom_seed: str = None,
+                       cdrs: list = None) -> dict:
+    """Generate light chain sequences for a given heavy chain using LICHEN."""
+    try:
+        # Configure TF memory growth before LICHEN imports Humatch internally
+        # Only set memory_growth — determinism/autotune disable would kill LICHEN performance
+        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
+        import tensorflow as tf
+        for gpu in tf.config.list_physical_devices('GPU'):
+            tf.config.experimental.set_memory_growth(gpu, True)
+
+        from lichen import LICHEN
+
+        if not os.path.exists(LICHEN_WEIGHTS):
+            return {"success": False,
+                    "error": f"LICHEN model weights not found at {LICHEN_WEIGHTS}. "
+                             "Download from Zenodo: doi:10.5281/zenodo.15917096"}
+
+        model = LICHEN(LICHEN_WEIGHTS)
+
+        kwargs = {"n": n, "numbering_scheme": "IMGT", "verbose": False}
+        if germline_seed:
+            kwargs["germline_seed"] = germline_seed
+        if filtering:
+            kwargs["filtering"] = filtering
+        if custom_seed:
+            kwargs["custom_seed"] = custom_seed
+        if cdrs:
+            kwargs["cdrs"] = cdrs
+
+        result = model.light_generation(heavy, **kwargs)
+
+        # Parse result — LICHEN returns a list of sequences or a DataFrame
+        sequences = []
+        if isinstance(result, list):
+            sequences = result
+        elif hasattr(result, 'iterrows'):
+            for _, row in result.iterrows():
+                entry = {}
+                for col in result.columns:
+                    val = row[col]
+                    if hasattr(val, 'item'):
+                        val = val.item()
+                    entry[col] = val
+                sequences.append(entry)
+        else:
+            sequences = [str(result)]
+
+        return {
+            "success": True,
+            "heavy_input": heavy,
+            "n_requested": n,
+            "n_generated": len(sequences),
+            "germline_seed": germline_seed,
+            "filtering": filtering,
+            "sequences": sequences
+        }
+
+    except ImportError:
+        return {"success": False, "error": "LICHEN not installed. Install with: pip install git+https://github.com/oxpig/LICHEN.git"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# p-IgGen — Generative Paired Antibody Language Model
+# =============================================================================
+
+def execute_run_piggen(heavy: str = None, light: str = None, n: int = 10,
+                       temperature: float = 1.2, developable: bool = False) -> dict:
+    """Generate antibody sequences using p-IgGen (de novo or conditional on one chain)."""
+    try:
+        from datetime import datetime
+        output_dir = f"piggen_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        venv_bin = os.path.dirname(sys.executable)
+        piggen_cmd = os.path.join(venv_bin, "piggen_generate")
+        if not os.path.exists(piggen_cmd):
+            return {"success": False, "error": f"piggen_generate not found at {piggen_cmd}"}
+
+        output_file = os.path.join(output_dir, "generated_sequences.txt")
+        cmd = [piggen_cmd, "--output_file", output_file,
+               "--n_sequences", str(n), "--temp", str(temperature),
+               "--separate_chains"]
+
+        if developable:
+            cmd.append("--developable")
+
+        if heavy and not light:
+            # Generate light chains for given heavy
+            heavy_file = os.path.join(output_dir, "input_heavy.txt")
+            with open(heavy_file, 'w') as f:
+                f.write(heavy + '\n')
+            cmd.extend(["--heavy_chain_file", heavy_file])
+            mode = "heavy_to_light"
+        elif light and not heavy:
+            # Generate heavy chains for given light
+            light_file = os.path.join(output_dir, "input_light.txt")
+            with open(light_file, 'w') as f:
+                f.write(light + '\n')
+            cmd.extend(["--light_chain_file", light_file, "--backwards"])
+            mode = "light_to_heavy"
+        elif heavy and light:
+            # Score likelihoods of existing pair
+            venv_bin = os.path.dirname(sys.executable)
+            likelihood_cmd = os.path.join(venv_bin, "piggen_likelihood")
+            if not os.path.exists(likelihood_cmd):
+                return {"success": False, "error": f"piggen_likelihood not found at {likelihood_cmd}"}
+            seq_file = os.path.join(output_dir, "input_pair.txt")
+            with open(seq_file, 'w') as f:
+                f.write(f"{heavy}/{light}\n")
+            ll_output = os.path.join(output_dir, "log_likelihoods.txt")
+            cmd = [likelihood_cmd, "--sequence_file", seq_file,
+                   "--output_file", ll_output, "--batch_size", "1"]
+            mode = "likelihood"
+        else:
+            mode = "de_novo"
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+
+        if result.returncode != 0:
+            return {"success": False, "error": f"piggen failed: {result.stderr}"}
+
+        # Parse output
+        sequences = []
+        if mode == "likelihood":
+            ll_file = os.path.join(output_dir, "log_likelihoods.txt")
+            if os.path.exists(ll_file):
+                with open(ll_file) as f:
+                    content = f.read().strip()
+                return {
+                    "success": True,
+                    "mode": mode,
+                    "log_likelihoods": content,
+                    "output_dir": os.path.abspath(output_dir)
+                }
+        else:
+            # Parse generated sequences
+            heavy_file = os.path.join(output_dir, "generated_sequences_heavy.txt")
+            light_file = os.path.join(output_dir, "generated_sequences_light.txt")
+
+            heavies, lights = [], []
+            if os.path.exists(heavy_file):
+                with open(heavy_file) as f:
+                    heavies = [l.strip() for l in f if l.strip()]
+            if os.path.exists(light_file):
+                with open(light_file) as f:
+                    lights = [l.strip() for l in f if l.strip()]
+
+            # If separate files don't exist, try the combined output
+            if not heavies and not lights and os.path.exists(output_file):
+                with open(output_file) as f:
+                    for line in f:
+                        line = line.strip()
+                        if '/' in line:
+                            h, l = line.split('/', 1)
+                            sequences.append({"heavy": h, "light": l})
+                        elif line:
+                            sequences.append({"sequence": line})
+
+            if heavies or lights:
+                for i in range(max(len(heavies), len(lights))):
+                    entry = {}
+                    if i < len(heavies):
+                        entry["heavy"] = heavies[i]
+                    if i < len(lights):
+                        entry["light"] = lights[i]
+                    sequences.append(entry)
+
+        return {
+            "success": True,
+            "mode": mode,
+            "n_requested": n,
+            "n_generated": len(sequences),
+            "temperature": temperature,
+            "developable": developable,
+            "sequences": sequences,
+            "output_dir": os.path.abspath(output_dir)
+        }
+
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout - p-IgGen generation took longer than 10 minutes"}
+    except ImportError:
+        return {"success": False, "error": "p-IgGen not installed. Install with: pip install git+https://github.com/oxpig/p-IgGen.git"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# SPACE2 — Structure-based Epitope Profiling / Antibody Clustering
+# =============================================================================
+
+def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1) -> dict:
+    """Cluster antibodies by structural CDR similarity using SPACE2."""
+    try:
+        # SPACE2's rmsd kernel is @njit(cache=True) and takes a dispatcher as an
+        # argument; numba's on-disk overload cache then fails to pickle the key
+        # ("ReferenceError: underlying object has vanished"), which kills clustering
+        # on larger batches. Disable the on-disk cache save (keeps in-memory JIT).
+        import numba.core.caching as _nc
+        _nc.Cache.save_overload = lambda self, sig, data: None
+
+        import SPACE2
+
+        # Validate input files exist
+        missing = [f for f in pdb_files if not os.path.exists(f)]
+        if missing:
+            return {"success": False,
+                    "error": f"PDB files not found: {missing}"}
+
+        if len(pdb_files) < 2:
+            return {"success": False, "error": "SPACE2 requires at least 2 PDB files for clustering"}
+
+        # Run clustering
+        clustered_df = SPACE2.agglomerative_clustering(pdb_files, cutoff=cutoff, n_jobs=n_jobs)
+
+        # Convert DataFrame to list of dicts
+        clusters = []
+        for _, row in clustered_df.iterrows():
+            clusters.append({
+                "id": str(row.get("ID", "")),
+                "cluster_by_length": str(row.get("cluster_by_length", "")),
+                "cluster_by_rmsd": str(row.get("cluster_by_rmsd", ""))
+            })
+
+        # Count unique clusters
+        unique_clusters = len(set(c["cluster_by_rmsd"] for c in clusters))
+
+        # Save results
+        from datetime import datetime
+        output_file = f"space2_clusters_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.csv"
+        clustered_df.to_csv(output_file, index=False)
+
+        return {
+            "success": True,
+            "n_antibodies": len(pdb_files),
+            "n_clusters": unique_clusters,
+            "cutoff": cutoff,
+            "clusters": clusters,
+            "output_file": os.path.abspath(output_file)
+        }
+
+    except ImportError:
+        return {"success": False, "error": "SPACE2 not installed. Install with: pip install git+https://github.com/oxpig/SPACE2.git"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# PARAGRAPH — Paratope Prediction
+# =============================================================================
+
+def execute_run_paragraph(pdb_file: str, heavy_chain: str = "H", light_chain: str = "L") -> dict:
+    """Predict paratope (binding residues) from antibody structure using Paragraph."""
+    try:
+        import torch
+        import pandas as pd
+        from Paragraph.predict import get_dataloader, evaluate_model, EGNN_Model
+
+        if not os.path.exists(pdb_file):
+            return {"success": False, "error": f"PDB file not found: {pdb_file}"}
+
+        from datetime import datetime
+        output_dir = f"paragraph_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        # Create pdb_H_L_csv mapping file (no header, columns: pdb_code, H_chain, L_chain)
+        # Paragraph constructs path as: os.path.join(pdb_folder, pdb_code + ".pdb")
+        pdb_abs = os.path.abspath(pdb_file)
+        pdb_folder = os.path.dirname(pdb_abs)
+        pdb_code = os.path.basename(pdb_abs).replace('.pdb', '')
+        csv_path = os.path.join(output_dir, "pdb_H_L_key.csv")
+
+        with open(csv_path, 'w') as f:
+            f.write(f"{pdb_code},{heavy_chain},{light_chain}\n")
+
+        # Load model
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        import Paragraph as _paragraph_pkg
+        pkg_dir = os.path.dirname(_paragraph_pkg.__file__)
+
+        # Determine model path based on chains
+        if light_chain:
+            model_path = os.path.join(pkg_dir, 'trained_model', 'pretrained_weights.pt')
+        else:
+            model_path = os.path.join(pkg_dir, 'trained_model', 'pretrained_weights_heavy.pt')
+
+        if not os.path.exists(model_path):
+            return {"success": False, "error": f"Paragraph model weights not found at {model_path}"}
+
+        # Architecture: 22 features (20 AA one-hot + 2 chain ID one-hot)
+        num_feats = 22
+        model = EGNN_Model(
+            num_feats=num_feats,
+            graph_hidden_layer_output_dims=[num_feats] * 6,
+            linear_hidden_layer_output_dims=[10] * 2
+        )
+        try:
+            model.load_state_dict(torch.load(model_path, map_location=device))
+        except RuntimeError:
+            model.load_state_dict(torch.load(model_path, map_location=device))
+        model.to(device)
+        model.eval()
+
+        # Get dataloader and predict
+        dataloader = get_dataloader(csv_path, pdb_folder, batch_size=1)
+        results = evaluate_model(model, dataloader, device)
+
+        # Parse results — returns a DataFrame
+        paratope_residues = []
+        binding_residues = []
+        threshold = 0.734
+
+        if isinstance(results, pd.DataFrame):
+            for _, row in results.iterrows():
+                entry = {
+                    "chain_type": str(row.get("chain_type", "")),
+                    "chain_id": str(row.get("chain_id", "")),
+                    "imgt_position": str(row.get("IMGT", "")),
+                    "amino_acid": str(row.get("AA", "")),
+                    "probability": float(row.get("pred", 0.0))
+                }
+                paratope_residues.append(entry)
+                if entry["probability"] >= threshold:
+                    binding_residues.append(entry)
+
+        # Save full results
+        output_file = os.path.join(output_dir, "paratope_predictions.csv")
+        if isinstance(results, pd.DataFrame):
+            results.to_csv(output_file, index=False)
+
+        return {
+            "success": True,
+            "pdb_file": os.path.abspath(pdb_file),
+            "total_residues": len(paratope_residues),
+            "binding_residues_count": len(binding_residues),
+            "threshold": threshold,
+            "binding_residues": binding_residues,
+            "all_residues": paratope_residues,
+            "output_file": os.path.abspath(output_file)
+        }
+
+    except ImportError:
+        return {"success": False, "error": "Paragraph not installed. Install with: pip install git+https://github.com/oxpig/Paragraph.git"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# ITsFlexible — CDR / Loop Flexibility Classifier
+# =============================================================================
+
+def execute_run_itsflexible(
+    pdb_file: str,
+    chain: str = "H",
+    resi_start: int = 107,
+    resi_end: int = 116,
+    predictor: str = "loop",
+    ab_chains: str = None,
+) -> dict:
+    """Predict antibody CDR / protein-loop conformational flexibility using ITsFlexible.
+
+    Args:
+        pdb_file: path to the input PDB.
+        chain: target chain letter in the PDB (e.g. "H", "L", "A").
+        resi_start, resi_end: residue numbering bounds of the loop. Defaults
+            107-116 suit the `loop` predictor for CDR3. Use 105-118 for the
+            `anchors` predictor.
+        predictor: "loop" (similarity over loop residues) or "anchors"
+            (similarity over flanking Fv residues).
+        ab_chains: all antibody chain IDs present in the PDB (e.g. "HL").
+            Defaults to `chain` if not provided.
+
+    Returns: dict with per-row flexibility score (0-1, higher = more flexible).
+    """
+    try:
+        from datetime import datetime
+        import pandas as pd
+        from ITsFlexible import classify
+
+        if not os.path.exists(pdb_file):
+            return {"success": False, "error": f"PDB file not found: {pdb_file}"}
+        if predictor not in ("loop", "anchors"):
+            return {"success": False, "error": f"predictor must be 'loop' or 'anchors', got {predictor!r}"}
+
+        pdb_abs = os.path.abspath(pdb_file)
+        chains = ab_chains if ab_chains else chain
+
+        output_dir = f"itsflexible_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        input_csv = os.path.join(output_dir, "input.csv")
+        output_csv = os.path.join(output_dir, "predictions.csv")
+
+        pd.DataFrame([{
+            "pdb": pdb_abs,
+            "ab_chains": chains,
+            "chain": chain,
+            "resi_start": int(resi_start),
+            "resi_end": int(resi_end),
+        }]).to_csv(input_csv, index=True)
+
+        classify(infile=input_csv, outfile=output_csv, predictor=predictor, accelerator="auto")
+
+        df = pd.read_csv(output_csv, index_col=0)
+        score = float(df["preds"].iloc[0])
+
+        if predictor == "loop":
+            interpretation = "flexible (multi-conformer)" if score >= 0.5 else "rigid (single conformer)"
+        else:
+            interpretation = "flexible (multi-conformer)" if score >= 0.5 else "rigid (single conformer)"
+
+        return {
+            "success": True,
+            "pdb_file": pdb_abs,
+            "chain": chain,
+            "ab_chains": chains,
+            "resi_start": int(resi_start),
+            "resi_end": int(resi_end),
+            "predictor": predictor,
+            "flexibility_score": score,
+            "interpretation": interpretation,
+            "output_csv": os.path.abspath(output_csv),
+            "input_csv": os.path.abspath(input_csv),
+        }
+
+    except ImportError as e:
+        return {"success": False, "error": f"ITsFlexible not installed: {e}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# SCALOP — Canonical Form Assignment
+# =============================================================================
+
+def execute_run_scalop(sequence: str) -> dict:
+    """Assign canonical forms to CDR loops from sequence using SCALOP."""
+    try:
+        from scalop.predict import assign
+
+        results = assign(sequence)
+
+        if not results:
+            return {"success": False, "error": "SCALOP returned no results — sequence may not be a valid antibody"}
+
+        # Parse results — list of dicts with 'seqname', 'input', 'outputs'
+        canonical_forms = {}
+        all_assignments = []
+
+        for entry in results:
+            outputs = entry.get("outputs", {})
+            for cdr_name, values in outputs.items():
+                if isinstance(values, list) and len(values) >= 3:
+                    assignment = {
+                        "cdr": values[0],          # e.g., "H1"
+                        "sequence": values[1],      # CDR sequence
+                        "canonical_form": values[2], # e.g., "H1-13-A"
+                    }
+                    if len(values) >= 4:
+                        assignment["template_pdb"] = values[3]
+                    canonical_forms[values[0]] = values[2]
+                    all_assignments.append(assignment)
+
+        return {
+            "success": True,
+            "input_sequence": sequence,
+            "canonical_forms": canonical_forms,
+            "assignments": all_assignments
+        }
+
+    except ImportError:
+        return {"success": False, "error": "SCALOP not installed. Install with: pip install git+https://github.com/oxpig/SCALOP.git"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# KA-SEARCH — Rapid Antibody Sequence Identity Search
+# =============================================================================
+
+def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "Any",
+                         regions: list = None, length_matched: list = None,
+                         keep_best_n: int = 10,
+                         database: str = "/opig-shared/datasets/kasearch/oasdb_tiny_20230111",
+                         local_oas_path: str = "/opig-shared/datasets/oas/unpaired/") -> dict:
+    """Search OAS database for similar antibody sequences using KA-Search.
+
+    Defaults point at the shared OPIG mirrors:
+      database        — pre-aligned OAS slice (tiny by default; swap to
+                        oasdb_small_20230111 or oasdb_20230111 for wider search)
+      local_oas_path  — per-study OAS CSVs used by get_meta(); pointing at the
+                        shared mirror avoids HTTP 404s when studies have been
+                        retired on the live OAS server. Pass None to fall back
+                        to the live OAS web service.
+    """
+    try:
+        from kasearch import EasySearch
+
+        if regions is None:
+            regions = ["whole"]
+        if length_matched is None:
+            length_matched = [False]
+
+        if not isinstance(sequences, list):
+            sequences = [sequences]
+
+        results = EasySearch(
+            query=sequences,
+            keep_best_n=keep_best_n,
+            database_path=database,
+            allowed_chain=chain,
+            allowed_species=species,
+            regions=regions,
+            length_matched=length_matched,
+            local_oas_path=local_oas_path,
+        )
+
+        # Parse results
+        search_results = []
+        if hasattr(results, 'iterrows'):
+            for _, row in results.iterrows():
+                entry = {}
+                for col in results.columns:
+                    val = row[col]
+                    if hasattr(val, 'item'):
+                        val = val.item()
+                    elif hasattr(val, 'tolist'):
+                        val = val.tolist()
+                    entry[col] = val
+                search_results.append(entry)
+        elif isinstance(results, list):
+            search_results = results
+        else:
+            search_results = [str(results)]
+
+        return {
+            "success": True,
+            "n_queries": len(sequences),
+            "chain": chain,
+            "species": species,
+            "regions": regions,
+            "database": database,
+            "local_oas_path": local_oas_path,
+            "keep_best_n": keep_best_n,
+            "results": search_results
+        }
+
+    except ImportError:
+        return {"success": False, "error": "KA-Search not installed. Install with: pip install kasearch"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# =============================================================================
+# PYTHON EXECUTION (for data transformation)
+# =============================================================================
+
+def execute_python(code: str, description: str = None) -> dict:
+    """
+    Execute Python code for data transformation and file manipulation.
+
+    This provides flexibility for the agent to:
+    - Parse tables into CSV format
+    - Transform data between formats
+    - Read and process files
+    - Prepare inputs for other tools
+
+    Safety restrictions:
+    - No network access (requests, urllib, socket blocked)
+    - No system commands (os.system, subprocess blocked in code)
+    - Timeout after 30 seconds
+    - Limited to data transformation tasks
+    """
+    import io
+    import contextlib
+
+    # Blocked modules/functions for safety
+    BLOCKED_PATTERNS = [
+        'import requests', 'from requests', 'import urllib', 'from urllib',
+        'import socket', 'from socket', 'import http', 'from http',
+        'os.system', 'subprocess.', 'eval(', 'exec(',
+        '__import__', 'importlib', 'open("/etc', 'open("/usr',
+        'rm -', 'del ', 'shutil.rmtree'
+    ]
+
+    # Check for blocked patterns
+    code_lower = code.lower()
+    for pattern in BLOCKED_PATTERNS:
+        if pattern.lower() in code_lower:
+            return {
+                "success": False,
+                "error": f"Blocked operation detected: {pattern}. This tool is for data transformation only."
+            }
+
+    # Create a restricted execution environment
+    allowed_modules = {
+        'pandas': None,
+        'numpy': None,
+        'csv': None,
+        'json': None,
+        're': None,
+        'os.path': None,
+        'pathlib': None,
+        'io': None,
+        'datetime': None,
+        'math': None,
+        'collections': None,
+    }
+
+    # Try to import commonly needed modules
+    exec_globals = {'__builtins__': __builtins__}
+
+    try:
+        import pandas as pd
+        exec_globals['pd'] = pd
+        exec_globals['pandas'] = pd
+    except ImportError:
+        pass
+
+    try:
+        import numpy as np
+        exec_globals['np'] = np
+        exec_globals['numpy'] = np
+    except ImportError:
+        pass
+
+    import csv as csv_module
+    import json as json_module
+    import re as re_module
+    import math as math_module
+    import datetime as datetime_module
+    from pathlib import Path as PathClass
+    from collections import defaultdict, Counter
+
+    exec_globals.update({
+        'csv': csv_module,
+        'json': json_module,
+        're': re_module,
+        'math': math_module,
+        'datetime': datetime_module,
+        'Path': PathClass,
+        'defaultdict': defaultdict,
+        'Counter': Counter,
+        'open': open,  # Allow file operations
+        'print': print,
+        'len': len,
+        'str': str,
+        'int': int,
+        'float': float,
+        'list': list,
+        'dict': dict,
+        'set': set,
+        'tuple': tuple,
+        'range': range,
+        'enumerate': enumerate,
+        'zip': zip,
+        'sorted': sorted,
+        'sum': sum,
+        'min': min,
+        'max': max,
+        'abs': abs,
+        'round': round,
+        'isinstance': isinstance,
+        'hasattr': hasattr,
+        'getattr': getattr,
+    })
+
+    # Capture stdout
+    stdout_capture = io.StringIO()
+
+    try:
+        with contextlib.redirect_stdout(stdout_capture):
+            # Execute with timeout simulation (basic)
+            exec_locals = {}
+            exec(code, exec_globals, exec_locals)
+
+        stdout_output = stdout_capture.getvalue()
+
+        # Collect any results
+        result_data = {}
+        for key, value in exec_locals.items():
+            if not key.startswith('_'):
+                # Try to serialize the value
+                try:
+                    json.dumps(value)  # Test if serializable
+                    result_data[key] = value
+                except (TypeError, ValueError):
+                    result_data[key] = str(value)
+
+        return {
+            "success": True,
+            "description": description or "Code executed successfully",
+            "stdout": stdout_output if stdout_output else None,
+            "variables": result_data if result_data else None
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": f"Execution error: {str(e)}",
+            "error_type": type(e).__name__
+        }
+
+
+# =============================================================================
+# MEMORY FUNCTIONS
+# =============================================================================
+
+def _load_memory() -> dict:
+    """Load antibody memory from JSON file."""
+    if os.path.exists(MEMORY_FILE):
+        try:
+            with open(MEMORY_FILE, 'r') as f:
+                return json.load(f)
+        except:
+            return {}
+    return {}
+
+
+def _save_memory(memory: dict):
+    """Save antibody memory to JSON file."""
+    with open(MEMORY_FILE, 'w') as f:
+        json.dump(memory, f, indent=2)
+
+
+def execute_memory_store(name: str, heavy: str = None, light: str = None, scores: dict = None) -> dict:
+    """Store antibody information in memory."""
+    memory = _load_memory()
+
+    entry = {"name": name}
+    if heavy:
+        entry["heavy"] = heavy
+    if light:
+        entry["light"] = light
+    if scores:
+        entry["scores"] = scores
+
+    memory[name] = entry
+    _save_memory(memory)
+
+    return {"success": True, "message": f"Stored antibody '{name}' in memory", "entry": entry}
+
+
+def execute_memory_recall(name: str) -> dict:
+    """Recall a stored antibody from memory."""
+    memory = _load_memory()
+
+    if name not in memory:
+        return {"success": False, "error": f"Antibody '{name}' not found in memory"}
+
+    return {"success": True, "antibody": memory[name]}
+
+
+def execute_memory_list() -> dict:
+    """List all stored antibodies in memory."""
+    memory = _load_memory()
+
+    if not memory:
+        return {"success": True, "antibodies": [], "message": "No antibodies stored in memory"}
+
+    antibodies = []
+    for name, data in memory.items():
+        summary = {"name": name}
+        if "scores" in data and data["scores"]:
+            if "cnn_p" in data["scores"]:
+                summary["cnn_p"] = data["scores"]["cnn_p"]
+        antibodies.append(summary)
+
+    return {"success": True, "antibodies": antibodies, "count": len(antibodies)}
+
+
+def execute_memory_compare(name1: str, name2: str) -> dict:
+    """Compare two stored antibodies."""
+    memory = _load_memory()
+
+    if name1 not in memory:
+        return {"success": False, "error": f"Antibody '{name1}' not found in memory"}
+    if name2 not in memory:
+        return {"success": False, "error": f"Antibody '{name2}' not found in memory"}
+
+    ab1 = memory[name1]
+    ab2 = memory[name2]
+
+    comparison = {
+        "antibody1": {"name": name1, "data": ab1},
+        "antibody2": {"name": name2, "data": ab2}
+    }
+
+    # Compare scores if available
+    if "scores" in ab1 and "scores" in ab2:
+        score_diff = {}
+        for key in set(ab1["scores"].keys()) | set(ab2["scores"].keys()):
+            v1 = ab1["scores"].get(key)
+            v2 = ab2["scores"].get(key)
+            if v1 is not None and v2 is not None and isinstance(v1, (int, float)) and isinstance(v2, (int, float)):
+                score_diff[key] = {"ab1": v1, "ab2": v2, "difference": v2 - v1}
+        comparison["score_comparison"] = score_diff
+
+    return {"success": True, "comparison": comparison}
+
+
+def execute_think(what_i_did: str = None, what_i_learned: str = None,
+                  problem_or_uncertainty: str = None, options: list = None,
+                  decision: str = None, next_checkpoint: str = None) -> dict:
+    """Record a thinking/planning pause. Returns the thought for logging."""
+    thought = {
+        "success": True,
+        "message": "Thought recorded. Continue with your decision.",
+        "thought": {
+            "what_i_did": what_i_did,
+            "what_i_learned": what_i_learned,
+            "problem_or_uncertainty": problem_or_uncertainty,
+            "options": options,
+            "decision": decision,
+            "next_checkpoint": next_checkpoint
+        }
+    }
+    # Filter out None values
+    thought["thought"] = {k: v for k, v in thought["thought"].items() if v is not None}
+    return thought

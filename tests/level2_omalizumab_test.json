@@ -1,0 +1,22 @@
+{
+  "benchmark_name": "Level2_Omalizumab_Optimization",
+  "version": "1.0",
+  "description": "Single case optimization test for Omalizumab precursor. Source: Hu-mAb_Results.xlsx",
+  "test_cases": [
+    {
+      "case_id": "L2_OMALIZUMAB_OPTIMIZATION",
+      "category": "Optimization",
+      "optimize": ["humanness", "developability"],
+      "tool_rule": "Optimize humanness and developability for therapeutic use.",
+      "constraints": [
+        "Output multiple candidate sequences for experimental evaluation."
+      ],
+      "starting_sequence": {
+        "name": "Omalizumab precursor",
+        "source": "Hu-mAb_Results.xlsx",
+        "VH": "DVQLQESGPGLVKPSQSLSLACSVTGYSITSGYSWNWIRQFPGNKLEWMGSITYDGSSNYNPSLKNRISVTRDTSQNQFFLKLNSATAEDTATYYCARGSHYFGHWHFAVWGAGTTVTVSS",
+        "VL": "DIQLTQSPASLAVSLGQRATISCKASQSVDYDGDSYMNWYQQKPGQPPILLIYAASYLGSEIPARFSGSGSGTDFTLNIHPVEEEDAATFYCQQSHEDPYTFGAGTKLEIK"
+      }
+    }
+  ]
+}

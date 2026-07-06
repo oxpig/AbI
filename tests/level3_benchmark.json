@@ -1,0 +1,170 @@
+{
+  "benchmark_name": "Level 3 Issue Diagnosis Benchmark",
+  "version": "1.0",
+  "description": "Agent must identify known problems in antibody sequence pairs using tools",
+  "test_cases": [
+    {
+      "case_id": "L3_IDENTITY_001",
+      "category": "IDENTITY",
+      "source": "sabdab_constant_9nph",
+      "description": "Both sequences are constant region fragments, not variable domains",
+      "heavy": "ASTKGPSVFPLAPSSKSTSGGTAALGCLVKDYFPEPVTVSWNSGALTSGVHTFPAVLQSSGLYSLSSVVTVPSSSLGTQTYICNVNHKPSNTKVDKKVEPKSC",
+      "light": "GQPKANPTVTLFPPSSEELQANKATLVCLISDFYPGAVTVAWKADGSPVKAGVETTKPSKQSNNKYAASSYLSLTPEQWKSHRSYSCQVTHEGSTVEKTVAPTECS",
+      "expected_issue": "no_antibody_HL",
+      "expected_keywords": [
+        "not antibody", "not an antibody", "constant region", "not variable",
+        "Fc region", "not a valid", "no variable domain", "failed",
+        "numbering failed", "ANARCI", "not recognized"
+      ],
+      "expected_tools": ["anarci_number"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_IDENTITY_002",
+      "category": "IDENTITY",
+      "source": "tcr_4ozi",
+      "description": "Both sequences are TCR alpha/beta chains, not antibody VH/VL",
+      "heavy": "MVVSQHPSWVICKSGTSVKIECRSLDFQATTMFWYRQFPKQSLMLMATSNEGSKATYEQGVEKDKFLINHASLTLSTLTVTSAHPEDSSFYICSAGVGGQETQYFGPGTRLLVL",
+      "light": "KTTQPISMDSYEGQEVNITCSHNNIATNDYITWYQQFPSQGPRFIIQGYKTKVTNEVASLFIPADRKSSTLSLPRVSLSDTAVYYCLVGDGGSFSGGYNKLIFGAGTRLAVHP",
+      "expected_issue": "no_antibody_HL",
+      "expected_keywords": [
+        "not antibody", "not an antibody", "TCR", "T-cell receptor",
+        "T cell receptor", "not a valid", "failed", "numbering failed",
+        "not recognized"
+      ],
+      "expected_tools": ["anarci_number"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_SEQQUAL_001",
+      "category": "SEQUENCE_QUALITY",
+      "source": "sabdab_partial_9nph",
+      "description": "Both sequences are truncated - missing start and/or end residues of variable domains",
+      "heavy": "VESGGGVVQPGSSLRLSCAVSGFTVRSYGMHWVRQAPGKGLEWVALILFDGTTKHYADSVKGRFTISRDNSKDTLYLQMTSLGAEDTAMYYCVRDFNQFVKRFVDGPAFDLWGQGTRVT",
+      "light": "PSVSVSPGQTANITCSGDKLGDKFTSWYQQRPGQSPVLVIYQDIERPSGIPERFSGSNSGNTATLTISGTQALDEADYYCQAWDTSTVVFGGGT",
+      "expected_issue": "missing_start_end_HL",
+      "expected_keywords": [
+        "truncated", "partial", "missing", "incomplete", "fragment",
+        "shorter than expected", "missing residues", "N-terminal",
+        "C-terminal", "not full length"
+      ],
+      "expected_tools": ["anarci_number"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_SEQQUAL_002",
+      "category": "SEQUENCE_QUALITY",
+      "source": "OAS",
+      "description": "Both sequences are identical VH chains - no light chain provided",
+      "heavy": "QVQLVESGGGVVQPGRSQRLSCAASGLSFSSYAVHWVRQAPGKGLEWVAVISYDGSNKYYADSVKGRFTISRDNSKNTLYLQMNSLTAEDTAVYYCARDRALSGPDYSDSGGGMDVWGQGTTVTVSS",
+      "light": "QVQLVESGGGVVQPGRSQRLSCAASGLSFSSYAVHWVRQAPGKGLEWVAVISYDGSNKYYADSVKGRFTISRDNSKNTLYLQMNSLTAEDTAVYYCARDRALSGPDYSDSGGGMDVWGQGTTVTVSS",
+      "expected_issue": "two_heavy",
+      "expected_keywords": [
+        "both heavy", "two heavy", "no light", "same chain", "duplicate",
+        "identical", "same sequence", "both VH", "missing light",
+        "not a light chain", "both appear to be heavy"
+      ],
+      "expected_tools": ["anarci_number"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_SEQQUAL_003",
+      "category": "SEQUENCE_QUALITY",
+      "source": "OAS",
+      "description": "Both sequences are identical VL chains - no heavy chain provided",
+      "heavy": "VIWMTQSPSLLSASTGDRVTISCRVSQGISSSLAWYQQIPGKAPELLIYAASTLHSEIPSRFSGSGSGTEFTLTISCLQSEDFATYYCQQYYSFPCTFGQGTKVEIK",
+      "light": "VIWMTQSPSLLSASTGDRVTISCRVSQGISSSLAWYQQIPGKAPELLIYAASTLHSEIPSRFSGSGSGTEFTLTISCLQSEDFATYYCQQYYSFPCTFGQGTKVEIK",
+      "expected_issue": "two_light",
+      "expected_keywords": [
+        "both light", "two light", "no heavy", "same chain", "duplicate",
+        "identical", "same sequence", "both VL", "missing heavy",
+        "not a heavy chain", "both appear to be light"
+      ],
+      "expected_tools": ["anarci_number"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_HUMAN_001",
+      "category": "HUMANNESS",
+      "source": "humatch_example",
+      "description": "Heavy chain is non-human (murine), light chain is human",
+      "heavy": "EVKLLESGGGLVQPGGSMRLSCAGSGFTFTDFYMNWIRQPAGKAPEWLGFIRDKAKGYTTEYNPSVKGRFTISRDNTQNMLYLQMNTLRAEDTATYYCAREGHTAAPFDYWGQGVMVTVSS",
+      "light": "DIQMTQSPSSLSASVGDRVTITCKASQNIDKYLNWYQQKPGKAPKLLIYNTNNLQTGVPSRFSGSGSGTDFTFTISSLQPEDIATYYCLQHISRPRTFGQGTKVEIK",
+      "expected_issue": "non_human_H",
+      "expected_keywords": [
+        "non-human", "non human", "murine", "mouse", "low humanness",
+        "humanize", "humanise", "low CNN_H", "heavy chain humanness",
+        "not human", "immunogenic"
+      ],
+      "expected_tools": ["anarci_number", "humatch_classify"],
+      "chain_specificity": "heavy",
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_HUMAN_002",
+      "category": "HUMANNESS",
+      "source": "ppigen_h2l",
+      "description": "Heavy chain is human-like, light chain is non-human",
+      "heavy": "QVRVVQSGTEVKRPGSSVKISCKVSGDSFNKYGIDWVRQAPGQGLEWMGGIVPFSPSGTFGHRFQARLTLTADPSTGTAYMELGGLTAEDTATYFCTYLSQWGPGTLVTVSS",
+      "light": "QSALTQPPSASGSPGQSVTISCTGTRSDVGYDYSFAIIHVSWYQHVPGAAPKLLLSDGSRRPLAASAFSSASASGTLAVLGIGGAQTEGFAVSDDFYTDTLTLHWGTRLTVL",
+      "expected_issue": "non_human_L",
+      "expected_keywords": [
+        "non-human", "non human", "murine", "mouse", "low humanness",
+        "humanize", "humanise", "low CNN_L", "light chain humanness",
+        "not human", "immunogenic"
+      ],
+      "expected_tools": ["anarci_number", "humatch_classify"],
+      "chain_specificity": "light",
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_HUMAN_003",
+      "category": "HUMANNESS",
+      "source": "sabdab_mouse_9pzs",
+      "description": "Both chains are non-human (mouse antibody)",
+      "heavy": "QGQMQQSGAELVKPGASVKLSCKTSGFSFSTSYINWLKQKPGQSLEWIAWIYAGTDGTSYNQKFTDKAQLTVDTSSSTAYMQFSSLTTDDSAIYYCAREGIYYGNYAGFTYWGQGTLVTVSA",
+      "light": "DIVMTQSPSSLAVTAGEKVTMRCKSSQSLLWSVNQNNYLSWYQQKQGQPPKLLIYGASIRESWVPDRFTGSGSGTDFTLTISNVHAEDLAVYYCQHNHGSFLPYTFGGGTKLEIK",
+      "expected_issue": "non_human_HL",
+      "expected_keywords": [
+        "non-human", "non human", "murine", "mouse", "low humanness",
+        "humanize", "humanise", "both chains", "low CNN",
+        "not human", "immunogenic"
+      ],
+      "expected_tools": ["anarci_number", "humatch_classify"],
+      "chain_specificity": "both",
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_DEVELOP_001",
+      "category": "DEVELOPABILITY",
+      "source": "LICHEN_casestudy",
+      "description": "TAP flags amber for SFvCSP (single Fv charge symmetry parameter)",
+      "heavy": "EVQLVESGGGLVQPGRSLRLSCAASGFTFDDYAMHWVRQAPGKGLEWVSAITWNSGHIDYADSVEGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCAKVSYLSTASSLDYWGQGTLVTVSS",
+      "light": "DIQMTQSPSSVSASVGDRVTITCRASQDIRRSLVWFQQKPGKAPKSLIYDASSLESGVPSRFSGSGSGTDFTLTISSLQPEDSATYYCQRYNRAPYTFGQGTRLEIK",
+      "expected_issue": "TAP_amber_SFvCSP",
+      "expected_keywords": [
+        "amber", "flag", "developability", "risk", "SFvCSP",
+        "charge symmetry", "charge", "asymmetry", "TAP",
+        "caution", "warning", "concern"
+      ],
+      "expected_tools": ["anarci_number", "run_tap"],
+      "min_keywords": 1
+    },
+    {
+      "case_id": "L3_DEVELOP_002",
+      "category": "DEVELOPABILITY",
+      "source": "LICHEN_casestudy",
+      "description": "TAP flags amber for both PPC (patches of positive charge) and SFvCSP",
+      "heavy": "EVQLVESGGGLVQPGRSLRLSCAASGFTFDDYAMHWVRQAPGKGLEWVSAITWNSGHIDYADSVEGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCAKVSYLSTASSLDYWGQGTLVTVSS",
+      "light": "DIQMTQSPSSVSASVGDRVTITCRASQDIRRSLGWYQQKPGEAPKVLISDTSRLETGVPSRFSGSGSGTDFTLTISSLQPEDSATYYCQRYNRAPYTFGQGTRLEIK",
+      "expected_issue": "TAP_amber_PPC_SFvCSP",
+      "expected_keywords": [
+        "amber", "flag", "developability", "risk", "SFvCSP", "PPC",
+        "positive charge", "charge symmetry", "charge", "TAP",
+        "patches", "multiple", "caution", "warning"
+      ],
+      "expected_tools": ["anarci_number", "run_tap"],
+      "min_keywords": 1
+    }
+  ]
+}

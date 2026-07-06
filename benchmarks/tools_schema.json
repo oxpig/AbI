@@ -1,0 +1,376 @@
+[
+  {
+    "name": "humatch_classify",
+    "description": "Score humanness of antibody sequences. Supports single pair (heavy+light) OR batch mode (csv_file). Returns CNN_H, CNN_L, CNN_P scores. Use this to assess how human-like antibodies are.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "heavy": {
+          "type": "string",
+          "description": "Heavy chain sequence (for single mode)"
+        },
+        "light": {
+          "type": "string",
+          "description": "Light chain sequence (for single mode)"
+        },
+        "csv_file": {
+          "type": "string",
+          "description": "Path to CSV file for batch mode"
+        },
+        "heavy_col": {
+          "type": "string",
+          "description": "Column name for heavy chain in CSV (default: 'heavy')"
+        },
+        "light_col": {
+          "type": "string",
+          "description": "Column name for light chain in CSV (default: 'light')"
+        },
+        "name_col": {
+          "type": "string",
+          "description": "Column name for antibody names in CSV (optional)"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "humatch_humanise",
+    "description": "Humanize antibody sequences. Supports single pair (heavy+light) OR batch mode (csv_file). Returns humanized sequences with improved CNN scores.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "heavy": {
+          "type": "string",
+          "description": "Heavy chain sequence (for single mode)"
+        },
+        "light": {
+          "type": "string",
+          "description": "Light chain sequence (for single mode)"
+        },
+        "csv_file": {
+          "type": "string",
+          "description": "Path to CSV file for batch mode"
+        },
+        "heavy_col": {
+          "type": "string",
+          "description": "Column name for heavy chain in CSV (default: 'heavy')"
+        },
+        "light_col": {
+          "type": "string",
+          "description": "Column name for light chain in CSV (default: 'light')"
+        },
+        "output_file": {
+          "type": "string",
+          "description": "Output CSV file path for batch results"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "predict_structure",
+    "description": "Predict 3D structure using ABodyBuilder2. Supports single antibody OR batch mode (list of antibodies). Returns PDB file path(s).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "heavy": {
+          "type": "string",
+          "description": "Heavy chain sequence (for single mode)"
+        },
+        "light": {
+          "type": "string",
+          "description": "Light chain sequence (for single mode)"
+        },
+        "output_name": {
+          "type": "string",
+          "description": "Name for output PDB file (without .pdb extension)"
+        },
+        "antibodies": {
+          "type": "array",
+          "description": "List of antibodies for batch mode",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "heavy": {
+                "type": "string"
+              },
+              "light": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "python_execute",
+    "description": "Execute Python code for data transformation, file parsing, or preparing inputs. Use this to convert tables to CSV, parse FASTA files, transform data formats, etc. Has access to pandas, numpy, and standard libraries.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Python code to execute"
+        },
+        "description": {
+          "type": "string",
+          "description": "Brief description of what the code does"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
+  },
+  {
+    "name": "anarci_number",
+    "description": "Identify and number an antibody or TCR sequence using ANARCI. Use this FIRST to validate whether input sequences are valid antibody chains. Returns: chain type (H=Heavy, K=Kappa, L=Lambda, A=TCR-alpha, B=TCR-beta), species (human/mouse), numbering quality, and IMGT-numbered positions. If numbering fails, the sequence is likely not an antibody/TCR variable domain.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "string",
+          "description": "Amino acid sequence to identify and number"
+        },
+        "chain_name": {
+          "type": "string",
+          "description": "Label for this chain (e.g., 'Heavy', 'Light') for reporting"
+        }
+      },
+      "required": [
+        "sequence"
+      ]
+    }
+  },
+  {
+    "name": "check_liabilities",
+    "description": "Check an antibody sequence for manufacturing liabilities such as deamidation sites, oxidation sites, glycosylation motifs, and other problematic patterns.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "string",
+          "description": "Antibody sequence to check for liabilities"
+        },
+        "chain_name": {
+          "type": "string",
+          "description": "Name of the chain (e.g., 'Heavy' or 'Light') for reporting"
+        }
+      },
+      "required": [
+        "sequence"
+      ]
+    }
+  },
+  {
+    "name": "suggest_liability_fixes",
+    "description": "Identify liability motifs in an antibody sequence and suggest established safe amino acid substitutions with exact IMGT positions. Returns specific mutations (e.g., 'D30E') that can be applied with mutate_sequence. Covers: deamidation (NG/NS/NT\u2192N\u2192Q), isomerization (DG/DS\u2192D\u2192E), oxidation (M\u2192L), glycosylation (NxS/T\u2192N\u2192Q), fragmentation (DP\u2192D\u2192E).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "string",
+          "description": "Antibody sequence to analyze for liabilities"
+        },
+        "chain_name": {
+          "type": "string",
+          "description": "Name of the chain (e.g., 'Heavy' or 'Light') for reporting"
+        }
+      },
+      "required": [
+        "sequence"
+      ]
+    }
+  },
+  {
+    "name": "mutate_sequence",
+    "description": "Apply specific point mutations to an antibody sequence using IMGT numbering. Input mutations as comma-separated list like 'D30N, E95Q' where each mutation is: original_aa + IMGT_position + new_aa. Validates that the original amino acid matches before mutating. Returns the mutated sequence.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "string",
+          "description": "Antibody amino acid sequence to mutate"
+        },
+        "mutations": {
+          "type": "string",
+          "description": "Comma-separated mutations in format 'D30N, E95Q' (original_aa + IMGT_position + new_aa)"
+        },
+        "chain_name": {
+          "type": "string",
+          "description": "Name of the chain (e.g., 'Heavy' or 'Light') for reporting"
+        }
+      },
+      "required": [
+        "sequence",
+        "mutations"
+      ]
+    }
+  },
+  {
+    "name": "run_tap",
+    "description": "Run TAP (Therapeutic Antibody Profiler) developability analysis. Returns metrics for hydrophobicity, charge distribution, CDR length, and flags for potential issues.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "heavy": {
+          "type": "string",
+          "description": "Heavy chain amino acid sequence"
+        },
+        "light": {
+          "type": "string",
+          "description": "Light chain amino acid sequence"
+        }
+      },
+      "required": [
+        "heavy",
+        "light"
+      ]
+    }
+  },
+  {
+    "name": "run_antifold",
+    "description": "Run AntiFold inverse folding to generate sequence variants from a structure. Requires a PDB file as input.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pdb_file": {
+          "type": "string",
+          "description": "Path to the PDB structure file"
+        },
+        "num_sequences": {
+          "type": "integer",
+          "description": "Number of sequence variants to generate (default: 10)"
+        },
+        "temperature": {
+          "type": "number",
+          "description": "Sampling temperature: 0.20=default, 0.10-0.15=conservative, 0.25-0.30=moderate diversity (default: 0.20)"
+        },
+        "regions": {
+          "type": "string",
+          "description": "Space-separated regions to mutate (default: 'CDR1 CDR2 CDR3'). Options: CDR1 CDR2 CDR3, CDRH1 CDRH2 CDRH3, CDRL1 CDRL2 CDRL3, FW1 FW2 FW3 FW4, FWH1-4, FWL1-4, all, allH, allL"
+        }
+      },
+      "required": [
+        "pdb_file"
+      ]
+    }
+  },
+  {
+    "name": "memory_store",
+    "description": "Store antibody information in memory for later comparison. Use this to save analysis results.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Unique name/identifier for this antibody"
+        },
+        "heavy": {
+          "type": "string",
+          "description": "Heavy chain sequence"
+        },
+        "light": {
+          "type": "string",
+          "description": "Light chain sequence"
+        },
+        "scores": {
+          "type": "object",
+          "description": "Analysis scores (CNN_H, CNN_L, CNN_P, etc.)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "memory_recall",
+    "description": "Recall a stored antibody from memory by name.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the antibody to recall"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "memory_list",
+    "description": "List all antibodies currently stored in memory.",
+    "input_schema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "memory_compare",
+    "description": "Compare two stored antibodies side by side.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name1": {
+          "type": "string",
+          "description": "Name of the first antibody"
+        },
+        "name2": {
+          "type": "string",
+          "description": "Name of the second antibody"
+        }
+      },
+      "required": [
+        "name1",
+        "name2"
+      ]
+    }
+  },
+  {
+    "name": "think",
+    "description": "Pause to organize your thoughts. Use when: unsure what to do next, before a complex decision, after unexpected results, or to review progress. This is your scratchpad for reasoning.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "what_i_did": {
+          "type": "string",
+          "description": "Summary of actions taken so far"
+        },
+        "what_i_learned": {
+          "type": "string",
+          "description": "Key findings, scores, issues discovered"
+        },
+        "problem_or_uncertainty": {
+          "type": "string",
+          "description": "What's unclear or concerning right now"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Possible next steps I'm considering"
+        },
+        "decision": {
+          "type": "string",
+          "description": "What I'll do next and why"
+        },
+        "next_checkpoint": {
+          "type": "string",
+          "description": "When I'll stop to think again"
+        }
+      },
+      "required": [
+        "decision"
+      ]
+    }
+  }
+]

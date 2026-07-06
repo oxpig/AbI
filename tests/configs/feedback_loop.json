@@ -1,0 +1,10 @@
+{
+  "name": "feedback_loop",
+  "description": "Critic-driven iteration: evaluate candidates, identify weaknesses, improve",
+  "settings": {
+    "planning_mode": false,
+    "feedback_loop": true,
+    "feedback_iterations": 2
+  },
+  "prompt_additions": "\n\nFEEDBACK LOOP WITH CRITIC:\nAfter generating your initial candidates, act as a CRITIC of your own work:\n\n1. For each candidate, ask:\n   - Is humanness high enough? (CNN_H, CNN_L, CNN_P all > 0.9?)\n   - Are there unresolved liabilities?\n   - Are there TAP flags (amber/red)?\n   - Were CDRs modified unnecessarily?\n   - Could the sequence identity to the original be higher?\n\n2. Based on your critique, generate improved variants targeting the specific weaknesses you identified.\n\n3. Validate the improved variants and compare to the originals.\n\nAlways attempt to improve your results, even if they seem satisfactory."
+}
