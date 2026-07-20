@@ -13,6 +13,12 @@
       "confidence": "high"
     },
     {
+      "tool": "run_humab",
+      "lesson": "ROOT CAUSE + FIX (2026-07-06) of the kappa->lambda mislabel: in the SAbBox container's humab/humanisation.py the score() path (line ~276) reads the kappa/lambda classifier as `is_kappa = kappa_lambda[0][1] == 0`, which is INVERTED vs the humanisation score_humanness() path (line ~102: `if kappa_lamba[0][1] == 1: # kappa`). So --score_only routes every kappa light to the lv* (lambda) models and scores it ~0.15-0.20 too low; the web interface uses the correct convention, so kappa works there. --vgene_l is IGNORED in score mode (only affects humanisation), so you cannot force kappa via the CLI flag. FIX now in execute_run_humab: score_only no longer calls the Hu-mAb CLI — it decides the light family from ANARCI (_humab_light_family: chain_type L->lambda else kappa) and scores against the correct RF family directly inside the container via score_humanness/load_rf (script _HUMAB_DIRECT_SCORE_SCRIPT), writing the same .scores.<chain>.txt the parser expects. Return dict now also carries light_family. Humanise mode (score_only=False) still uses the CLI (its path reads the classifier correctly). The container is read-only and was NOT modified.",
+      "added": "2026-07-06",
+      "confidence": "high"
+    },
+    {
       "tool": "run_lichen",
       "lesson": "n>=15 can hang or run >15 min even without filtering when GPU/CPU is shared; run in smaller chunks (n=5-10) and split across multiple calls. Reference estimate of ~45s is optimistic under contention.",
       "added": "2026-04-14",
@@ -323,6 +329,12 @@
       "lesson": "Never run overlapping TAP batches on a 4-core node - they contend and hit the hardcoded 300s internal timeout (returns fallback string, no JSON). Run ONE batch at a time, chunk <=5 antibodies/batch. TAP ABodyBuilder runs CPU-bound here (GPU idle), so external CPU load from other users dominates wall-time.",
       "added": "2026-06-18",
       "confidence": "high"
+    },
+    {
+      "tool": "run_space2",
+      "lesson": "The in-wrapper save_overload monkeypatch did NOT take effect this session (execute_run_space2 still raised 'underlying object has vanished'). Applying the documented fix manually in the calling script works: `import numba.core.caching as c; c.Cache.save_overload = lambda self,*a,**k: None` BEFORE importing/calling execute_run_space2 (also pass n_jobs=1). Suggests the wrapper patch has regressed or runs too late.",
+      "added": "2026-07-06",
+      "confidence": "medium"
     },
     {
       "tool": "execute_ablang2_score",
