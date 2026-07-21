@@ -792,9 +792,30 @@ def execute_anarcii_number(
     except ImportError:
         return {"success": False, "error": "ANARCII not installed. Install with: pip install anarcii"}
 
-    seq = (sequence or "").strip().upper()
+    # ANARCII raises a bare IndexError on any non-residue character, so sanitise and
+    # validate up front to give the caller an actionable message instead.
+    raw = sequence or ""
+    seq = "".join(raw.split()).upper()  # drops internal newlines too (FASTA-wrapped input)
+
+    cleaned = []
+    if any(c.isspace() for c in raw.strip()):
+        cleaned.append("removed internal whitespace/newlines")
+    if seq.endswith("*"):
+        seq = seq[:-1]
+        cleaned.append("stripped trailing stop codon '*'")
+
     if not seq:
         return {"success": False, "error": "Empty sequence."}
+
+    invalid = sorted({c for c in seq if c not in "ACDEFGHIKLMNPQRSTVWYX"})
+    if invalid:
+        return {
+            "success": False,
+            "error": (
+                f"Invalid residue(s) in sequence: {invalid}. "
+                f"Expected single-letter amino acids (ACDEFGHIKLMNPQRSTVWY, X allowed)."
+            ),
+        }
 
     try:
         numberer = Anarcii(seq_type=seq_type, mode=mode, cpu=cpu, verbose=False)
@@ -879,6 +900,10 @@ def execute_anarcii_number(
         "seq_type_requested": seq_type,
         "cdrs": cdrs,
     }
+
+    # Never coerce input silently — say what was changed before numbering.
+    if cleaned:
+        result["input_cleaned"] = cleaned
 
     if quality_issues:
         result["sequence_quality"] = "INCOMPLETE"
