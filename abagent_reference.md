@@ -26,10 +26,7 @@ cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent python -c "from claude_agent
 
 ```python
 execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0.4s
-# ANARCI v1 (HMM-based). Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
-# The ONLY numbering tool that assigns species and germlines — use it when you need either.
-# CAVEAT: its `cdrs` drop residues at IMGT insertion codes (e.g. 111A/112A), so long CDR-H3s
-# come back short. Trust execute_anarcii_number's `cdrs` when the two disagree.
+# Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
 
 execute_anarcii_number(sequence: str, chain_name="Chain", seq_type="unknown", mode="accuracy", cpu=True) -> dict  # CPU | 0 MB GPU | ~1s
 # ANARCII (Greenshields-Watson et al. 2026) — the alignment-free ML successor to ANARCI.
