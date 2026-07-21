@@ -65,9 +65,6 @@ Each pipeline phase is a **skill** the agent loads only while that phase is acti
 | `ab-characterize` | One-pass profile of a sequence: number + chain type + species + CDRs + closest germline, liabilities scan, humanness snapshot. Describe-only. |
 | `ab-structure-analysis` | Predict structure (ABodyBuilder2) + model confidence + paratope (Paragraph) + CDR-loop flexibility (ITsFlexible). |
 
-**Meta / process:** `grilling`, `grill-me` — interview you to stress-test a plan
-before building.
-
 ## Example asks
 
 - *"Humanize and optimize this antibody, give me 5 diverse candidates."* → the full
@@ -90,11 +87,14 @@ Full signatures, VRAM/runtime, and usage notes are in `abagent_reference.md`.
 
 ### Calling a tool directly
 
-Tool backends are Python functions in `claude_agent.py`. From a run directory:
+Tool backends are Python functions in `claude_agent.py`. Point `$ABAGENT_ROOT` at
+your checkout, then call from a run directory:
 
 ```bash
-cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent \
-  /scratch/fast/ziv/ABagent/venv/bin/python -c \
+export ABAGENT_ROOT=/path/to/ABagent
+
+cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
+  $ABAGENT_ROOT/venv/bin/python -c \
   "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 ```
 
