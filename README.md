@@ -19,25 +19,25 @@ optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 When you ask ABagent to optimize or humanize an antibody, it walks a fixed, gated
 pipeline — **one phase at a time, pausing for your approval between phases**:
 
-0. **Intake** — asks what you want: objective, how many candidates, how diverse,
-   V-gene breadth, mutation budget, and whether to checkpoint each phase or run
-   unattended.
-1. **Validate** — numbers both chains (ANARCI), confirms they're antibody variable
-   domains (**stops** on a TCR or non-antibody), notes chain type + species, and
-   restores any truncated chain.
-2. **Check humanness → humanize if needed** — scores humanness with **two** tools
-   (Humatch + Hu-mAb). If a chain isn't human enough, it humanizes the *framework*
-   (keeping the CDRs / binding loops intact) and builds variants across therapeutic
-   V-gene families.
-3–4. **Assess & fix developability** — runs **TAP** (aggregation / charge /
-   hydrophobicity flags) and scans for **sequence liabilities**, then fixes issues
-   in priority order: targeted liability fixes → framework charge/hydrophobicity
-   compensation → CDR fixes only as a last resort. One change at a time, re-scored
-   after each.
-5a. **Diversify** — over-generates a pool of candidates (LICHEN, AbLang2 masking,
-   …), then screens them for anything that risks antigen binding.
-5b. **Select** — picks the final N by the axis you choose: structural diversity,
-   distinct mutations, mutation-count spread, or best score.
+- **Phase 0 — Intake** — asks what you want: objective, how many candidates, how
+  diverse, V-gene breadth, mutation budget, and whether to checkpoint each phase or
+  run unattended.
+- **Phase 1 — Validate** — numbers both chains (ANARCI), confirms they're antibody
+  variable domains (**stops** on a TCR or non-antibody), notes chain type + species,
+  and restores any truncated chain.
+- **Phase 2 — Check humanness → humanize if needed** — scores humanness with **two**
+  tools (Humatch + Hu-mAb). If a chain isn't human enough, it humanizes the
+  *framework* (keeping the CDRs / binding loops intact) and builds variants across
+  therapeutic V-gene families.
+- **Phases 3–4 — Assess & fix developability** — runs **TAP** (aggregation / charge /
+  hydrophobicity flags) and scans for **sequence liabilities**, then fixes issues
+  in priority order: targeted liability fixes → framework charge/hydrophobicity
+  compensation → CDR fixes only as a last resort. One change at a time, re-scored
+  after each.
+- **Phase 5a — Diversify** — over-generates a pool of candidates (LICHEN, AbLang2
+  masking, …), then screens them for anything that risks antigen binding.
+- **Phase 5b — Select** — picks the final N by the axis you choose: structural
+  diversity, distinct mutations, mutation-count spread, or best score.
 
 Two rules hold throughout: **binding comes first** (CDRs/paratope are protected,
 generated residues are re-checked), and **no single fix is stamped onto every
