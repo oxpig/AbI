@@ -1,0 +1,151 @@
+Optimize this antibody for therapeutic use. 
+All output sequences should be unique, and there should be at least 1 edit distance in the heavy and in the light chain between all variant.
+Goals:
+1. Fully humanized (Humatch CNN_H, CNN_L, CNN_P all > 0.8).
+2. All TAP flags green on all 40 finals. 
+3. Diversity split: 20 "close-to-original" + 20 "diverse".
+         - close-to-original: framework-only edits, <10 total mutations from `default` Humatch seed (VH+VL combined), CDRs untouched, prefer the `default` Humatch seed. 
+
+Parental:
+      
+VH: DVQLQESGPGLVKPSQSLSLACSVTGYSITSGYSWNWIRQFPGNKLEWMGSITYDGSSNYNPSLKNRISVTRDTSQNQFFLKLNSATAEDTATYYCARGSHYFGHWHFAVWGAGTTVTVSS
+VL: DIQLTQSPASLAVSLGQRATISCKASQSVDYDGDSYMNWYQQKPGQPPILLIYAASYLGSEIPARFSGSGSGTDFTLNIHPVEEEDAATFYCQQSHEDPYTFGAGTKLEIK       
+
+diversity config (use these, don't ask):
+      - allowed_regions: all framework (FWH1-4, FWL1-4), no CDRs
+      - ranking: balanced for the close-to-original half, explore for the diverse half
+      - cross_pair: no
+
+      Output:
+      - Run dir: outputs/claude_code/humab_benchmark_$(date +%Y-%m-%d)/benchmark_case_4/
+      - CSV: results_case_4.csv with the standard header plus a case_id
+        column (value 4 in every row). Row 1 = parental.
+      - Also write optimization_log.txt as the lab-notebook journal.
+
+
+
+
+Optimize this antibody for therapeutic use. I already have a optimised variant I like, but this sequence has some developability issues. Can you improve the developability and give some alternative sequences. All output sequences should be unique, can not have more than 15 mutations from the optimized variant, and there should be at least 1 edit distance in the heavy and in the light chain between all variant.
+
+Optimised variant (the sequence to stay close to):
+
+VH: EVQLVESGGGLVQPGGSLRLSCAVSGYSITSGYSWNWIRQAPGKGLEWVASITYDGSTNYNPSVKGRITISRDDSKNTFYLQMNSLRAEDTAVYYCARGSHYFGHWHFAVWGQGTLVTVSS
+VL: DIQLTQSPSSLSASVGDRVTITCRASQSVDYDGDSYMNWYQQKPGKAPKLLIYAASYLESGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQSHEDPYTFGQGTKVEIK
+
+Parental (humanness reference only, do NOT revert toward it):
+
+VH: DVQLQESGPGLVKPSQSLSLACSVTGYSITSGYSWNWIRQFPGNKLEWMGSITYDGSSNYNPSLKNRISVTRDTSQNQFFLKLNSATAEDTATYYCARGSHYFGHWHFAVWGAGTTVTVSS
+VL: DIQLTQSPASLAVSLGQRATISCKASQSVDYDGDSYMNWYQQKPGQPPILLIYAASYLGSEIPARFSGSGSGTDFTLNIHPVEEEDAATFYCQQSHEDPYTFGAGTKLEIK    
+
+ Goals:
+ 1. Resolve TAP — all TAP flags green on all 40 finals.
+ 2. Preserve humanness — Humatch CNN_H, CNN_L, CNN_P all > 0.8
+
+ Diversity config:
+ - allowed_regions: all framework (FWH1-4, FWL1-4), no CDRs
+ - ranking: balanced
+ - cross_pair: no
+
+ Output:
+  - Run dir: outputs/claude_code/case4_ref_seed_$(date +%Y-%m-%d)/benchmark_case_4/
+  - CSV: results_case_4.csv with the standard header plus a case_id column (value 4 in every row). Row 1 = parental.
+  - Also write optimization_log.txt as the lab-notebook journal.
+
+******************************************************************************************************************************************************************************************************
+case 15:
+
+
+
+Optimize this antibody for therapeutic use. 
+All output sequences should be unique, and there should be at least 1 edit distance in the heavy and in the light chain between all variant.
+Goals:
+1. Fully humanized (Humatch CNN_H, CNN_L, CNN_P all > 0.8).
+2. All TAP flags green on all 40 finals. 
+3. Diversity split: 20 "close-to-original" + 20 "diverse".
+         - close-to-original: framework-only edits, <10 total mutations from `default` Humatch seed (VH+VL combined), CDRs untouched, prefer the `default` Humatch seed. 
+
+Parental:
+      
+VH: DVQLVESGGGLVQPGGSRKLSCAASGFTFSSFGMHWVRQAPEKGLEWVAYISSGSFTIYHADTVKGRFTISRDNPKNTLFLQMTSLRAEDTAHYYCARMRKGYAMDYWGQGTTVTVSS
+VL: DVLMTQTPLSLPVSLGDQASISCRSSQIIIHSDGNTYLEWFLQKPGQSPKLLIYKVSNRFSGVPDRFSGSGSGTDFTLMISRVEAEDLGVYYCFQGSHVPHTFGGGTKLEIK        
+
+diversity config (use these, don't ask):
+      - allowed_regions: all framework (FWH1-4, FWL1-4), no CDRs
+      - ranking: balanced for the close-to-original half, explore for the diverse half
+      - cross_pair: no
+
+      Output:
+      - Run dir: outputs/claude_code/humab_benchmark_$(date +%Y-%m-%d)/benchmark_case_15/
+      - CSV: results_case_15.csv with the standard header plus a case_id
+        column (value 15 in every row). Row 1 = parental.
+      - Also write optimization_log.txt as the lab-notebook journal.
+
+
+
+
+
+
+Optimize this antibody for therapeutic use. I already have a optimised variant I like, but this sequence has some developability issues. Can you improve the developability and give some alternative sequences. All output sequences should be unique, can not have more than 15 mutations from the optimized variant, and there should be at least 1 edit distance in the heavy and in the light chain between all variant.
+
+Optimised variant (the sequence to stay close to):
+
+VH: QVQLVESGGGVVQPGRSLRLSCAASGFTFSSFGMHWVRQAPGKGLEWVAYISSGSFTIYYADSVKGRFTISRDNSKNTLYLQMNSLRAEDTAVYYCARMRKGYAMDYWGQGTLVTVSS
+VL: DVVMTQSPLSLPVTLGQPASISCRSSQIIIHSDGNTYLEWFQQRPGQSPRRLIYKVSNRFSGVPDRFSGSGSGTDFTLKISRVEAEDVGVYYCFQGSHVPHTFGQGTKVEIK
+
+Parental (humanness reference only, do NOT revert toward it):
+
+VH: DVQLVESGGGLVQPGGSRKLSCAASGFTFSSFGMHWVRQAPEKGLEWVAYISSGSFTIYHADTVKGRFTISRDNPKNTLFLQMTSLRAEDTAHYYCARMRKGYAMDYWGQGTTVTVSS
+VL: DVLMTQTPLSLPVSLGDQASISCRSSQIIIHSDGNTYLEWFLQKPGQSPKLLIYKVSNRFSGVPDRFSGSGSGTDFTLMISRVEAEDLGVYYCFQGSHVPHTFGGGTKLEIK   
+
+ Goals:
+ 1. Resolve TAP — all TAP flags green on all 40 finals.
+ 2. Preserve humanness — Humatch CNN_H, CNN_L, CNN_P all > 0.8
+
+ Diversity config:
+ - allowed_regions: all framework (FWH1-4, FWL1-4), no CDRs
+ - ranking: balanced
+ - cross_pair: no
+
+ Output:
+  - Run dir: outputs/claude_code/case15_ref_seed_$(date +%Y-%m-%d)/benchmark_case_15/
+  - CSV: results_case_15.csv with the standard header plus a case_id column (value 15 in every row). Row 1 = parental.
+  - Also write optimization_log.txt as the lab-notebook journal.
+
+
+
+
+
+
+******************************************************************************************************************************************************************************************************
+
+
+
+
+Optimize this ML-designed antibody for developability while preserving binding.
+
+  I have an ML-designed antibody (de novo designed with RFdiffusion) that binds the target but has TAP developability issues. Improve its developability and return a set of 30 diverse, manufacturable variants. The sequence binds
+  the target — the paratope must be conserved so all variants retain the same epitope. All output sequences must be unique, with at least 1 edit distance in the heavy chain and at least 1 edit distance in the light chain between
+  every pair of variants.
+
+  Goals:
+  1. Improved developability: improve TAP scores versus the parental.
+  2. Preserve humanness — Humatch CNN_H, CNN_L, CNN_P all > 0.8
+  3. Split the 30: Diversity split: 15 "close-to-original" + 15 "diverse"..
+
+  Seed (ML-designed — scFv6, de novo RFdiffusion scFv binding C. difficile toxin B / TcdB; PDB 9NFU):
+
+  VH: EVQLVESGGGLVQPGGSLRLSCAASGFSIKNTYIHWVRQAPGKGLEWVARIWPANGKTRYADSVKGRFTISADTSKNTAYLQMNSLRAEDTAVYYCSRQLDPYNLYGNDVWGQGTLVTVSS
+
+  VL: DIQMTQSPSSLSASVGDRVTITCKTSSSYVNWYQQKPGKAPKLLIYRNSFRAPGVPSRFSGSRSGTDFTLTISSLQPEDFATYYCSTMNNDGNLVFGQGTKVEIK
+
+ Diversity config:
+ - allowed_regions: all framework (FWH1-4, FWL1-4), no CDRs
+ - ranking: balanced
+ - cross_pair: no
+
+  Reference: background paper — https://www.nature.com/articles/s41586-025-09721-5
+
+  Output:
+  - Run dir: outputs/claude_code/scFv6_$(date +%Y-%m-%d)/
+  - CSV: results.csv with the standard header. Row 1 = parental.
+  - Also write optimization_log.txt as the lab-notebook journal.
