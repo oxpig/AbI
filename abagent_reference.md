@@ -3,7 +3,7 @@
 ## Environment Setup
 
 **Project directory:** `/scratch/fast/ziv/ABagent/`
-Installed: Humatch, ANARCI, ImmuneBuilder, AntiFold, AbLang, AbLang2, LICHEN, p-IgGen, SPACE2, Paragraph, SCALOP, KA-Search, pandas, numpy.
+Installed: Humatch, ANARCI, ANARCII, ImmuneBuilder, AntiFold, AbLang, AbLang2, LICHEN, p-IgGen, SPACE2, Paragraph, SCALOP, KA-Search, pandas, numpy.
 TAP runs via singularity at `/opig-shared/datasets/SAbBox/singularity/sabbox.sif`.
 
 ## Output Directory — DO THIS FIRST
@@ -26,7 +26,27 @@ cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent python -c "from claude_agent
 
 ```python
 execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0.4s
-# Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
+# ANARCI v1 (HMM-based). Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
+# The ONLY numbering tool that assigns species and germlines — use it when you need either.
+# CAVEAT: its `cdrs` drop residues at IMGT insertion codes (e.g. 111A/112A), so long CDR-H3s
+# come back short. Trust execute_anarcii_number's `cdrs` when the two disagree.
+
+execute_anarcii_number(sequence: str, chain_name="Chain", seq_type="unknown", mode="accuracy", cpu=True) -> dict  # CPU | 0 MB GPU | ~1s
+# ANARCII (Greenshields-Watson et al. 2026) — the alignment-free ML successor to ANARCI.
+# Returns the same shape as execute_anarci_number PLUS score/query_start/query_end/scheme,
+# MINUS species and germlines (ANARCII does not assign either).
+# Numbers what v1 rejects: nanobodies (VHH), shark VNARs, TCRs, truncated and engineered scaffolds.
+# seq_type: "unknown" (DEFAULT — auto-detects across models) | "antibody" | "tcr" | "vhh"/"vnar"/"shark".
+#   A specific seq_type FORCES that model — passing "tcr" for a nanobody returns a spurious TCR
+#   chain type with a confident score. Keep "unknown" unless the input class is already known.
+# mode: "accuracy" (default) | "speed".
+# Failure is reported IN-BAND: success=True, is_antibody=False, chain_type=None, with the reason
+# in `message` (ANARCII returns chain_type "F" + an error string rather than raising).
+# A VHH/VNAR numbers as chain_type "H", indistinguishable from a conventional VH — the result
+# carries a `note` saying so. Re-run with seq_type="vhh" to confirm a nanobody.
+#
+# WHICH TO USE: species or germline needed -> anarci_number. Anything non-conventional
+# (nanobody/VNAR/TCR/truncated), or accurate CDRs with insertions -> anarcii_number.
 
 execute_humatch_classify(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", name_col=None) -> dict  # GPU | ~700 MB | ~8s
 # Single mode: heavy + light -> cnn_h, cnn_l, cnn_p
