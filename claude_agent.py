@@ -131,6 +131,7 @@ def _run_anarci_and_parse(sequence, assign_germline=False):
         # Build numbered dicts
         numbered_int = {}  # int key, no insertion codes
         numbered_str = {}  # string key, includes insertion codes
+        ordered = []  # (imgt_pos_int, aa) in true sequence order, insertions included
         for entry in numbering_entries:
             if not isinstance(entry, (tuple, list)) or len(entry) != 2:
                 continue
@@ -151,17 +152,19 @@ def _run_anarci_and_parse(sequence, assign_germline=False):
             # Int key: only store if no insertion code (standard positions)
             if insertion == ' ' or insertion == '':
                 numbered_int[pos_num] = aa
+            # ANARCI emits entries in sequence order, and IMGT interleaves insertions
+            # (112A precedes 112). Keep that order — sorting by position would both
+            # drop insertion residues and reorder the ones that remain.
+            ordered.append((pos_num, aa))
 
         if not numbered_int:
             return {"success": False, "error": "ANARCI returned empty numbering"}
 
-        # Build ordered Fv sequence with position tracking
-        fv_seq = ""
-        fv_positions = []
-        for i in range(1, 129):
-            if i in numbered_int:
-                fv_seq += numbered_int[i]
-                fv_positions.append(i)
+        # Ordered Fv sequence with a parallel IMGT position per character. Insertion
+        # residues carry their integer position (112A -> 112), which is what the
+        # region tests downstream (CDRS_VERNIERS membership, == 1) expect.
+        fv_seq = "".join(aa for _pos, aa in ordered)
+        fv_positions = [pos for pos, _aa in ordered]
 
         # Extract alignment info
         chain_type = None
@@ -697,14 +700,14 @@ def execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict:
     is_tcr = chain_type in ("A", "B", "G", "D")
     chain_type_name = CHAIN_TYPE_NAMES.get(chain_type, "Unknown")
 
-    # Extract CDR sequences
+    # Extract CDR sequences. Walk the Fv in sequence order and match on the IMGT
+    # position, so residues at insertion codes (111A/112A, common in long CDR-H3s)
+    # are included — building "105".."117" string keys would silently skip them.
+    fv_seq = parsed["fv_seq"]
+    fv_positions = parsed["fv_positions"]
     cdrs = {}
     for cdr_name, positions in [("CDR1", IMGT_CDR1), ("CDR2", IMGT_CDR2), ("CDR3", IMGT_CDR3)]:
-        cdr_seq = ""
-        for pos in sorted(positions):
-            key = str(pos)
-            if key in numbered:
-                cdr_seq += numbered[key]
+        cdr_seq = "".join(aa for aa, pos in zip(fv_seq, fv_positions) if pos in positions)
         cdrs[cdr_name] = cdr_seq if cdr_seq else None
 
     # Check for missing residues at beginning/end (truncated sequence)
