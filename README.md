@@ -14,6 +14,21 @@ optimization) walks a gated, user-checkpointed pipeline.
 `CLAUDE.md` = agent behavior. `abagent_reference.md` = tools + Core Principles + the
 optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 
+## Environment setup
+
+```bash
+bash setup_env.sh            # creates conda env "abagent"
+conda activate abagent
+```
+
+Or manually: `conda env create -f environment.yml`, `conda activate abagent`, then
+`bash install_extras.sh` (installs antifold, biopandas, and ITsFlexible with
+`--no-deps` — required because their pins conflict with the rest of the stack).
+
+> **Note:** `run_tap` and `run_humab` need the OPIG-internal SAbBox Singularity image
+> (`/opig-shared/datasets/SAbBox/singularity/sabbox.sif`); without it these two tools
+> won't run. Every other tool works from the conda env alone.
+
 ## The optimization pipeline
 
 When you ask ABagent to optimize or humanize an antibody, it walks a fixed, gated
