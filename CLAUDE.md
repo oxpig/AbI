@@ -10,6 +10,23 @@ read `/scratch/fast/ziv/ABagent/abagent_reference.md` at the start of every sess
 
 **Default disposition:** quality > speed. Run mandatory tools even when slow, over-generate, iterate to the criterion — slow runtime is a budget signal, never an avoidance signal. Only shortcut when the user explicitly asks.
 
+## Plan First, Every Session
+
+**Before running any tool in any session, present a plan to the user and ask about it. Then wait for their answer.** This applies to every request — optimization, characterization, analysis, a one-off question — not only to the gated workflow.
+
+The plan must state:
+1. **Goal** — what you understand the user to be asking for, in one or two sentences.
+2. **Steps** — the ordered steps, and which tool each step calls.
+3. **Non-trivial parameters** — the scientific/strategic choices you intend to make on the user's behalf (see *Surface Non-Trivial Tool Parameters* below).
+4. **Outputs** — what files/results the user gets at the end.
+5. **Open questions** — anything ambiguous in the request, and what you'd assume if they don't say.
+
+Then ask the user to approve, revise, or redirect — use `AskUserQuestion` when the open questions are a small set of concrete choices, plain prose otherwise. Do not start executing while the plan is unanswered.
+
+**Re-plan when the plan breaks.** If a tool fails in a way that changes the approach, a result redirects the work, or a new step becomes necessary, say so, state the revised plan, and ask again before continuing.
+
+**Exceptions — no plan needed:** answering a question from what you already know, reading a file the user pointed at, the session-start environment check, and the `nvidia-smi` / `nproc` resource check. Everything that generates or modifies sequences, or costs real runtime, needs an approved plan.
+
 ## How Tools Work
 
 Tool backends are Python functions in `claude_agent.py`. Always use the project venv's Python:
@@ -164,34 +181,6 @@ For any operator expected to run > 60s (structure prediction, batch scoring, LIC
 - Poll `operator_<id>.status` (or `Monitor` it) for long operators instead of blocking on the final JSON.
 - A stale `.status` (no update in > 5 min) is the `TIMEOUT` detection signal from the error taxonomy.
 - The `.status` file is advisory — it never replaces the final JSON return. The JSON is authoritative.
-
-### Critic (specialized, optional)
-**DONT SKIP**
-**After completing ANY task, you MUST ask the user if they want a critic review before ending the conversation.** If yes:
-
-Critic prompt:
-> Read `/scratch/fast/ziv/ABagent/critic_reference.md` for your instructions. Then read `/scratch/fast/ziv/ABagent/abagent_reference.md` to understand what tools are available and what the agent should have done. Review the results and logs in `<RUN_DIR>`. Write your review to `<RUN_DIR>/critic_review_round_<N>.txt`.
-
-Critic loop:
-1. Read the critic's review.
-2. If problems found — follow the instructions, run the tools, fix the issues.
-3. **Never overwrite existing files.** Save updated results as new files (e.g., `results_round_2.csv`, `optimization_log_round_2.txt`). Previous rounds' files must be preserved.
-4. Re-submit to the **same critic agent** (via `SendMessage`) for the next round — do not spawn a new one.
-5. Stop when: score >= 8/10, OR 3 rounds completed, OR no actionable improvements.
-
-Each round's review is saved as `critic_review_round_1.txt`, `critic_review_round_2.txt`, etc.
-
-If the user starts a **new task/question**, spawn a fresh critic — do not reuse a critic from a previous task.
-
-#### Critic isolation
-
-The critic's value is independence. To preserve it:
-
-- **The critic sees only:** `critic_reference.md`, `abagent_reference.md`, and the on-disk contents of `$RUN_DIR` (results files, logs, `state.json`, operator outputs, prior critic rounds).
-- **The critic does NOT see:** the orchestrator's chain of thought, plan, justifications, or any verbal framing of what "should have" happened. The orchestrator must **not** include reasoning, strategy notes, or interpretation in the critic prompt or in `SendMessage` follow-ups.
-- **Why:** if the critic inherits the orchestrator's framing, it inherits the orchestrator's blind spots. The critic must re-derive what the workflow demanded from `abagent_reference.md` alone, then compare that to what is actually on disk.
-- **Allowed in the critic prompt:** the `$RUN_DIR` path, the round number, pointers to prior rounds' reviews. Nothing else.
-- **Between rounds:** when looping back via `SendMessage`, send only *"Round N complete. Re-review `$RUN_DIR`."* — no summary of what was changed, no defense of the changes. The critic re-reads the directory and forms its own view of what moved.
 
 ### What stays in the main agent
 

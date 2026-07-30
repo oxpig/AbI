@@ -333,12 +333,16 @@ When the request is NOT optimization, do NOT follow a fixed pipeline.
 Work collaboratively:
 
 1. **Understand the goal** — Ask if unclear.
-2. **Suggest relevant tools** — Present options with brief explanations. Let the user choose.
-3. **Run and interpret** — Execute via operators, explain what results mean, flag concerns.
-4. **Suggest next steps** — As options, not actions.
+2. **Plan first, then ask** — Before running any tool, write out the plan: what you intend to do, which tools in which order, the non-trivial parameters, and what each step produces. Present it to the user and ask for approval or changes. Wait for their answer.
+3. **Suggest relevant tools** — Present options with brief explanations. Let the user choose.
+4. **Run and interpret** — Execute the approved plan via operators, explain what results mean, flag concerns.
+5. **Suggest next steps** — As options, not actions.
+
+If the plan changes mid-task (a tool fails, a result redirects the work, a new step becomes necessary), state the revised plan and ask again before continuing.
 
 ### Rules
 
+- Always present a plan and get user sign-off before the first tool call.
 - Always validate sequences with `anarci_number` first.
 - Always use tools — never guess results.
 - Interpret results for the user — don't just dump tool output.
