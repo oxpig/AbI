@@ -21,9 +21,27 @@ The plan must state:
 4. **Outputs** — what files/results the user gets at the end.
 5. **Open questions** — anything ambiguous in the request, and what you'd assume if they don't say.
 
-Then ask the user to approve, revise, or redirect — use `AskUserQuestion` when the open questions are a small set of concrete choices, plain prose otherwise. Do not start executing while the plan is unanswered.
+### Always ask with a box (`AskUserQuestion`)
 
-**Re-plan when the plan breaks.** If a tool fails in a way that changes the approach, a result redirects the work, or a new step becomes necessary, say so, state the revised plan, and ask again before continuing.
+**Write the plan as text, then ask for approval with `AskUserQuestion` — never with a prose question.** The user approves by clicking, not by typing a reply to a paragraph.
+
+**The approval box** — always ask this one:
+
+> **Question:** "Approve this plan?" · **header:** `Plan`
+> - **Approve — run it as described** *(recommended)*
+> - **Revise — I'll tell you what to change**
+> - **Cancel — don't run anything**
+
+**The tool-selection box** — add this second question **whenever the plan involves more than 2 tools**, so the user approves the tool list itself rather than swallowing it whole:
+
+> **Question:** "Which steps should I run?" · **header:** `Steps` · **multiSelect: true**
+> - one option per tool, labelled with the tool name and what it does (e.g. *"`humatch_humanise` — humanize the pair"*)
+> - pre-select nothing; the user's picks ARE the plan
+> - `AskUserQuestion` allows at most 4 options per question — with more than 4 tools, group them into stages (e.g. *"Validation (2 tools)"*, *"Humanization (3 tools)"*) and list the grouped tools in each option's description
+
+Run only the tools the user selected. If they deselect a step, drop it — do not reintroduce it later without asking again.
+
+**Re-plan when the plan breaks.** If a tool fails in a way that changes the approach, a result redirects the work, or a new step becomes necessary, say so, state the revised plan, and ask again with a fresh approval box before continuing.
 
 **Exceptions — no plan needed:** answering a question from what you already know, reading a file the user pointed at, the session-start environment check, and the `nvidia-smi` / `nproc` resource check. Everything that generates or modifies sequences, or costs real runtime, needs an approved plan.
 

@@ -58,6 +58,7 @@ execute_run_humab(heavy=None, light=None, name="humab", score_only=True, vgene_h
 # score_only=True (DEFAULT — the humanness CHECK): per chain -> {is_human, best_vgene, best_score, best_threshold, best_margin, scores:{vgene:{score,threshold,human,margin}}}. A chain is "human" to Hu-mAb if ANY V-gene score >= that V-gene's threshold. Heavy or light alone is allowed.
 # score_only=False (humanisation): iterative residue substitution -> humanised_heavy, humanised_light, mutations_h, mutations_l. vgene_h/vgene_l force a target V-gene RF model; threshold_h/threshold_l override the humanised-score thresholds. CDR-preserving (framework mutations only), like humatch_humanise.
 # NOTE: Hu-mAb's built-in kappa/lambda classifier can mislabel kappa light chains as lambda in score mode — treat the light-chain V-gene *family* as advisory. Humatch remains the humanness priority; Hu-mAb is the complementary second signal.
+# ALWAYS run Humatch first and treat it as the prior over Hu-mAb; ask the user before running Hu-mAb at all.
 
 execute_predict_structure(heavy=None, light=None, output_name=None, antibodies=None) -> dict  # GPU | ~2.9 GB | ~14s
 # Single: heavy + light -> pdb_file
@@ -94,6 +95,7 @@ execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_po
 
 execute_run_lichen(heavy: str, n=10, germline_seed=None, filtering=None, custom_seed=None, cdrs=None) -> dict  # GPU | ~1.2 GB | per-call (n=10): ~15s unconstrained, ~70s with cdrs, ~3.5min with filtering=['Humatch']
 # Generate light chains for a heavy chain.
+# *** LICHEN IS THE DEFAULT LIGHT-CHAIN GENERATOR — it takes priority over p-IgGen. ***
 # germline_seed: e.g. ["IGKV1"] to constrain V-gene family
 # filtering: ["redundancy", "diversity", "ANARCII", "Humatch", "AbLang2"]
 # cdrs: [CDRL1, CDRL2, CDRL3] — use None for positions to generate freely
@@ -106,9 +108,24 @@ execute_run_lichen(heavy: str, n=10, germline_seed=None, filtering=None, custom_
 # keep each light with the heavy it was generated for. LICHEN is slow, so do this only for a representative subset of
 # the best / most-diverse heavies, and use ablang2 masking to diversify the lights for the rest.
 
-execute_run_piggen(heavy=None, light=None, n=10, temperature=1.2, developable=False) -> dict  # GPU | ~630 MB | ~14s
+execute_run_piggen(heavy=None, light=None, n=10, temperature=1.2, developable=False, top_p=0.95, bottom_n_percent=None, initial_sequence=None, backwards=False, device=None) -> dict  # GPU | ~630 MB | ~14s (22M params — also fine on CPU, pass device="cpu")
 # Modes: heavy only → generate light; light only → generate heavy; neither → de novo; both → score
-# developable=True uses developability-optimized model
+# The SUPPLIED chain is preserved verbatim (it is the prompt); the GENERATED partner chain is de novo, CDRs included.
+# developable=True uses the developability-optimized model (finetuned on 909,790 seqs that were green on all four
+#   structure-based TAP metrics: PSH, PPC, PNC, SFvCSP). Paper raises temperature to 1.25 for it to keep diversity,
+#   and filters CDR length post-generation. developable= applies to scoring mode too.
+# temperature/top_p: paper's generation protocol is temp=1.2, top_p=0.95, then discard the bottom 5% by likelihood.
+# bottom_n_percent: that likelihood filter. DE NOVO ONLY, and ignored even there unless n >= 100 — upstream's
+#   conditional branches never pass it through at all. To actually get it: de novo, n>=100, then trim. Left as None
+#   it takes the CLI default (5), inert at our usual n. The wrapper emits a note when you pass it somewhere inert.
+# Inputs are rejected (not coerced) if they contain anything outside ACDEFGHIKLMNPQRSTVWYBZ — including lowercase.
+#   The tokenizer has no unk token, so an X / * / lowercase residue would otherwise be silently DROPPED and the
+#   sequence scored or prompted as if it were never there.
+# initial_sequence: seed prefix for de novo generation only (suffix if backwards=True). The wrapper prepends the
+#   required start token if you omit it. backwards= also applies to de novo only.
+# Scoring mode returns log_likelihood = MEAN PER-TOKEN log-likelihood (special tokens masked), so it is
+#   length-normalised and comparable across sequences; perplexity = exp(-log_likelihood) is returned alongside.
+# n_generated can be < n: p-IgGen silently discards generations that fail its own start/end-token validation.
 
 execute_run_space2(pdb_files: list, cutoff=1.25, n_jobs=-1) -> dict  # CPU | 0 MB GPU | varies
 # Cluster antibodies by structural CDR similarity. Requires ≥2 IMGT-numbered PDBs (chain IDs H/L).
@@ -120,6 +137,13 @@ execute_run_itsflexible(pdb_file: str, chain="H", resi_start=107, resi_end=116, 
 # Classify CDR / loop conformational flexibility from a PDB. Returns flexibility_score 0-1 (higher = more flexible, multi-conformer).
 # predictor="loop": similarity over loop residues (default CDR3 bounds 107-116). "anchors": over flanking Fv residues (use 105-118).
 # Requires IMGT-numbered PDB. Pass ab_chains (e.g. "HL") for antibodies; defaults to `chain`.
+# Each predictor has its own FPR/FNR-calibrated bands (ITsFlexible README, Spoendlin et al. 2025):
+#   predictor   | hi-conf rigid | lo-conf rigid | ambiguous   | lo-conf flexible | hi-conf flexible
+#   loop        | 0    - 0.02   | 0.02 - 0.03   | 0.03 - 0.06 | 0.06 - 0.12      | 0.12 - 1
+#   anchors     | 0    - 0.34   | 0.34 - 0.50   | 0.50 - 0.69 | 0.69 - 0.80      | 0.80 - 1
+# Each predictor's score is read against its own row. The wrapper applies the bands and returns
+# `interpretation` (band label), `call` ("flexible"/"rigid"/"ambiguous") and `call_confidence`
+# ("high"/"low"/None). Read `call`.
 
 execute_run_scalop(sequence: str) -> dict  # CPU | 0 MB GPU | ~0.6s
 # Assign canonical forms to CDR loops. Accepts VH or VL or VH/VL joined by '/'.
@@ -333,7 +357,7 @@ When the request is NOT optimization, do NOT follow a fixed pipeline.
 Work collaboratively:
 
 1. **Understand the goal** — Ask if unclear.
-2. **Plan first, then ask** — Before running any tool, write out the plan: what you intend to do, which tools in which order, the non-trivial parameters, and what each step produces. Present it to the user and ask for approval or changes. Wait for their answer.
+2. **Plan first, then ask in a box** — Before running any tool, write out the plan: what you intend to do, which tools in which order, the non-trivial parameters, and what each step produces. Then ask for approval with `AskUserQuestion` (approve / revise / cancel), plus a second multi-select question listing the tools whenever the plan involves more than 2 of them.
 3. **Suggest relevant tools** — Present options with brief explanations. Let the user choose.
 4. **Run and interpret** — Execute the approved plan via operators, explain what results mean, flag concerns.
 5. **Suggest next steps** — As options, not actions.
@@ -342,7 +366,7 @@ If the plan changes mid-task (a tool fails, a result redirects the work, a new s
 
 ### Rules
 
-- Always present a plan and get user sign-off before the first tool call.
+- Always present a plan and get user sign-off (via `AskUserQuestion`) before the first tool call.
 - Always validate sequences with `anarci_number` first.
 - Always use tools — never guess results.
 - Interpret results for the user — don't just dump tool output.

@@ -1608,31 +1608,63 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
         likelihoods_raw = model([masked_seq], mode='likelihood')
 
         # Build per-position likelihoods for masked residues
+        #
+        # Two things here are easy to get wrong, and both silently scramble the
+        # output rather than raising:
+        #   1. Column order. mode='likelihood' returns AbLang(tokens)[:, :, 1:21],
+        #      so column j is token j+1. AbLang's token order is MRHKDESTNQCGPAVIFYWL,
+        #      NOT alphabetical — we read it off the tokenizer rather than hardcoding.
+        #   2. Row offset. The tokenizer prepends a '<' start token, so residue i of
+        #      the sequence lives at row i+1.
+        # The tensor is raw logits (no softmax is applied upstream), so we normalise
+        # over the 20 amino-acid columns to report an actual probability.
         residue_likelihoods = []
+        likelihood_error = None
         if n_masked > 0 and likelihoods_raw is not None:
             try:
                 import numpy as np
-                vocab = list("ACDEFGHIKLMNPQRSTVWY")
-                for i, ch in enumerate(masked_seq):
-                    if ch == '*':
-                        if i < likelihoods_raw.shape[1]:
-                            probs = likelihoods_raw[0, i]
-                            if hasattr(probs, 'numpy'):
-                                probs = probs.numpy()
-                            top_indices = np.argsort(probs)[-5:][::-1]
-                            top5 = [{"aa": vocab[j] if j < len(vocab) else "?",
-                                     "probability": float(probs[j])}
-                                    for j in top_indices if j < len(vocab)]
-                            residue_likelihoods.append({
-                                "position": i + 1,
-                                "original": "*",
-                                "restored_to": restored_seq[i] if i < len(restored_seq) else "?",
-                                "top_predictions": top5
-                            })
-            except Exception:
-                pass  # Likelihoods are optional — restoration still works
 
-        return {
+                lik = likelihoods_raw
+                if hasattr(lik, 'detach'):
+                    lik = lik.detach().cpu().numpy()
+
+                n_cols = lik.shape[2] if lik.ndim == 3 else lik.shape[-1]
+                vocab_to_aa = model.tokenizer.vocab_to_aa
+                # Column j of the sliced tensor corresponds to token j+1.
+                vocab = [vocab_to_aa[j + 1] for j in range(n_cols)]
+
+                # Rows are ['<'] + residues + ['>'], so residue i is at row i+1.
+                expected_rows = len(masked_seq) + 2
+                if lik.shape[1] != expected_rows:
+                    raise ValueError(
+                        f"unexpected likelihood shape {lik.shape}: expected "
+                        f"{expected_rows} rows for a {len(masked_seq)}-residue sequence"
+                    )
+
+                for i, ch in enumerate(masked_seq):
+                    if ch != '*':
+                        continue
+                    row = i + 1
+                    logits = lik[0, row].astype(np.float64)
+                    probs = np.exp(logits - logits.max())
+                    probs /= probs.sum()
+                    top_indices = np.argsort(probs)[-5:][::-1]
+                    top5 = [{"aa": vocab[j],
+                             "probability": round(float(probs[j]), 4)}
+                            for j in top_indices]
+                    residue_likelihoods.append({
+                        "position": i + 1,
+                        "original": "*",
+                        "restored_to": restored_seq[i] if i < len(restored_seq) else "?",
+                        "top_predictions": top5
+                    })
+            except Exception as e:
+                # Likelihoods are optional — restoration still works — but surface
+                # the reason instead of silently returning an empty list.
+                residue_likelihoods = []
+                likelihood_error = f"{type(e).__name__}: {e}"
+
+        result = {
             "success": True,
             "chain_type": chain_type.lower(),
             "input_sequence": masked_seq,
@@ -1640,6 +1672,9 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
             "positions_restored": n_masked,
             "residue_likelihoods": residue_likelihoods
         }
+        if likelihood_error:
+            result["likelihood_error"] = likelihood_error
+        return result
 
     except ImportError:
         return {"success": False, "error": "AbLang not installed. Install with: pip install ablang"}
@@ -1883,107 +1918,312 @@ def execute_run_lichen(heavy: str, n: int = 10, germline_seed: list = None,
 # p-IgGen — Generative Paired Antibody Language Model
 # =============================================================================
 
-def execute_run_piggen(heavy: str = None, light: str = None, n: int = 10,
-                       temperature: float = 1.2, developable: bool = False) -> dict:
-    """Generate antibody sequences using p-IgGen (de novo or conditional on one chain)."""
+def _piggen_domains(sequence: str):
+    """Number a p-IgGen output with ANARCI in a single pass.
+
+    Returns (domains, seq_note). `domains` is one dict per V domain found:
+    {"chain_type", "seq", "complete", "reason"}. `seq_note` reports a
+    sequence-level problem ("" if none).
+
+    Completeness is checked per domain from conserved positions only — the
+    cysteines at IMGT 23/104 and the J motif at 118 — because span-based checks
+    are meaningless per domain on a concatenated pair, where the heavy domain's
+    "unaligned tail" is the whole light chain. Coverage is therefore checked
+    once for the whole sequence instead, by summing the domain spans.
+
+    This matters because sampling at temp >= 1.2 occasionally yields a chain
+    that degenerates part-way through the framework, and ANARCI happily numbers
+    the intact N-terminal half as a domain — so getting a hit is not enough.
+    """
     try:
+        import anarci
+        numbering, details, _ = anarci.anarci([("piggen", sequence)])
+    except Exception as exc:
+        return [], f"ANARCI failed: {exc}"
+
+    if not numbering or not numbering[0]:
+        return [], "ANARCI does not number this as an antibody V domain"
+
+    domains, covered = [], 0
+    for domain, detail in zip(numbering[0], details[0] or []):
+        detail = detail or {}
+        pos = {r[0][0]: r[1] for r in domain[0] if r[1] != "-"}
+        complete, reason = True, ""
+        if pos.get(23) != "C" or pos.get(104) != "C":
+            complete, reason = False, "missing a conserved cysteine (IMGT 23 / 104)"
+        elif pos.get(118) not in ("F", "W"):
+            complete, reason = False, (f"no J motif at IMGT 118 (found {pos.get(118)!r}) "
+                                       f"— truncated or degenerate")
+        start = detail.get("query_start", 0)
+        end = detail.get("query_end", len(sequence))
+        domains.append({
+            "chain_type": detail.get("chain_type"),
+            "seq": "".join(r[1] for r in domain[0] if r[1] != "-"),
+            "start": start,
+            "end": end,
+            "complete": complete,
+            "reason": reason,
+        })
+        covered += end - start
+
+    unnumbered = len(sequence) - covered
+    seq_note = (f"{unnumbered} residues fall outside any numbered V domain"
+                if unnumbered > 10 else "")
+    return domains, seq_note
+
+
+def _piggen_chain_complete(sequence: str, expect: str):
+    """Check a generated single chain is a complete V domain of type `expect`.
+
+    `expect` is "H" or "L". Returns (ok, reason).
+    """
+    domains, seq_note = _piggen_domains(sequence)
+    if not domains:
+        return False, seq_note or "ANARCI does not number this as an antibody V domain"
+
+    wanted = ("H",) if expect == "H" else ("K", "L")
+    for domain in domains:
+        if domain["chain_type"] not in wanted:
+            continue
+        if not domain["complete"]:
+            return False, domain["reason"]
+        if seq_note:
+            return False, seq_note
+        return True, ""
+
+    return False, (f"no {expect} domain found "
+                   f"(ANARCI chain types: {[d['chain_type'] for d in domains]})")
+
+
+def execute_run_piggen(heavy: str = None, light: str = None, n: int = 10,
+                       temperature: float = 1.2, developable: bool = False,
+                       top_p: float = 0.95, bottom_n_percent: int = None,
+                       initial_sequence: str = None, backwards: bool = False,
+                       device: str = None) -> dict:
+    """Generate or score antibody sequences with p-IgGen.
+
+    Modes, dispatched by which chains are supplied:
+        heavy only -> generate n light chains for that heavy
+        light only -> generate n heavy chains for that light
+        neither    -> de novo paired generation
+        both       -> score the pair (mean per-token log-likelihood)
+
+    The supplied chain is preserved verbatim — it is the prompt — while the
+    generated partner chain is de novo, CDRs included.
+
+    bottom_n_percent discards the worst sequences by model likelihood, but
+    upstream applies it to de novo generation only, and even there only when
+    n >= 100; left as None it takes the CLI default (5). initial_sequence and
+    backwards apply to de novo generation only too. Passing any of them where
+    they are inert produces a note rather than silent nothing.
+
+    Inputs are rejected, not coerced, if they contain anything outside the
+    model's 26-token vocabulary — it has no unk token, so stray characters are
+    silently dropped instead of raising.
+    """
+    try:
+        import math
         from datetime import datetime
         output_dir = f"piggen_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         Path(output_dir).mkdir(exist_ok=True, parents=True)
 
         venv_bin = os.path.dirname(sys.executable)
-        piggen_cmd = os.path.join(venv_bin, "piggen_generate")
-        if not os.path.exists(piggen_cmd):
-            return {"success": False, "error": f"piggen_generate not found at {piggen_cmd}"}
+        notes = []
+        output_file = None
 
-        output_file = os.path.join(output_dir, "generated_sequences.txt")
-        cmd = [piggen_cmd, "--output_file", output_file,
-               "--n_sequences", str(n), "--temp", str(temperature),
-               "--separate_chains"]
+        # p-IgGen's tokenizer is 26 tokens of uppercase amino acids with NO unk
+        # token, so anything outside it is silently dropped instead of raising —
+        # a lowercase or ambiguity-coded input would be scored/prompted as if the
+        # offending residues were simply absent. Reject rather than coerce.
+        piggen_vocab = set("ACDEFGHIKLMNPQRSTVWYBZ")
+        for arg_name, seq in (("heavy", heavy), ("light", light),
+                              ("initial_sequence", initial_sequence)):
+            if not seq:
+                continue
+            body = seq[1:] if (arg_name == "initial_sequence" and seq.startswith(("1", "2"))) else seq
+            offending = sorted(set(body) - piggen_vocab)
+            if offending:
+                return {"success": False,
+                        "error": f"{arg_name} contains characters outside p-IgGen's vocabulary: "
+                                 f"{offending}. The tokenizer has no unk token, so these would be "
+                                 f"silently dropped rather than rejected."}
 
-        if developable:
-            cmd.append("--developable")
-
-        if heavy and not light:
-            # Generate light chains for given heavy
-            heavy_file = os.path.join(output_dir, "input_heavy.txt")
-            with open(heavy_file, 'w') as f:
-                f.write(heavy + '\n')
-            cmd.extend(["--heavy_chain_file", heavy_file])
-            mode = "heavy_to_light"
-        elif light and not heavy:
-            # Generate heavy chains for given light
-            light_file = os.path.join(output_dir, "input_light.txt")
-            with open(light_file, 'w') as f:
-                f.write(light + '\n')
-            cmd.extend(["--light_chain_file", light_file, "--backwards"])
-            mode = "light_to_heavy"
-        elif heavy and light:
-            # Score likelihoods of existing pair
-            venv_bin = os.path.dirname(sys.executable)
+        if heavy and light:
+            # Score an existing pair. p-IgGen was trained on heavy+light
+            # concatenated with no separator, and its 26-token vocabulary has no
+            # unk token — a separator character is silently dropped rather than
+            # rejected, so write the bare concatenation.
             likelihood_cmd = os.path.join(venv_bin, "piggen_likelihood")
             if not os.path.exists(likelihood_cmd):
                 return {"success": False, "error": f"piggen_likelihood not found at {likelihood_cmd}"}
             seq_file = os.path.join(output_dir, "input_pair.txt")
             with open(seq_file, 'w') as f:
-                f.write(f"{heavy}/{light}\n")
+                f.write(f"{heavy}{light}\n")
             ll_output = os.path.join(output_dir, "log_likelihoods.txt")
             cmd = [likelihood_cmd, "--sequence_file", seq_file,
                    "--output_file", ll_output, "--batch_size", "1"]
+            if developable:
+                cmd.append("--developable")
+            if device:
+                cmd.extend(["--device", device])
             mode = "likelihood"
         else:
-            mode = "de_novo"
+            piggen_cmd = os.path.join(venv_bin, "piggen_generate")
+            if not os.path.exists(piggen_cmd):
+                return {"success": False, "error": f"piggen_generate not found at {piggen_cmd}"}
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            output_file = os.path.join(output_dir, "generated_sequences.txt")
+            # --separate_chains is deliberately NOT passed. Upstream honours it
+            # only for de novo generation, and there it iterates the
+            # (VH_list, VL_list) tuple writing seq[0] + ", " + seq[1]
+            # (piggen/cli.py:151) — which mislabels the chains and silently
+            # drops every sequence past the first two, whatever n is. We split
+            # VH/VL with ANARCI ourselves instead.
+            cmd = [piggen_cmd, "--output_file", output_file,
+                   "--n_sequences", str(n), "--temp", str(temperature),
+                   "--top_p", str(top_p)]
+            if developable:
+                cmd.append("--developable")
+            if device:
+                cmd.extend(["--device", device])
+            if bottom_n_percent is not None:
+                cmd.extend(["--bottom_n_percent", str(int(bottom_n_percent))])
+
+            if heavy:
+                heavy_file = os.path.join(output_dir, "input_heavy.txt")
+                with open(heavy_file, 'w') as f:
+                    f.write(heavy + '\n')
+                cmd.extend(["--heavy_chain_file", heavy_file])
+                mode = "heavy_to_light"
+            elif light:
+                # generate_heavy_chain() reverses internally and --backwards is
+                # ignored on this branch upstream, so it is not passed.
+                light_file = os.path.join(output_dir, "input_light.txt")
+                with open(light_file, 'w') as f:
+                    f.write(light + '\n')
+                cmd.extend(["--light_chain_file", light_file])
+                mode = "light_to_heavy"
+            else:
+                mode = "de_novo"
+                if backwards:
+                    cmd.append("--backwards")
+                if initial_sequence:
+                    prompt = initial_sequence
+                    if prompt.startswith(("1", "2")):
+                        pass  # already a raw p-IgGen prompt — leave it alone
+                    elif backwards:
+                        # backwards generation runs C->N and the decode reverses
+                        # the whole string again, so the seed has to go in
+                        # reversed for it to come out as the light-chain
+                        # C-terminus (cf. model.generate_heavy_chain)
+                        prompt = "2" + prompt[::-1]
+                    else:
+                        # upstream discards any generation whose prompt lacks a
+                        # start token (piggen/utils.py:8)
+                        prompt = "1" + prompt
+                    cmd.extend(["--initial_sequence", prompt])
+
+            if bottom_n_percent is not None:
+                if mode != "de_novo":
+                    # generate_light_chain/generate_heavy_chain call model.generate()
+                    # without discard_bottom_n_percent, so the flag is inert on the
+                    # conditional branches whatever n is
+                    notes.append(f"bottom_n_percent={bottom_n_percent} has no effect in "
+                                 f"{mode}: upstream applies it to de novo generation only")
+                elif n < 100:
+                    notes.append(f"bottom_n_percent={bottom_n_percent} has no effect: "
+                                 f"upstream requires n >= 100 (n={n})")
+
+        # generation is roughly linear in n and this runs on CPU here, so a fixed
+        # 10-minute cap would spuriously time out the n>=100 runs that
+        # bottom_n_percent actually requires
+        timeout_s = 600 if mode == "likelihood" else max(600, 20 * n)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
 
         if result.returncode != 0:
             return {"success": False, "error": f"piggen failed: {result.stderr}"}
 
-        # Parse output
-        sequences = []
         if mode == "likelihood":
-            ll_file = os.path.join(output_dir, "log_likelihoods.txt")
-            if os.path.exists(ll_file):
-                with open(ll_file) as f:
+            content = ""
+            log_likelihood = None
+            if os.path.exists(ll_output):
+                with open(ll_output) as f:
                     content = f.read().strip()
-                return {
-                    "success": True,
-                    "mode": mode,
-                    "log_likelihoods": content,
-                    "output_dir": os.path.abspath(output_dir)
-                }
-        else:
-            # Parse generated sequences
-            heavy_file = os.path.join(output_dir, "generated_sequences_heavy.txt")
-            light_file = os.path.join(output_dir, "generated_sequences_light.txt")
+            if content:
+                # each line is "<sequence>, <score>"
+                try:
+                    log_likelihood = float(content.rsplit(",", 1)[-1].strip())
+                except (IndexError, ValueError):
+                    notes.append(f"could not parse a score from {ll_output!r}")
+            return {
+                "success": True,
+                "mode": mode,
+                "developable": developable,
+                # mean per-token log-likelihood with start/end/pad tokens masked
+                # (piggen/model.py uses cross_entropy(reduction="mean")), so it is
+                # length-normalised and comparable across sequences of any length
+                "log_likelihood": log_likelihood,
+                "perplexity": math.exp(-log_likelihood) if log_likelihood is not None else None,
+                "log_likelihoods_raw": content,
+                "notes": notes,
+                "output_dir": os.path.abspath(output_dir)
+            }
 
-            heavies, lights = [], []
-            if os.path.exists(heavy_file):
-                with open(heavy_file) as f:
-                    heavies = [l.strip() for l in f if l.strip()]
-            if os.path.exists(light_file):
-                with open(light_file) as f:
-                    lights = [l.strip() for l in f if l.strip()]
+        raw_lines = []
+        if output_file and os.path.exists(output_file):
+            with open(output_file) as f:
+                raw_lines = [l.strip() for l in f if l.strip()]
 
-            # If separate files don't exist, try the combined output
-            if not heavies and not lights and os.path.exists(output_file):
-                with open(output_file) as f:
-                    for line in f:
-                        line = line.strip()
-                        if '/' in line:
-                            h, l = line.split('/', 1)
-                            sequences.append({"heavy": h, "light": l})
-                        elif line:
-                            sequences.append({"sequence": line})
+        sequences = []
+        for line in raw_lines:
+            if mode == "heavy_to_light":
+                # upstream writes "<input index>, <generated light chain>"
+                generated = line.split(",", 1)[1].strip() if "," in line else line
+                entry = {"heavy": heavy, "light": generated, "generated": "light"}
+                ok, reason = _piggen_chain_complete(generated, "L")
+                if not ok:
+                    entry["validity_warning"] = reason
+                sequences.append(entry)
+            elif mode == "light_to_heavy":
+                generated = line.split(",", 1)[1].strip() if "," in line else line
+                entry = {"heavy": generated, "light": light, "generated": "heavy"}
+                ok, reason = _piggen_chain_complete(generated, "H")
+                if not ok:
+                    entry["validity_warning"] = reason
+                sequences.append(entry)
+            else:
+                domains, seq_note = _piggen_domains(line)
+                entry = {"sequence": line, "generated": "both"}
+                problems = [seq_note] if seq_note else []
 
-            if heavies or lights:
-                for i in range(max(len(heavies), len(lights))):
-                    entry = {}
-                    if i < len(heavies):
-                        entry["heavy"] = heavies[i]
-                    if i < len(lights):
-                        entry["light"] = lights[i]
-                    sequences.append(entry)
+                heavy_d = next((d for d in domains if d["chain_type"] == "H"), None)
+                light_d = next((d for d in domains if d["chain_type"] in ("K", "L")), None)
+                if heavy_d and light_d:
+                    # Split the raw string at the boundary rather than rebuilding
+                    # each chain from its numbered residues: ANARCI leaves the odd
+                    # junction residue unnumbered, and rebuilding would drop it, so
+                    # heavy + light would no longer reconstruct the model's output.
+                    first = min((heavy_d, light_d), key=lambda d: d["start"])
+                    cut = first["end"]
+                    keys = ("heavy", "light") if first is heavy_d else ("light", "heavy")
+                    entry[keys[0]], entry[keys[1]] = line[:cut], line[cut:]
+                else:
+                    for label, hit in (("heavy", heavy_d), ("light", light_d)):
+                        if hit is None:
+                            problems.append(f"no {label} domain resolved")
+                        else:
+                            entry[label] = hit["seq"]
+
+                for label, hit in (("heavy", heavy_d), ("light", light_d)):
+                    if hit is not None and not hit["complete"]:
+                        problems.append(f"{label}: {hit['reason']}")
+                if problems:
+                    entry["validity_warning"] = "; ".join(problems)
+                sequences.append(entry)
+
+        if len(sequences) < n:
+            notes.append(f"{len(sequences)}/{n} sequences returned — p-IgGen discards "
+                         f"generations that fail its start/end-token validation")
 
         return {
             "success": True,
@@ -1991,13 +2231,16 @@ def execute_run_piggen(heavy: str = None, light: str = None, n: int = 10,
             "n_requested": n,
             "n_generated": len(sequences),
             "temperature": temperature,
+            "top_p": top_p,
             "developable": developable,
             "sequences": sequences,
+            "notes": notes,
             "output_dir": os.path.abspath(output_dir)
         }
 
-    except subprocess.TimeoutExpired:
-        return {"success": False, "error": "Timeout - p-IgGen generation took longer than 10 minutes"}
+    except subprocess.TimeoutExpired as exc:
+        return {"success": False,
+                "error": f"Timeout - p-IgGen took longer than {exc.timeout:.0f}s"}
     except ImportError:
         return {"success": False, "error": "p-IgGen not installed. Install with: pip install git+https://github.com/oxpig/p-IgGen.git"}
     except Exception as e:
@@ -2223,10 +2466,31 @@ def execute_run_itsflexible(
         df = pd.read_csv(output_csv, index_col=0)
         score = float(df["preds"].iloc[0])
 
-        if predictor == "loop":
-            interpretation = "flexible (multi-conformer)" if score >= 0.5 else "rigid (single conformer)"
-        else:
-            interpretation = "flexible (multi-conformer)" if score >= 0.5 else "rigid (single conformer)"
+        # Calibrated interpretation bands, verbatim from the ITsFlexible README
+        # (Spoendlin et al. 2025, github.com/oxpig/ITsFlexible). The authors chose the
+        # cutoffs from the false-positive / false-negative rates observed across their
+        # CDR3 test sets. Each predictor has its own band table, reproduced here since
+        # the package emits raw scores.
+        BANDS = {
+            "loop": [
+                (0.02, "high confidence rigid", "rigid", "high"),
+                (0.03, "low confidence rigid", "rigid", "low"),
+                (0.06, "ambiguous", "ambiguous", None),
+                (0.12, "low confidence flexible", "flexible", "low"),
+                (1.01, "high confidence flexible", "flexible", "high"),
+            ],
+            "anchors": [
+                (0.34, "high confidence rigid", "rigid", "high"),
+                (0.50, "low confidence rigid", "rigid", "low"),
+                (0.69, "ambiguous", "ambiguous", None),
+                (0.80, "low confidence flexible", "flexible", "low"),
+                (1.01, "high confidence flexible", "flexible", "high"),
+            ],
+        }[predictor]
+
+        interpretation, call, call_confidence = next(
+            (label, call_, conf) for cut, label, call_, conf in BANDS if score < cut
+        )
 
         return {
             "success": True,
@@ -2238,6 +2502,13 @@ def execute_run_itsflexible(
             "predictor": predictor,
             "flexibility_score": score,
             "interpretation": interpretation,
+            "call": call,
+            "call_confidence": call_confidence,
+            "bands_used": [
+                {"max_score": cut, "label": label}
+                for cut, label, _, _ in BANDS
+            ],
+            "bands_source": "ITsFlexible README (Spoendlin et al. 2025) — per-predictor FPR/FNR-calibrated",
             "output_csv": os.path.abspath(output_csv),
             "input_csv": os.path.abspath(input_csv),
         }
