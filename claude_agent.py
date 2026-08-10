@@ -2632,7 +2632,8 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
                          regions: list = None, length_matched: list = None,
                          keep_best_n: int = 10,
                          database: str = "/opig-shared/datasets/kasearch/oasdb_tiny_20230111",
-                         local_oas_path: str = "/opig-shared/datasets/oas/unpaired/") -> dict:
+                         local_oas_path: str = "/opig-shared/datasets/oas/unpaired/",
+                         n_jobs: int = None) -> dict:
     """Search OAS database for similar antibody sequences using KA-Search.
 
     Defaults point at the shared OPIG mirrors:
@@ -2642,6 +2643,8 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
                         shared mirror avoids HTTP 404s when studies have been
                         retired on the live OAS server. Pass None to fall back
                         to the live OAS web service.
+      n_jobs          — parallelises get_meta, which dominates runtime (the DB
+                        scan is serial upstream). None picks min(cores, 8).
     """
     try:
         from kasearch import EasySearch
@@ -2650,6 +2653,8 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
             regions = ["whole"]
         if length_matched is None:
             length_matched = [False]
+        if n_jobs is None:
+            n_jobs = min(len(os.sched_getaffinity(0)), 8)
 
         if not isinstance(sequences, list):
             sequences = [sequences]
@@ -2663,6 +2668,7 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
             regions=regions,
             length_matched=length_matched,
             local_oas_path=local_oas_path,
+            n_jobs=n_jobs,
         )
 
         # Parse results
@@ -2692,6 +2698,7 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
             "database": database,
             "local_oas_path": local_oas_path,
             "keep_best_n": keep_best_n,
+            "n_jobs": n_jobs,
             "results": search_results
         }
 
