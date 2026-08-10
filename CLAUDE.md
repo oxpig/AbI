@@ -214,6 +214,7 @@ Before (or at the moment of) invoking any tool, write a short one-line note to t
 
 **Report these** (they change the scientific output):
 - `temperature` (AntiFold, p-IgGen)
+- `seed` (AntiFold) — omit for a fresh seed per call; report the seed the call returns, since it is what makes the run reproducible
 - `mask_positions_heavy` / `mask_positions_light` — which IMGT/sequence positions are masked
 - `regions` (AntiFold) — which regions are being redesigned
 - `num_sequences` / `n` — how many outputs will be generated

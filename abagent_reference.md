@@ -72,10 +72,13 @@ execute_run_tap(heavy=None, light=None, ncores=None, antibodies=None) -> dict  #
 # Returns: tap_results with Flags (L, PSH, PPC, PNC, SFvCSP), charge data
 # ncores: defaults to min(cpu_count, 4). In batch mode, ncores parallelizes across antibodies — raise it.
 
-execute_run_antifold(pdb_file: str, num_sequences=10, temperature=0.2, regions="CDR1 CDR2 CDR3") -> dict  # GPU | ~1.5 GB | ~12s
-# Returns: fasta_file, sequences[{header, sequence}] (VH/VL separated by /)
+execute_run_antifold(pdb_file: str, num_sequences=10, temperature=0.2, regions="CDR1 CDR2 CDR3", seed=None) -> dict  # GPU | ~1.5 GB | ~12s
+# Returns: fasta_file, seed, sequences[{header, sequence, score, global_score, seq_recovery, mutations}] (VH/VL separated by /)
+#   and parental{} — the input sequence, which AntiFold writes as FASTA record 0. It is NOT in sequences[].
 # Regions: CDR1 CDR2 CDR3 | CDRH1-3 | CDRL1-3 | FW1-4 | FWH1-4 | FWL1-4 | all allH allL
 # Temperature: 0.10-0.15=conservative, 0.20=default, 0.25-0.30=moderate, >0.30=caution
+# seed: omit for a fresh seed per call — this is what makes re-running actually over-generate.
+#   Pass a returned seed to reproduce that run exactly. (The upstream --seed flag alone does nothing.)
 
 execute_check_liabilities(sequence: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0s
 # Returns: total_liabilities, liabilities[{liability, count, motifs_found[{motif, imgt_positions}], risk}]
