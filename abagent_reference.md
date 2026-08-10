@@ -89,11 +89,10 @@ execute_suggest_liability_fixes(sequence: str, chain_name: str = "Chain") -> dic
 execute_mutate_sequence(sequence: str, mutations: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0s
 # mutations format: "D30N, E95Q" (orig_aa + IMGT_pos + new_aa)
 
-execute_ablang_restore(sequence: str, chain_type="heavy", mask_positions=None, device=None) -> dict  # GPU when available | ~655 MB peak | ~6s GPU / ~2s CPU (1 seq)
+execute_ablang_restore(sequence: str, chain_type="heavy", mask_positions=None, device=None) -> dict  # GPU when available | ~655 MB peak | ~2s
 # AbLang v1: single-chain, germline-focused. Best for restoring missing/truncated residues.
 # Mark missing with '*' or provide mask_positions (1-indexed).
 # device: defaults to cuda when a GPU is visible; pass "cpu" to force CPU.
-#   For one sequence CPU is FASTER (model load dominates) and frees ~800 MB VRAM.
 
 execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~3.5 GB | ~5s
 # AbLang2: paired VH/VL, NGL-focused. Better for scoring mutations away from germline.
@@ -153,17 +152,17 @@ execute_run_itsflexible(pdb_file: str, chain="H", resi_start=107, resi_end=116, 
 execute_run_scalop(sequence: str) -> dict  # CPU | 0 MB GPU | ~0.6s
 # Assign canonical forms to CDR loops. Accepts VH or VL or VH/VL joined by '/'.
 
-execute_run_kasearch(sequences: list, chain="Heavy", species="Any", regions=["whole"], length_matched=[False], keep_best_n=10, database="/opig-shared/datasets/kasearch/oasdb_tiny_20230111", local_oas_path="/opig-shared/datasets/oas/unpaired/", n_jobs=None) -> dict  # CPU | 0 MB GPU | ~75s on tiny, far longer on small/full
+execute_run_kasearch(sequences: list, chain="Heavy", species="Any", regions=["whole"], length_matched=[False], keep_best_n=10, database="/opig-shared/datasets/kasearch/oasdb_tiny_20230111", local_oas_path="/opig-shared/datasets/oas/unpaired/", n_jobs=None) -> dict  # CPU | 0 MB GPU | 1-4 min on tiny (scales with cores), far longer on small/full
 # Search OAS for similar antibodies. regions: ["whole"], ["cdrs"], ["cdr3"]
-# n_jobs: metadata extraction dominates runtime, NOT the scan. Measured on oasdb_tiny, 1 heavy query:
-#   scan 16s either way, but get_meta 227s at n_jobs=1 vs 62s at n_jobs=8. Defaults to min(cores, 8).
-# Defaults use shared OPIG mirrors — fully offline, no HTTP 404s.
+# n_jobs: parallelises get_meta, which dominates runtime — the scan is ~16s regardless of DB size.
+#   Defaults to min(usable cores, 8).
+# Defaults read the local OPIG mirrors — get_meta does no network I/O.
 # DATABASES differ in COVERAGE, not just size — the default holds Human heavy chains ONLY:
 #   oasdb_tiny_20230111  248MB  10M   Heavy/Human only  <- DEFAULT
 #   oasdb_small_20230111 2.6GB  86M   Heavy: Camel/Human/Humanised/Mouse/Rabbit/Rat/Rhesus + Light
 #   oasdb_20230111        63GB  2.4B  same species breadth as small (paper version)
-#   So on the default DB, species= is inert and chain="Light" trips an assertion. Swap the
-#   database before asking for a non-human or light-chain search — do not just set species=.
+#   On the default DB, species= is inert and chain="Light" trips an assertion — swap the database
+#   for a non-human or light-chain search.
 ```
 
 ---
