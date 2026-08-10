@@ -49,15 +49,18 @@ execute_humatch_classify(heavy=None, light=None, csv_file=None, heavy_col="heavy
 # Single mode: heavy + light -> cnn_h, cnn_l, cnn_p
 # Batch mode: csv_file -> output CSV with scores
 
-execute_humatch_humanise(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", output_file=None) -> dict  # GPU | ~1.7 GB | ~25s typical, up to several min on heavily-mouse inputs (CNN_H < 0.2)
+execute_humatch_humanise(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", output_file=None, target_gene_H=None, target_gene_L=None) -> dict  # GPU | ~1.7 GB | ~25s typical, up to several min on heavily-mouse inputs (CNN_H < 0.2)
 # Single: -> humanized_heavy, humanized_light, cnn_h, cnn_l, cnn_p, edits
 # Batch: csv_file -> output CSV
+# target_gene_H / target_gene_L: force a V-gene family ("hv1", "hv3", "kv1", "lv3", ...). This is
+#   the framework-diversity lever — the same parental humanised to hv1 vs hv3 gave 27 residue
+#   differences, both landing on the requested gene at CNN_H ~0.998. Left None, Humatch picks.
 
 execute_run_humab(heavy=None, light=None, name="humab", score_only=True, vgene_h=None, vgene_l=None, threshold_h=None, threshold_l=None) -> dict  # runs in sabbox.sif (like TAP) | score ~15s | humanise: minutes (RF-based, scales with #mutations needed; slower without a free GPU)
 # Hu-mAb (Marks et al. 2021): per-V-gene Random-Forest humanness scoring + humanisation. Runs INSIDE the SAbBox container (same image as TAP); the RF models are bind-mounted from sabbox_local/data/humab_models — no venv install.
 # score_only=True (DEFAULT — the humanness CHECK): per chain -> {is_human, best_vgene, best_score, best_threshold, best_margin, scores:{vgene:{score,threshold,human,margin}}}. A chain is "human" to Hu-mAb if ANY V-gene score >= that V-gene's threshold. Heavy or light alone is allowed.
 # score_only=False (humanisation): iterative residue substitution -> humanised_heavy, humanised_light, mutations_h, mutations_l. vgene_h/vgene_l force a target V-gene RF model; threshold_h/threshold_l override the humanised-score thresholds. CDR-preserving (framework mutations only), like humatch_humanise.
-# NOTE: Hu-mAb's built-in kappa/lambda classifier can mislabel kappa light chains as lambda in score mode — treat the light-chain V-gene *family* as advisory. Humatch remains the humanness priority; Hu-mAb is the complementary second signal.
+# In score mode the light-chain family (kappa/lambda) is decided from ANARCI and scored against that family's RF models; the returned family is in `light_family`. Humatch remains the humanness priority; Hu-mAb is the complementary second signal.
 # ALWAYS run Humatch first and treat it as the prior over Hu-mAb; ask the user before running Hu-mAb at all.
 
 execute_predict_structure(heavy=None, light=None, output_name=None, antibodies=None) -> dict  # GPU | ~2.9 GB | ~14s
