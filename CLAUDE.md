@@ -307,7 +307,7 @@ Fields:
 Each tool's VRAM usage and runtime are listed next to its signature in `abagent_reference.md`.
 
 1. **At session start**, run `nvidia-smi` and `nproc` to check available GPU memory, CPU cores, and what users/jobs are already holding resources.
-2. **CPU-only tools** (TAP, liabilities, ANARCI, SCALOP, AbLang v1, mutate, KA-Search) use no GPU — run freely in parallel with anything.
+2. **CPU-only tools** (liabilities, ANARCI, SCALOP, mutate, KA-Search) use no GPU — run freely in parallel with anything.
 3. **GPU tools**: consult the VRAM figures in `abagent_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
 4. **On CUDA OOM:** see the `OOM` row in the error taxonomy below for the fixed recovery procedure.
 

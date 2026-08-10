@@ -89,9 +89,10 @@ execute_suggest_liability_fixes(sequence: str, chain_name: str = "Chain") -> dic
 execute_mutate_sequence(sequence: str, mutations: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0s
 # mutations format: "D30N, E95Q" (orig_aa + IMGT_pos + new_aa)
 
-execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positions: list = None) -> dict  # CPU | 0 MB GPU | ~135s
+execute_ablang_restore(sequence: str, chain_type="heavy", mask_positions=None, device=None) -> dict  # GPU when available | ~343 MB weights | ~135s
 # AbLang v1: single-chain, germline-focused. Best for restoring missing/truncated residues.
 # Mark missing with '*' or provide mask_positions (1-indexed).
+# device: defaults to cuda when a GPU is visible; pass "cpu" to force CPU.
 
 execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~3.5 GB | ~5s
 # AbLang2: paired VH/VL, NGL-focused. Better for scoring mutations away from germline.

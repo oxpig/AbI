@@ -1626,8 +1626,13 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
 # ABLANG — Antibody Language Model (single-chain, germline-focused)
 # =============================================================================
 
-def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positions: list = None) -> dict:
-    """Restore missing residues or predict alternatives using AbLang (germline-focused, single-chain)."""
+def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positions: list = None,
+                           device: str = None) -> dict:
+    """Restore missing residues or predict alternatives using AbLang (germline-focused, single-chain).
+
+    device: None picks cuda when available (upstream defaults to cpu). Pass "cpu"
+        to keep the ~343 MB chain model off a contended GPU.
+    """
     try:
         import ablang
 
@@ -1635,8 +1640,9 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
             return {"success": False, "error": f"chain_type must be 'heavy' or 'light', got '{chain_type}'"}
 
         import torch as _torch
-        _device = 'cuda' if _torch.cuda.is_available() else 'cpu'
-        model = ablang.pretrained(chain_type.lower(), device=_device)
+        if device is None:
+            device = 'cuda' if _torch.cuda.is_available() else 'cpu'
+        model = ablang.pretrained(chain_type.lower(), device=device)
         model.freeze()
 
         # If mask_positions provided, replace those positions with '*'
@@ -1720,6 +1726,7 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
         result = {
             "success": True,
             "chain_type": chain_type.lower(),
+            "device": device,
             "input_sequence": masked_seq,
             "restored_sequence": restored_seq,
             "positions_restored": n_masked,
