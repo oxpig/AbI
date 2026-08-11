@@ -190,6 +190,8 @@ execute_run_itsflexible(pdb_file: str, chain="H", resi_start=107, resi_end=116, 
 
 execute_run_scalop(sequence: str) -> dict  # CPU | 0 MB GPU | ~0.6s
 # Assign canonical forms to CDR loops. Accepts VH or VL or VH/VL joined by '/'.
+# Canonical forms are NORTH definitions on IMGT numbering (SCALOP defaults scheme='imgt',
+#   definition='north') — the labels like "H1-13-A" only compare against other North assignments.
 
 execute_run_kasearch(sequences: list, chain="Heavy", species="Any", regions=["whole"], length_matched=[False], keep_best_n=10, database="/opig-shared/datasets/kasearch/oasdb_tiny_20230111", local_oas_path="/opig-shared/datasets/oas/unpaired/", n_jobs=None) -> dict  # CPU | 0 MB GPU | 1-4 min on tiny (scales with cores), far longer on small/full
 # Search OAS for similar antibodies. regions: ["whole"], ["cdrs"], ["cdr3"]
