@@ -281,28 +281,27 @@ def execute_humatch_classify(heavy: str = None, light: str = None, csv_file: str
                         except (ValueError, TypeError):
                             cnn_p = 0.0
 
-                        # CNN_H = max of heavy V-gene scores
-                        hv_scores = []
-                        for col in hv_cols:
-                            try:
-                                hv_scores.append(float(row.get(col, 0)))
-                            except (ValueError, TypeError):
-                                pass
-                        cnn_h = max(hv_scores) if hv_scores else 0.0
+                        # Batch CSV has no CNN_H/CNN_L column, only per-V-gene scores.
+                        # Take the best-scoring gene per chain and keep its name — that
+                        # is what single mode reports as "hv:" / "lv:".
+                        def _best(cols):
+                            vals = []
+                            for col in cols:
+                                try:
+                                    vals.append((col, float(row.get(col, 0))))
+                                except (ValueError, TypeError):
+                                    pass
+                            return max(vals, key=lambda cv: cv[1]) if vals else (None, 0.0)
 
-                        # CNN_L = max of light V-gene scores (kappa + lambda)
-                        lv_scores = []
-                        for col in light_cols:
-                            try:
-                                lv_scores.append(float(row.get(col, 0)))
-                            except (ValueError, TypeError):
-                                pass
-                        cnn_l = max(lv_scores) if lv_scores else 0.0
+                        v_gene_h, cnn_h = _best(hv_cols)
+                        v_gene_l, cnn_l = _best(light_cols)
 
                         entry = {
                             "cnn_h": round(cnn_h, 3),
                             "cnn_l": round(cnn_l, 3),
-                            "cnn_p": round(cnn_p, 6)
+                            "cnn_p": round(cnn_p, 6),
+                            "v_gene_h": v_gene_h,
+                            "v_gene_l": v_gene_l
                         }
                         if name_col and name_col in row:
                             entry["name"] = row[name_col]
@@ -334,6 +333,12 @@ def execute_humatch_classify(heavy: str = None, light: str = None, csv_file: str
             # Parse scores from output
             scores = {"mode": "single"}
             for line in result.stdout.split('\n'):
+                # Humatch also prints the top-scoring V-gene per chain ("hv: hv3").
+                # These feed humatch_humanise's target_gene_H / target_gene_L.
+                if line.strip().startswith("hv:"):
+                    scores["v_gene_h"] = line.split("hv:")[1].strip().split()[0]
+                if line.strip().startswith("lv:"):
+                    scores["v_gene_l"] = line.split("lv:")[1].strip().split()[0]
                 if "CNN_H:" in line:
                     scores["cnn_h"] = float(line.split("CNN_H:")[1].strip().split()[0])
                 if "CNN_L:" in line:

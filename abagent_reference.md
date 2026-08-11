@@ -27,6 +27,8 @@ cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent python -c "from claude_agent
 ```python
 execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0.4s
 # Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
+# species is the species of the best-matching germline HMM. Upstream: "we do not recommend using
+#   ANARCI as your primary species annotation tool" — report it as an indication, not a finding.
 
 execute_anarcii_number(sequence: str, chain_name="Chain", seq_type="unknown", mode="accuracy", cpu=True) -> dict  # CPU | 0 MB GPU | ~1s
 # ANARCII (Greenshields-Watson et al. 2026) — the alignment-free ML successor to ANARCI.
@@ -46,8 +48,12 @@ execute_anarcii_number(sequence: str, chain_name="Chain", seq_type="unknown", mo
 # (nanobody/VNAR/TCR/truncated), or accurate CDRs with insertions -> anarcii_number.
 
 execute_humatch_classify(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", name_col=None) -> dict  # GPU | ~700 MB | ~8s
-# Single mode: heavy + light -> cnn_h, cnn_l, cnn_p
+# Single mode: heavy + light -> cnn_h, cnn_l, cnn_p, v_gene_h, v_gene_l
 # Batch mode: csv_file -> output CSV with scores
+# v_gene_h / v_gene_l are the top-scoring V-genes ("hv3", "kv4") — feed them to
+#   humatch_humanise's target_gene_H / target_gene_L to steer framework diversity.
+# The batch CSV has per-V-gene columns but no CNN_H/CNN_L; the wrapper takes the best-scoring
+#   gene per chain, so batch cnn_h/cnn_l are derived while single mode reads Humatch's own.
 
 execute_humatch_humanise(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", output_file=None, target_gene_H=None, target_gene_L=None) -> dict  # GPU | ~1.7 GB | ~25s typical, up to several min on heavily-mouse inputs (CNN_H < 0.2)
 # Single: -> humanized_heavy, humanized_light, cnn_h, cnn_l, cnn_p, edits
