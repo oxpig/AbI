@@ -97,8 +97,9 @@ execute_ablang_restore(sequence: str, chain_type="heavy", mask_positions=None, d
 # Mark missing with '*' or provide mask_positions (1-indexed).
 # device: defaults to cuda when a GPU is visible; pass "cpu" to force CPU.
 
-execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~2.6 GB score / ~0.4 GB restore | ~3s
+execute_ablang2_score(heavy=None, light=None, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~2.6 GB score / ~0.4 GB restore | ~3s
 # AbLang2: paired VH/VL, NGL-focused. Better for scoring mutations away from germline.
+# Pass heavy, light, or both — a single chain is valid. `chains` in the result is "H", "L" or "HL".
 # mask_positions_* are 1-based SEQUENCE positions, not IMGT numbers.
 # No masks -> SCORE mode: pseudo_log_likelihood, confidence, and residue_probabilities{heavy,light}
 #   with one {position, residue, probability, top_predicted, top_probability} per residue.

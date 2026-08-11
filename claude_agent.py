@@ -1746,9 +1746,13 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
 # ABLANG2 — Paired Antibody Language Model (NGL-focused)
 # =============================================================================
 
-def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = None,
+def execute_ablang2_score(heavy: str = None, light: str = None, mask_positions_heavy: list = None,
                           mask_positions_light: list = None) -> dict:
-    """Score/restore paired VH/VL sequences using AbLang2 (NGL-focused, paired).
+    """Score/restore VH/VL sequences using AbLang2 (NGL-focused).
+
+    Pass heavy, light, or both — AbLang2 accepts a single chain (upstream leaves
+    the missing side as an empty string). Sequences go through the documented
+    `model(seqs, mode=...)` entry point, which adds the <>/| boundary tokens.
 
     Two modes:
     - No mask_positions: scoring mode — returns pseudo_log_likelihood (overall score),
@@ -1759,6 +1763,11 @@ def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = N
     try:
         import ablang2
         import numpy as np
+
+        heavy = heavy or ""
+        light = light or ""
+        if not heavy and not light:
+            return {"success": False, "error": "Provide at least one of heavy / light"}
 
         _device = 'cuda'
         try:
@@ -1788,35 +1797,40 @@ def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = N
 
         heavy_masked = ''.join(heavy_seq)
         light_masked = ''.join(light_seq)
-        paired_seq = f"{heavy_masked}|{light_masked}"
+        seqs = [[heavy_masked, light_masked]]
+        chains = ("H" if heavy_masked else "") + ("L" if light_masked else "")
+
+        # Token index of each chain's first residue in the formatted string
+        # ("<H>|<L>", "<H>|" or "|<L>"), which is what mode='probability' indexes.
+        heavy_offset = 1 if heavy_masked else None
+        light_offset = (len(heavy_masked) + 4) if (heavy_masked and light_masked) else (2 if light_masked else None)
+
+        def _split_formatted(s):
+            h, _, l = str(s).partition('|')
+            return h.replace('<', '').replace('>', ''), l.replace('<', '').replace('>', '')
 
         if has_masks:
             # ---- RESTORE MODE: fill masked positions ----
-            restored_seqs = model.restore([paired_seq])
-            restored_str = restored_seqs[0] if restored_seqs is not None and len(restored_seqs) > 0 else paired_seq
-
-            if '|' in restored_str:
-                parts = restored_str.split('|', 1)
-                restored_heavy = parts[0]
-                restored_light = parts[1] if len(parts) > 1 else ""
-            else:
-                restored_heavy = restored_str
-                restored_light = ""
+            restored_seqs = model(seqs, mode='restore')
+            restored_heavy, restored_light = (
+                _split_formatted(np.asarray(restored_seqs).ravel()[0])
+                if restored_seqs is not None and len(restored_seqs) > 0
+                else (heavy_masked, light_masked)
+            )
 
             # Get per-position likelihoods at masked sites using probability mode
             residue_info = {"heavy": [], "light": []}
             try:
-                prob_results = model.probability([paired_seq])
+                prob_results = model(seqs, mode='probability')
                 if prob_results is not None and len(prob_results) > 0:
-                    prob_matrix = prob_results[0]  # shape: (seq_len, 26)
+                    prob_matrix = np.asarray(prob_results[0])  # shape: (n_tokens, 26)
                     aa_to_token = model.tokenizer.aa_to_token
                     standard_aas = [aa for aa in aa_to_token if aa.isalpha() and len(aa) == 1 and aa.isupper()]
 
-                    heavy_offset = 0
-                    light_offset = len(heavy_masked) + 1  # +1 for '|'
-
                     for chain_name, masked, offset in [("heavy", heavy_masked, heavy_offset),
                                                        ("light", light_masked, light_offset)]:
+                        if offset is None:
+                            continue
                         for i, ch in enumerate(masked):
                             if ch == '*':
                                 tok_idx = offset + i
@@ -1836,6 +1850,7 @@ def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = N
             return {
                 "success": True,
                 "mode": "restore",
+                "chains": chains,
                 "heavy_input": heavy_masked,
                 "light_input": light_masked,
                 "restored_heavy": restored_heavy,
@@ -1848,29 +1863,25 @@ def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = N
 
         else:
             # ---- SCORING MODE: evaluate sequence naturalness ----
-            paired_seq_unmasked = f"{heavy}|{light}"
-
             # Pseudo-log-likelihood: overall sequence score (higher = more natural)
-            pll = model.pseudo_log_likelihood([paired_seq_unmasked])
-            pll_score = float(pll[0]) if pll is not None and len(pll) > 0 else None
+            pll = model(seqs, mode='pseudo_log_likelihood')
+            pll_score = float(np.asarray(pll).ravel()[0]) if pll is not None and len(pll) > 0 else None
 
             # Confidence: fast approximation (single forward pass)
-            conf = model.confidence([paired_seq_unmasked])
-            conf_score = float(conf[0]) if conf is not None and len(conf) > 0 else None
+            conf = model(seqs, mode='confidence')
+            conf_score = float(np.asarray(conf).ravel()[0]) if conf is not None and len(conf) > 0 else None
 
             # Per-residue probabilities
-            prob_results = model.probability([paired_seq_unmasked])
+            prob_results = model(seqs, mode='probability')
             residue_probs = {"heavy": [], "light": []}
             if prob_results is not None and len(prob_results) > 0:
-                prob_matrix = prob_results[0]  # (seq_len, 26)
+                prob_matrix = np.asarray(prob_results[0])  # (n_tokens, 26)
                 aa_to_token = model.tokenizer.aa_to_token
-                standard_aas = sorted([aa for aa in aa_to_token if aa.isalpha() and len(aa) == 1 and aa.isupper()])
-
-                heavy_offset = 0
-                light_offset = len(heavy) + 1
 
                 for chain_name, seq, offset in [("heavy", heavy, heavy_offset),
                                                  ("light", light, light_offset)]:
+                    if offset is None:
+                        continue
                     for i, aa in enumerate(seq):
                         tok_idx = offset + i
                         if tok_idx < prob_matrix.shape[0]:
@@ -1891,6 +1902,7 @@ def execute_ablang2_score(heavy: str, light: str, mask_positions_heavy: list = N
             return {
                 "success": True,
                 "mode": "score",
+                "chains": chains,
                 "heavy_input": heavy,
                 "light_input": light,
                 "pseudo_log_likelihood": pll_score,
