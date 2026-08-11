@@ -111,8 +111,23 @@ execute_ablang2_score(heavy=None, light=None, mask_positions_heavy=None, mask_po
 #   residue_likelihoods{heavy,light} listing ONLY the masked positions, top-5 each.
 #   Restore is argmax — one sequence per mask set, not a sample. Vary the mask for diversity.
 
-execute_run_lichen(heavy: str, n=10, germline_seed=None, filtering=None, custom_seed=None, cdrs=None) -> dict  # GPU | ~1.2 GB | per-call (n=10): ~15s unconstrained, ~70s with cdrs, ~3.5min with filtering=['Humatch']
+execute_run_lichen(heavy=None, n=10, germline_seed=None, filtering=None, custom_seed=None, cdrs=None, numbering_scheme="IMGT", heavies=None, cpu=False, ncpu=-1) -> dict  # GPU | ~1.2 GB | per-call (n=10): ~15s unconstrained, ~70s with cdrs, ~3.5min with filtering=['Humatch']
 # Generate light chains for a heavy chain.
+# heavy: one sequence, or a LIST OF TWO to design a common light for a bispecific (mode="bispecific").
+# heavies: batch — [{heavy, name?, germline_seed?, custom_seed?, cdrs?, filtering?}]. Loads the model
+#   once instead of per call (load is ~2s, comparable to one unconstrained generation).
+# numbering_scheme: "IMGT" (default) or "Kabat" — how `cdrs` are interpreted.
+# cpu/ncpu: force CPU and set core count.
+# filtering=['Humatch'] gates on the LIGHT CHAIN ALONE (max light V-gene score > 0.95) and never sees
+#   the heavy, so it does not raise paired CNN_P. It reloads the Humatch CNN per candidate: measured
+#   85s vs 31s unconstrained at n=5. To improve CNN_P, score with humatch_classify and select on it.
+
+execute_lichen_score(pairs: list, cpu=False, ncpu=-1) -> dict  # GPU | ~1.2 GB | fast
+# Score existing VH/VL pairs — pairs=[{heavy, light, name?}]. Wraps LICHEN's light_log_likelihood
+# and light_perplexity. Returns per pair: log_likelihood (a SUM over the light, so NOT comparable
+# across lights of different length) and perplexity (length-normalised, so comparable).
+# Measured on 27 pairs, cognate vs cross-paired perplexity was 1.984 vs 1.997 with identical medians
+#   — it did NOT separate cognate from cross-paired lights. Do not use it as a cross-pairing test.
 # *** LICHEN IS THE DEFAULT LIGHT-CHAIN GENERATOR — it takes priority over p-IgGen. ***
 # germline_seed: e.g. ["IGKV1"] to constrain V-gene family
 # filtering: ["redundancy", "diversity", "ANARCII", "Humatch", "AbLang2"]
