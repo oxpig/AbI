@@ -97,8 +97,15 @@ execute_ablang_restore(sequence: str, chain_type="heavy", mask_positions=None, d
 # Mark missing with '*' or provide mask_positions (1-indexed).
 # device: defaults to cuda when a GPU is visible; pass "cpu" to force CPU.
 
-execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~3.5 GB | ~5s
+execute_ablang2_score(heavy: str, light: str, mask_positions_heavy=None, mask_positions_light=None) -> dict  # GPU | ~2.6 GB score / ~0.4 GB restore | ~3s
 # AbLang2: paired VH/VL, NGL-focused. Better for scoring mutations away from germline.
+# mask_positions_* are 1-based SEQUENCE positions, not IMGT numbers.
+# No masks -> SCORE mode: pseudo_log_likelihood, confidence, and residue_probabilities{heavy,light}
+#   with one {position, residue, probability, top_predicted, top_probability} per residue.
+#   Both scores are mean-per-token, so they compare across variants of different length.
+# With masks -> RESTORE mode: restored_heavy, restored_light, positions_restored_*, and
+#   residue_likelihoods{heavy,light} listing ONLY the masked positions, top-5 each.
+#   Restore is argmax — one sequence per mask set, not a sample. Vary the mask for diversity.
 
 execute_run_lichen(heavy: str, n=10, germline_seed=None, filtering=None, custom_seed=None, cdrs=None) -> dict  # GPU | ~1.2 GB | per-call (n=10): ~15s unconstrained, ~70s with cdrs, ~3.5min with filtering=['Humatch']
 # Generate light chains for a heavy chain.
@@ -134,8 +141,12 @@ execute_run_piggen(heavy=None, light=None, n=10, temperature=1.2, developable=Fa
 #   length-normalised and comparable across sequences; perplexity = exp(-log_likelihood) is returned alongside.
 # n_generated can be < n: p-IgGen silently discards generations that fail its own start/end-token validation.
 
-execute_run_space2(pdb_files: list, cutoff=1.25, n_jobs=-1) -> dict  # CPU | 0 MB GPU | varies
+execute_run_space2(pdb_files: list, cutoff=1.25, n_jobs=-1, d_metric="rmsd", length_tolerance="same_length_only") -> dict  # CPU | 0 MB GPU | varies
 # Cluster antibodies by structural CDR similarity. Requires ≥2 IMGT-numbered PDBs (chain IDs H/L).
+# By default compares only within groups of identical CDR lengths (all six), so a CDR edit that
+#   changes length puts that candidate in its own cluster — which reads as maximal diversity.
+# To compare across lengths, relax length_tolerance (array of one per CDR, H1-3 then L1-3);
+#   that, not d_metric, is the deciding knob. rmsd allows at most 1 — beyond that use d_metric="dtw".
 
 execute_run_paragraph(pdb_file: str, heavy_chain="H", light_chain="L") -> dict  # CPU | ~26 MB GPU | ~0.6s
 # Predict paratope from structure. Returns binding_residues (probability ≥ 0.734).

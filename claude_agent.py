@@ -2311,8 +2311,15 @@ def execute_run_piggen(heavy: str = None, light: str = None, n: int = 10,
 # SPACE2 — Structure-based Epitope Profiling / Antibody Clustering
 # =============================================================================
 
-def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1) -> dict:
-    """Cluster antibodies by structural CDR similarity using SPACE2."""
+def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1,
+                       d_metric: str = "rmsd", length_tolerance="same_length_only") -> dict:
+    """Cluster antibodies by structural CDR similarity using SPACE2.
+
+    length_tolerance: "same_length_only" (default), or an array of one tolerance
+        per CDR (H1-3, L1-3). This, not d_metric, decides whether antibodies of
+        differing CDR length are compared at all.
+    d_metric: "rmsd" (default) or "dtw". rmsd rejects a length_tolerance above 1.
+    """
     try:
         # SPACE2's rmsd kernel is @njit(cache=True) and takes a dispatcher as an
         # argument; numba's on-disk overload cache then fails to pickle the key
@@ -2333,7 +2340,10 @@ def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1) 
             return {"success": False, "error": "SPACE2 requires at least 2 PDB files for clustering"}
 
         # Run clustering
-        clustered_df = SPACE2.agglomerative_clustering(pdb_files, cutoff=cutoff, n_jobs=n_jobs)
+        clustered_df = SPACE2.agglomerative_clustering(
+            pdb_files, cutoff=cutoff, n_jobs=n_jobs,
+            d_metric=d_metric, length_tolerance=length_tolerance,
+        )
 
         # Convert DataFrame to list of dicts
         clusters = []
@@ -2357,6 +2367,7 @@ def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1) 
             "n_antibodies": len(pdb_files),
             "n_clusters": unique_clusters,
             "cutoff": cutoff,
+            "d_metric": d_metric,
             "clusters": clusters,
             "output_file": os.path.abspath(output_file)
         }
