@@ -1,34 +1,10 @@
 {
   "lessons": [
     {
-      "tool": "run_humab",
-      "lesson": "Hu-mAb lives inside sabbox.sif (same image as TAP) but its Random-Forest models are NOT baked into the container — the humab package resolves them from /sabdab-sabpred/code/lib/python/humab/dat, which is empty. execute_run_humab bind-mounts sabbox_local/data/humab_models there. If you see FileNotFoundError for hv1.pkl or 'Kappa lambda classifier model file not available!', the models dir is missing or not bound.",
-      "added": "2026-07-06",
-      "confidence": "high"
-    },
-    {
-      "tool": "run_humab",
-      "lesson": "In score mode Hu-mAb's built-in kappa/lambda classifier can mislabel a kappa light chain as lambda (observed on CD28 and trastuzumab kappa lights — both scored only against lv* V-genes). The humab source itself is inconsistent about which predict() index means kappa. Treat the light-chain V-gene FAMILY as advisory; do not switch kappa/lambda on Hu-mAb's call alone. Heavy-chain scoring is reliable (trastuzumab -> hv3 0.965).",
-      "added": "2026-07-06",
-      "confidence": "high"
-    },
-    {
-      "tool": "run_humab",
-      "lesson": "ROOT CAUSE + FIX (2026-07-06) of the kappa->lambda mislabel: in the SAbBox container's humab/humanisation.py the score() path (line ~276) reads the kappa/lambda classifier as `is_kappa = kappa_lambda[0][1] == 0`, which is INVERTED vs the humanisation score_humanness() path (line ~102: `if kappa_lamba[0][1] == 1: # kappa`). So --score_only routes every kappa light to the lv* (lambda) models and scores it ~0.15-0.20 too low; the web interface uses the correct convention, so kappa works there. --vgene_l is IGNORED in score mode (only affects humanisation), so you cannot force kappa via the CLI flag. FIX now in execute_run_humab: score_only no longer calls the Hu-mAb CLI — it decides the light family from ANARCI (_humab_light_family: chain_type L->lambda else kappa) and scores against the correct RF family directly inside the container via score_humanness/load_rf (script _HUMAB_DIRECT_SCORE_SCRIPT), writing the same .scores.<chain>.txt the parser expects. Return dict now also carries light_family. Humanise mode (score_only=False) still uses the CLI (its path reads the classifier correctly). The container is read-only and was NOT modified.",
-      "added": "2026-07-06",
-      "confidence": "high"
-    },
-    {
       "tool": "run_lichen",
       "lesson": "n>=15 can hang or run >15 min even without filtering when GPU/CPU is shared; run in smaller chunks (n=5-10) and split across multiple calls. Reference estimate of ~45s is optimistic under contention.",
       "added": "2026-04-14",
       "confidence": "medium"
-    },
-    {
-      "tool": "run_lichen",
-      "lesson": "Per-call cost is parameter-driven, not model-load-driven. Measured on free A100 (n=10): unconstrained ~6s generation, cdrs= ~66s (10x slowdown), filtering=['Humatch'] ~3.5min \u2014 these are rejection-sampling loops inside light_generation. Re-instantiating LICHEN(weights) costs only ~1.3s. So an agent seeing 70-100s/call with cdrs= is normal; do NOT diagnose this as a model-reload problem. Budget timeouts on per-call \u00d7 N (e.g. 18 sequential cdrs= calls \u2248 21 min). This is expected cost \u2014 LICHEN is mandatory in Step 5 of the optimization workflow; do NOT skip or shortcut it because it looks slow. Plan timeouts and parallelism around the real per-call figures.",
-      "added": "2026-05-06",
-      "confidence": "high"
     },
     {
       "tool": "ablang2_score",
@@ -43,14 +19,8 @@
       "confidence": "high"
     },
     {
-      "tool": "humatch_classify",
-      "lesson": "Batch mode (csv_file=...) and any subprocess-spawned anarci call (check_liabilities, anarci_number in a background script) require hmmscan on PATH. The venv ships it at venv/bin/hmmscan but background bash tasks often strip this from PATH. Export PATH=/scratch/fast/ziv/ABagent/venv/bin:$PATH before running any background script that hits these tools, or they return success=false / total_liabilities=None silently.",
-      "added": "2026-04-14",
-      "confidence": "high"
-    },
-    {
       "tool": "run_tap",
-      "lesson": "TAP results: flags live at tap_results.Fv1.Flags (dict name->color). Charge values live at tap_results.Fv1['Hydrophobicity and Charge']['0'] (a string-keyed inner dict). Net Heavy/Light Fv Charge and SFvCSP raw value are inside that nested '0' dict \u2014 easy to miss if you grep top-level keys.",
+      "lesson": "TAP results: flags live at tap_results.Fv1.Flags (dict name->color). Charge values live at tap_results.Fv1['Hydrophobicity and Charge']['0'] (a string-keyed inner dict). Net Heavy/Light Fv Charge and SFvCSP raw value are inside that nested '0' dict — easy to miss if you grep top-level keys.",
       "added": "2026-04-15",
       "confidence": "high"
     },
@@ -73,26 +43,14 @@
       "confidence": "high"
     },
     {
-      "tool": "ablang2_score",
-      "lesson": "Mode='restore' is deterministic \u2014 each masked-position window returns one sequence (the argmax). For diversity, run multiple non-overlapping windows; do not expect N samples per call.",
-      "added": "2026-04-15",
-      "confidence": "high"
-    },
-    {
       "tool": "ablang_restore",
-      "lesson": "AbLang v1 does not ship weights \u2014 on first use it downloads from opig.stats.ox.ac.uk, which is not always reachable from this host. Failed downloads leave empty tmp.tar.gz in venv/.../ablang/model-weights-{heavy,light}/ and subsequent calls keep retrying OPIG. If OPIG is down, delete the empty tmp.tar.gz (otherwise it can confuse retries) and either wait for OPIG or fall back to germline padding (ANARCI reports the germline). HuggingFace is reachable, so a HF-hosted mirror would be a durable fix.",
+      "lesson": "AbLang v1 does not ship weights — on first use it downloads from opig.stats.ox.ac.uk, which is not always reachable from this host. Failed downloads leave empty tmp.tar.gz in venv/.../ablang/model-weights-{heavy,light}/ and subsequent calls keep retrying OPIG. If OPIG is down, delete the empty tmp.tar.gz (otherwise it can confuse retries) and either wait for OPIG or fall back to germline padding (ANARCI reports the germline). HuggingFace is reachable, so a HF-hosted mirror would be a durable fix.",
       "added": "2026-04-14",
       "confidence": "high"
     },
     {
-      "tool": "run_kasearch",
-      "lesson": "The tiny DB IS fully downloaded (venv/.../kasearch/oasdb/oasdb_tiny_20230111/Heavy/Human/*.npz). HTTP 404 does NOT come from the search \u2014 it comes from kasearch/meta_extract.py:51, which pulls per-study metadata CSVs over HTTP from OAS. Some OAS studies have been retired on the live server, and one 404 kills the whole call. Whether a query succeeds or 404s therefore depends on which studies its top hits land in, not on the region queried. CDR3 searches *sometimes* succeed because they happen to return hits from still-live studies; whole/cdrs more often hit retired ones. Workarounds: (a) set local_oas_path to a local OAS mirror \u2014 not practical (~1.1 TB), (b) patch the wrapper to swallow per-study 404s and continue. Hits that do return: nucleotide sequences live in 'sequence' / 'cdr3'; protein is under 'sequence_alignment_aa' / 'cdr3_aa'; identity score is 'Identity' (0-1, fraction of matching residues in the searched region).",
-      "added": "2026-04-15",
-      "confidence": "high"
-    },
-    {
       "tool": "_workflow",
-      "lesson": "User's Step-5 diversity_config (especially allowed_regions / 'no cdr') is binding and OUTRANKS critic-agent suggestions. If the user picked FW-only diversity, do NOT generate CDR-edited variants even when a paratope guard run identifies non-paratope CDR liabilities that look 'safe to fix' (e.g., M53L on VH-CDR2). Run paratope_guard for evidence-backed binding_risk reporting if useful, but produce zero CDR-edited variants and no results_*_cdr_safe.csv panel. When a critic flags this as a depth gap, push back with the user's explicit choice \u2014 do not silently follow A2.",
+      "lesson": "User's Step-5 diversity_config (especially allowed_regions / 'no cdr') is binding and OUTRANKS critic-agent suggestions. If the user picked FW-only diversity, do NOT generate CDR-edited variants even when a paratope guard run identifies non-paratope CDR liabilities that look 'safe to fix' (e.g., M53L on VH-CDR2). Run paratope_guard for evidence-backed binding_risk reporting if useful, but produce zero CDR-edited variants and no results_*_cdr_safe.csv panel. When a critic flags this as a depth gap, push back with the user's explicit choice — do not silently follow A2.",
       "added": "2026-05-06",
       "confidence": "high"
     },
@@ -104,13 +62,13 @@
     },
     {
       "tool": "run_tap",
-      "lesson": "Long batch jobs (multiple chunks of 50, ncores=8, total ~10+ min) are vulnerable to session disruption \u2014 even setsid+nohup+disown+</dev/null detached processes have died on connection drops in this env. Always have the running script checkpoint accumulated results to a single tap_all.json after EVERY batch (not just at the end), and pair it with a resume script that loads existing per-batch JSONs and skips them. This recovered a full 164-variant TAP run after a mid-job kill without rerunning anything.",
+      "lesson": "Long batch jobs (multiple chunks of 50, ncores=8, total ~10+ min) are vulnerable to session disruption — even setsid+nohup+disown+</dev/null detached processes have died on connection drops in this env. Always have the running script checkpoint accumulated results to a single tap_all.json after EVERY batch (not just at the end), and pair it with a resume script that loads existing per-batch JSONs and skips them. This recovered a full 164-variant TAP run after a mid-job kill without rerunning anything.",
       "added": "2026-05-06",
       "confidence": "high"
     },
     {
       "tool": "_workflow",
-      "lesson": "VH-only expansion (AbLang2 FW masking on each unique VH paired with its 'best' VL) does NOT add VL diversity \u2014 each new VH is paired with exactly one VL, so unique-VL count of the expansion pool equals unique-VL count of the seed VH\u2192VL map (often 1-3). If the user wants balance on BOTH axes, you must run a mirror VL-FW expansion (or LICHEN re-pairing) BEFORE selection. Don't try to fix this at the selection step \u2014 the data isn't there.",
+      "lesson": "VH-only expansion (AbLang2 FW masking on each unique VH paired with its 'best' VL) does NOT add VL diversity — each new VH is paired with exactly one VL, so unique-VL count of the expansion pool equals unique-VL count of the seed VH→VL map (often 1-3). If the user wants balance on BOTH axes, you must run a mirror VL-FW expansion (or LICHEN re-pairing) BEFORE selection. Don't try to fix this at the selection step — the data isn't there.",
       "added": "2026-05-06",
       "confidence": "high"
     },
@@ -122,31 +80,31 @@
     },
     {
       "tool": "_workflow",
-      "lesson": "Reuse cached structure-prediction and liabilities artifacts across selection iterations. When iterating selection strategies (diverse \u2192 quality \u2192 balanced \u2192 sensible) on the same all-green pool, save structures_<tag>.json and liabilities_round2.json once, then load all of them at the start of each new selection script and only call execute_predict_structure / execute_check_liabilities on candidates not already in the cache. Saves ~5 min per iteration.",
+      "lesson": "Reuse cached structure-prediction and liabilities artifacts across selection iterations. When iterating selection strategies (diverse → quality → balanced → sensible) on the same all-green pool, save structures_<tag>.json and liabilities_round2.json once, then load all of them at the start of each new selection script and only call execute_predict_structure / execute_check_liabilities on candidates not already in the cache. Saves ~5 min per iteration.",
       "added": "2026-05-06",
       "confidence": "high"
     },
     {
       "tool": "run_tap",
-      "lesson": "Singularity is invoked with --containall (claude_agent.py:1020), so the container's /tmp is its own small tmpfs \u2014 a single batch of 100+ antibodies exhausts it (OSError: [Errno 28] No space left on device inside ANARCI's run_hmmer). Cap batches at ~30-50 to stay safely below the limit. The host /tmp size is irrelevant \u2014 only container /tmp matters. Symptom: success=false with stdout containing the TAP banner but no per-ab progress.",
+      "lesson": "Singularity is invoked with --containall (claude_agent.py:1020), so the container's /tmp is its own small tmpfs — a single batch of 100+ antibodies exhausts it (OSError: [Errno 28] No space left on device inside ANARCI's run_hmmer). Cap batches at ~30-50 to stay safely below the limit. The host /tmp size is irrelevant — only container /tmp matters. Symptom: success=false with stdout containing the TAP banner but no per-ab progress.",
       "added": "2026-05-07",
       "confidence": "high"
     },
     {
       "tool": "run_tap",
-      "lesson": "Per-residue patch info lives in tap_output_*/Final_Models/<name>_ABodyBuilder2_Model_Annotated.pdb. Encoding: B-factor column = hydrophobicity contribution (high = exposed hydrophobic AA, drives PSH); occupancy column = charge flag (+1.0 LYS/ARG, +0.1 HIS, -1.0 ASP/GLU, 0 elsewhere) and is set ONLY for residues that contribute to a TAP-flagged patch (most residues stay 0 even if charged). CDR residues are written as HETATM (not ATOM) \u2014 PyMOL's default `show surface` drops them, leaving CDRs missing from the surface. Patch with `sed 's/^HETATM/ATOM  /'` (column-preserving, 6\u21926 chars) before viewing, or run `alter ab, type='ATOM'; rebuild` in the PML. Three TAP-only PyMOL scenes derive cleanly from this file: PSH = `spectrum b, white_orange_red, ab, minimum=0, maximum=2.0`; PPC = `color blue, ab and q > 0.5; color skyblue, ab and q > 0.05 and q < 0.5`; PNC = `color red, ab and q < 0`. Do NOT load a regular ABodyBuilder2 PDB (occupancy=1.0 everywhere by default) and expect the q-based selections to work \u2014 they will paint the entire structure.",
+      "lesson": "Per-residue patch info lives in tap_output_*/Final_Models/<name>_ABodyBuilder2_Model_Annotated.pdb. Encoding: B-factor column = hydrophobicity contribution (high = exposed hydrophobic AA, drives PSH); occupancy column = charge flag (+1.0 LYS/ARG, +0.1 HIS, -1.0 ASP/GLU, 0 elsewhere) and is set ONLY for residues that contribute to a TAP-flagged patch (most residues stay 0 even if charged). CDR residues are written as HETATM (not ATOM) — PyMOL's default `show surface` drops them, leaving CDRs missing from the surface. Patch with `sed 's/^HETATM/ATOM  /'` (column-preserving, 6→6 chars) before viewing, or run `alter ab, type='ATOM'; rebuild` in the PML. Three TAP-only PyMOL scenes derive cleanly from this file: PSH = `spectrum b, white_orange_red, ab, minimum=0, maximum=2.0`; PPC = `color blue, ab and q > 0.5; color skyblue, ab and q > 0.05 and q < 0.5`; PNC = `color red, ab and q < 0`. Do NOT load a regular ABodyBuilder2 PDB (occupancy=1.0 everywhere by default) and expect the q-based selections to work — they will paint the entire structure.",
       "added": "2026-05-08",
       "confidence": "high"
     },
     {
       "tool": "run_tap",
-      "lesson": "execute_run_tap(antibodies=[...]) with large batches (e.g. 100+) and ncores>=4 can fail mid-run with `OSError: [Errno 28] No space left on device` from ANARCI run_hmmer's write_fasta \u2014 concurrent workers exhaust a container-local tmp area even when host /tmp and /scratch have ample free space. Mitigation: chunk into ~18 antibodies per call and use ncores<=2.",
+      "lesson": "execute_run_tap(antibodies=[...]) with large batches (e.g. 100+) and ncores>=4 can fail mid-run with `OSError: [Errno 28] No space left on device` from ANARCI run_hmmer's write_fasta — concurrent workers exhaust a container-local tmp area even when host /tmp and /scratch have ample free space. Mitigation: chunk into ~18 antibodies per call and use ncores<=2.",
       "added": "2026-05-15",
       "confidence": "medium"
     },
     {
       "tool": "humatch_classify",
-      "lesson": "single-mode return keys are LOWERCASE: {mode, cnn_h, cnn_l, cnn_p, success}. NOT CNN_H/CNN_L/CNN_P. res.get('CNN_H') silently returns None. Compounding risk: a haiku operator handed a `.get('CNN_H')` snippet that yields None will FABRICATE plausible-looking numbers AND fabricate row ids rather than return nulls \u2014 its JSON looked valid (cnn_p 0.91-0.95 uniform) but was entirely invented. Always read the actual return dict once before scripting extraction, and sanity-check operator numeric output against a known anchor (here: seed cnn_p=0.687, so uniform 0.9x across near-seed variants was the tell).",
+      "lesson": "single-mode return keys are LOWERCASE: {mode, cnn_h, cnn_l, cnn_p, success}. NOT CNN_H/CNN_L/CNN_P. res.get('CNN_H') silently returns None. Compounding risk: a haiku operator handed a `.get('CNN_H')` snippet that yields None will FABRICATE plausible-looking numbers AND fabricate row ids rather than return nulls — its JSON looked valid (cnn_p 0.91-0.95 uniform) but was entirely invented. Always read the actual return dict once before scripting extraction, and sanity-check operator numeric output against a known anchor (here: seed cnn_p=0.687, so uniform 0.9x across near-seed variants was the tell).",
       "added": "2026-05-17",
       "confidence": "high"
     },
@@ -161,12 +119,6 @@
       "lesson": "Blind acidic->Q/N charge neutralization in light FWL3 (IMGT 96-98) collapses Humatch CNN_P paired-humanness, esp. for hv1/hv3 kappa frameworks; use AbLang2 top-neutral prediction at each acidic position and keep the charge core minimal.",
       "added": "2026-05-18",
       "confidence": "medium"
-    },
-    {
-      "tool": "humatch_classify",
-      "lesson": "Batch csv_file mode raises pandas EmptyDataError in the wrapper regardless of absolute/relative path; use single heavy+light mode in a loop instead.",
-      "added": "2026-05-18",
-      "confidence": "high"
     },
     {
       "tool": "humatch_classify",
@@ -193,18 +145,6 @@
       "confidence": "high"
     },
     {
-      "tool": "humatch_classify",
-      "lesson": "ANARCI inside Humatch/SCALOP needs hmmscan on PATH; calling venv python by absolute path WITHOUT export PATH=/scratch/fast/ziv/ABagent/venv/bin:$PATH yields success:false FileNotFoundError hmmscan. Always prepend venv bin to PATH for direct (non-operator) tool calls.",
-      "added": "2026-05-19",
-      "confidence": "high"
-    },
-    {
-      "tool": "humatch_classify",
-      "lesson": "Return dict keys are lowercase cnn_h/cnn_l/cnn_p (not CNN_H/CNN_L/CNN_P); r.get(\"CNN_H\") yields None silently. Extract with lowercase keys.",
-      "added": "2026-05-19",
-      "confidence": "high"
-    },
-    {
       "tool": "run_tap",
       "lesson": "Batch TAP of ~20 antibodies returns success:false wholesale (one bad/total crash); batches of <=5 succeed. Chunk large TAP batches.",
       "added": "2026-05-19",
@@ -224,18 +164,6 @@
     },
     {
       "tool": "predict_structure",
-      "lesson": "ANARCI / ABodyBuilder2 / check_liabilities all need 'hmmscan' on PATH; it lives in venv/bin. If a resumed session lost it, tools fail with \"No such file or directory: 'hmmscan'\" or ABodyBuilder2 number_sequences errors. Fix: prepend /scratch/fast/ziv/ABagent/venv/bin to PATH.",
-      "added": "2026-05-22",
-      "confidence": "high"
-    },
-    {
-      "tool": "_workflow",
-      "lesson": "FIXED at source 2026-05-22: claude_agent.py now prepends the running venv bin/ (os.path.dirname(sys.executable)) to os.environ[PATH] at import time. This permanently resolves the recurring \"hmmscan not found\" failure that silently broke ANARCI/Humatch/ABodyBuilder/check_liabilities when calling the venv python by absolute path without an activated venv. Manual export PATH=.../venv/bin is no longer required for direct tool calls. The older PATH-related lessons above are now obsolete for sessions running this or later claude_agent.py.",
-      "added": "2026-05-22",
-      "confidence": "high"
-    },
-    {
-      "tool": "predict_structure",
       "lesson": "ABodyBuilder2 PDBs (OpenMM-refined, REMARK 'STRUCTURE REFINED USING OPENMM') CONTAIN HYDROGENS (~1684 H in a typical Fv). Any per-residue side-chain geometry (SASA, side-chain-to-partner/CDR contact distances, 'does the side chain point at the interface') MUST filter to heavy atoms (atom.element!='H'). A naive side-chain='atom.name not in {N,CA,C,O,OXT}' leaks the backbone amide H and HA/HA2/HA3 into the 'side chain', so even Gly gets phantom side-chain atoms and false contacts; this inflated a structure-derived VH-VL interface set (11->7 contacts for one variant) until heavy-atom filtering was added. Exclude element=='H' for BOTH the query side chain and the target (partner chain / CDR) atom sets.",
       "added": "2026-05-29",
       "confidence": "high"
@@ -248,7 +176,7 @@
     },
     {
       "tool": "run_tap",
-      "lesson": "Run TAP in SMALL batches (~10 antibodies), not one large batch \u2014 user preference; large batches are slow/fragile on few CPU cores and a single failure loses all results. Write incremental per-batch CSVs.",
+      "lesson": "Run TAP in SMALL batches (~10 antibodies), not one large batch — user preference; large batches are slow/fragile on few CPU cores and a single failure loses all results. Write incremental per-batch CSVs.",
       "added": "2026-05-31",
       "confidence": "high"
     },
@@ -259,44 +187,14 @@
       "confidence": "medium"
     },
     {
-      "tool": "ablang2_score",
-      "lesson": "mask_positions_heavy/light are 1-indexed SEQUENCE positions (idx=pos-1), NOT IMGT numbers. Convert IMGT->seq index (e.g. via PDB residue order) before masking.",
-      "added": "2026-06-10",
-      "confidence": "high"
-    },
-    {
       "tool": "run_tap",
       "lesson": "A single batch call with ~130 antibodies can silently return no tap_results (empty dict); chunk large TAP batches (<=20-30/call) and verify tap_results is non-empty, with a per-antibody single-call fallback.",
       "added": "2026-06-10",
       "confidence": "medium"
     },
     {
-      "tool": "run_space2",
-      "lesson": "'underlying object has vanished' is a numba on-disk cache bug: SPACE2's @njit(cache=True) rmsd kernel takes a dispatcher arg that numba can't pickle into its overload cache. Fix (now patched in execute_run_space2): monkeypatch numba.core.caching.Cache.save_overload to a no-op (keeps in-memory JIT). Do NOT use NUMBA_DISABLE_JIT=1 - it breaks SPACE2's nb.int32 dtype usage.",
-      "added": "2026-06-10",
-      "confidence": "high"
-    },
-    {
-      "tool": "run_space2",
-      "lesson": "'underlying object has vanished' is a numba on-disk cache bug: SPACE2's @njit(cache=True) rmsd kernel takes a dispatcher arg that numba can't pickle into its overload cache. Fix (now patched in execute_run_space2): monkeypatch numba.core.caching.Cache.save_overload to a no-op (keeps in-memory JIT). Do NOT use NUMBA_DISABLE_JIT=1 - it breaks SPACE2's nb.int32 dtype usage.",
-      "added": "2026-06-10",
-      "confidence": "high"
-    },
-    {
-      "tool": "run_space2",
-      "lesson": "'underlying object has vanished' is a numba on-disk cache bug: SPACE2's @njit(cache=True) rmsd kernel takes a dispatcher arg that numba can't pickle into its overload cache. Fix (now patched in execute_run_space2): monkeypatch numba.core.caching.Cache.save_overload to a no-op (keeps in-memory JIT). Do NOT use NUMBA_DISABLE_JIT=1 - it breaks SPACE2's nb.int32 dtype usage.",
-      "added": "2026-06-12",
-      "confidence": "high"
-    },
-    {
       "tool": "run_lichen",
       "lesson": "Requires models/lichen_model_weights.pt (Zenodo doi:10.5281/zenodo.15917096); verify this file exists before planning a LICHEN-dependent workflow, as it can be absent.",
-      "added": "2026-06-15",
-      "confidence": "high"
-    },
-    {
-      "tool": "humatch_classify",
-      "lesson": "Batch (csv_file) output CSV has per-V-gene columns (hv1..7, lv*/kv*) + CNN_P, with NO name/CNN_H/CNN_L; rows follow input order. Compute CNN_H=max(hv*), CNN_L=max(lv*,kv*).",
       "added": "2026-06-15",
       "confidence": "high"
     },
@@ -332,14 +230,8 @@
     },
     {
       "tool": "run_space2",
-      "lesson": "The in-wrapper save_overload monkeypatch did NOT take effect this session (execute_run_space2 still raised 'underlying object has vanished'). Applying the documented fix manually in the calling script works: `import numba.core.caching as c; c.Cache.save_overload = lambda self,*a,**k: None` BEFORE importing/calling execute_run_space2 (also pass n_jobs=1). Suggests the wrapper patch has regressed or runs too late.",
-      "added": "2026-07-06",
-      "confidence": "medium"
-    },
-    {
-      "tool": "execute_ablang2_score",
-      "lesson": "residue_likelihoods[chain] is a list of ONLY masked positions, each {position:<1-based seq idx>, top_predictions:[{aa,score}]}. It also sometimes suggests a conserved fold Trp (e.g. heavy W IMGT52) -> Cys; never apply (free-Cys/fold loss).",
-      "added": "2026-06-18",
+      "lesson": "ROOT CAUSE of the recurring 'underlying object has vanished': the wrapper's numba Cache.save_overload monkeypatch is applied in the PARENT process only, but n_jobs=-1 makes joblib spawn worker subprocesses that re-import numba unpatched, so the cache-save ReferenceError fires inside a worker. Call execute_run_space2 with n_jobs=1 (keeps all work in the patched parent) — 5 Fv structures cluster in ~25s, so the lost parallelism is cheap. n_jobs affects runtime only, never the cluster assignments.",
+      "added": "2026-08-03",
       "confidence": "high"
     }
   ]
