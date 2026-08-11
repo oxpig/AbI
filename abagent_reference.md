@@ -78,6 +78,9 @@ execute_run_tap(heavy=None, light=None, ncores=None, antibodies=None) -> dict  #
 execute_run_antifold(pdb_file: str, num_sequences=10, temperature=0.2, regions="CDR1 CDR2 CDR3", seed=None) -> dict  # GPU | ~1.5 GB | ~12s
 # Returns: fasta_file, seed, sequences[{header, sequence, score, global_score, seq_recovery, mutations}] (VH/VL separated by /)
 #   and parental{} — the input sequence, which AntiFold writes as FASTA record 0. It is NOT in sequences[].
+# Also returns csv_file (per-residue log-likelihoods for all 20 AAs) and position_tolerance
+#   {chain: {pdb_posins: perplexity}} — inverse-folding tolerance, higher = more mutable
+#   (1.0 = fully determined; framework sits near 1, CDR3 several-fold higher).
 # Regions: CDR1 CDR2 CDR3 | CDRH1-3 | CDRL1-3 | FW1-4 | FWH1-4 | FWL1-4 | all allH allL
 # Temperature: 0.10-0.15=conservative, 0.20=default, 0.25-0.30=moderate, >0.30=caution
 # seed: omit for a fresh seed per call — this is what makes re-running actually over-generate.

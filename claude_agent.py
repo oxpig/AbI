@@ -1571,6 +1571,20 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
         fasta_files = list(Path(output_dir).glob("*.fasta"))
         csv_files = list(Path(output_dir).glob("*.csv"))
 
+        # AntiFold's other output: per-residue log-likelihoods over all 20 AAs, plus
+        # `perplexity` — its inverse-folding tolerance, higher = more mutable. Surface
+        # the path and the tolerance column; the 20 logit columns stay in the file.
+        csv_file = str(csv_files[0]) if csv_files else None
+        tolerance = {}
+        if csv_file:
+            try:
+                import csv as _csv
+                with open(csv_file) as fh:
+                    for r in _csv.DictReader(fh):
+                        tolerance.setdefault(r["pdb_chain"], {})[r["pdb_posins"]] = float(r["perplexity"])
+            except Exception:
+                tolerance = {}
+
         if not fasta_files:
             return {"success": False, "error": "No FASTA output generated"}
 
@@ -1605,6 +1619,8 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
             "success": True,
             "output_dir": output_dir,
             "fasta_file": str(fasta_files[0]),
+            "csv_file": csv_file,
+            "position_tolerance": tolerance,
             "seed": seed,
             "temperature": temperature,
             "regions": regions,
