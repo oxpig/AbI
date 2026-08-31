@@ -17,7 +17,31 @@
       "Bash(timeout 120 bash -c 'PYTHONPATH=/scratch/fast/ziv/ABagent python -c \":*)",
       "Bash([ -f /tmp/lichen_output.json ])",
       "Read(//tmp/**)",
-      "Bash(awk -F',' 'NR>1 {print NR, $19, $20, $21}' /scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-04-14/benchmark_case_22/results_case_22_round_2.csv)"
+      "Bash(awk -F',' 'NR>1 {print NR, $19, $20, $21}' /scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-04-14/benchmark_case_22/results_case_22_round_2.csv)",
+      "Bash(git -C /Users/sbengigi/Desktop/work/startup/AbAI-1 mv humatch_wrapper.py abagent/agents/humatch/wrapper.py)",
+      "Bash(python3 -c ' *)",
+      "Bash(pip install *)",
+      "Bash(python3 -c \"import claude_agent_sdk; print\\(claude_agent_sdk.__file__\\); print\\(sorted\\(n for n in dir\\(claude_agent_sdk\\) if not n.startswith\\('_'\\)\\)\\)\")",
+      "Bash(python3 -m pip install --quiet claude-agent-sdk)",
+      "Bash(python3 -m pip install --quiet --index-url https://pypi.org/simple/ claude-agent-sdk)",
+      "Bash(curl -s -m 8 -o /dev/null -w \"%{http_code}\\\\n\" https://pypi.org/pypi/claude-agent-sdk/json)",
+      "Bash(curl -s -m 8 https://pypi.org/pypi/claude-agent-sdk/json)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(d['info']['name'], d['info']['version']\\); print\\(sorted\\(d['releases'].keys\\(\\)\\)[-5:]\\)\")",
+      "Read(//private/tmp/**)",
+      "Bash(curl -s -m 15 -o cagent.tgz https://files.pythonhosted.org/packages/ed/d7/97d98a46fd6fc0723431e0d27a6f85033c96848eca55ba84cc03267a2607/claude_agent_sdk-0.2.149.tar.gz)",
+      "Bash(tar tzf *)",
+      "Bash(tar xzf *)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && grep -n \"def create_sdk_mcp_server\" -A 40 __init__.py)",
+      "Read(//private/tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk/**)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/examples && cat quick_start.py)",
+      "Read(//private/tmp/claude_agent_sdk-0.2.149/examples/**)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/examples && cat mcp_calculator.py)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/examples && cat tool_permission_callback.py)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && sed -n '1,40p' _cli_version.py && echo \"---types.py ClaudeAgentOptions---\" && grep -n \"class ClaudeAgentOptions\" -A 80 types.py | head -100)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && grep -n \"model:\" types.py | head -5 *)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && sed -n '1,60p' query.py)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && grep -n \"^class AssistantMessage\\\\|^class ResultMessage\\\\|^class ToolUseBlock\\\\|^class ToolResultBlock\\\\|^class TextBlock\\\\|^class UserMessage\" -A 15 types.py)",
+      "Bash(cd /tmp/claude_agent_sdk-0.2.149/src/claude_agent_sdk && grep -n \"structured_output\\\\|output_schema\\\\|response_format\" types.py | head -20)"
     ]
   }
 }

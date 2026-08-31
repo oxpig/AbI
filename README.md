@@ -113,6 +113,34 @@ cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
   "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 ```
 
+## Agentic tool wrappers (experimental)
+
+Every ML tool (not `execute_python`/`execute_think`/`execute_memory_*`) has a second,
+opt-in entry point: `execute_<tool>_agentic(...)` next to the plain `execute_<tool>(...)`.
+The plain function is unchanged — instant, deterministic, no new dependency. The
+`_agentic` version instead runs a narrowly-scoped [Claude Agent SDK](https://pypi.org/project/claude-agent-sdk/)
+agent (`abagent/core/agentic.py`) whose only tool is that one wrapped function: the
+agent calls it, and if the call fails, reasons about the error and retries with
+adjusted parameters — using known per-tool gotchas (container `/tmp` limits, timeout
+scaling, bad-input vs. real-failure distinctions, …) baked into its system prompt in
+each `agents/<tool>/agentic.py`. This is the SDK's own multi-turn tool-use loop, not a
+hand-written retry loop.
+
+```python
+from claude_agent import execute_run_tap, execute_run_tap_agentic
+
+execute_run_tap(heavy=..., light=...)                 # instant, deterministic
+execute_run_tap_agentic(heavy=..., light=...)          # LLM round-trip, autonomous troubleshooting
+```
+
+Trade-off: each `_agentic` call is a real LLM invocation (cost + ~seconds of latency,
+more with retries), and needs the `claude-agent-sdk` pip package plus a `claude` CLI on
+PATH with working credentials — importing `claude_agent` never requires either; only
+actually calling an `_agentic` function does, and it fails with a clear `ImportError` if
+they're missing. Use the plain function unless you specifically want autonomous
+troubleshooting. This is groundwork for future multi-agent optimization flows, not yet
+wired into the gated pipeline or the skills.
+
 ## Testing
 
 - `tests/skill_check_prompts.md` — manual prompts to confirm each **skill** triggers
@@ -124,10 +152,28 @@ cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
 
 ```
 abagent_reference.md     tool catalog + Core Principles + the spine (always loaded)
-CLAUDE.md                agent behavior: orchestrator / operators / critic / checkpoints
-claude_agent.py          tool backends (execute_* functions)
-humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
+CLAUDE.md                agent behavior: orchestrator / operators / checkpoints
+claude_agent.py          back-compat shim: re-exports every execute_* from abagent/
+abagent/                 tool implementations, one directory per wrapped tool
+  core/                    shared IMGT numbering, liability tables, config paths,
+                             agentic.py (SDK-agent troubleshooting machinery)
+  agents/<tool>/tool.py    execute_<tool>() + any helper scripts it owns
+  agents/<tool>/agentic.py execute_<tool>_agentic() -- opt-in SDK-agent wrapper
+  sandbox/                 execute_python (restricted data-transformation exec)
+  memory/                  flat-file antibody memory store
 .claude/skills/          per-phase + standalone skills
 tests/                   skill-check + benchmark prompts
 outputs/                 run directories (state.json, results, structures, logs)
 ```
+
+### Code organization
+
+Tool backends live under `abagent/`, one directory per wrapped tool (ANARCI,
+Humatch, Hu-mAb, TAP, AntiFold, LICHEN, p-IgGen, …) instead of one flat
+3000-line file. Each `agents/<tool>/tool.py` exposes `execute_<tool_name>()`
+and owns any helper scripts it needs (e.g. `agents/humatch/wrapper.py`).
+Constants and logic shared across tools — IMGT CDR/vernier positions, the
+ANARCI-numbering parser, the liability/safe-fix tables, cluster paths — live
+in `abagent/core/`. `claude_agent.py` at the repo root is a thin re-export
+shim kept for compatibility with the invocation pattern below; new code
+should import directly from `abagent.agents.<tool>.tool`.
