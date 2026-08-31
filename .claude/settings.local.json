@@ -17,7 +17,9 @@
       "Bash(timeout 120 bash -c 'PYTHONPATH=/scratch/fast/ziv/ABagent python -c \":*)",
       "Bash([ -f /tmp/lichen_output.json ])",
       "Read(//tmp/**)",
-      "Bash(awk -F',' 'NR>1 {print NR, $19, $20, $21}' /scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-04-14/benchmark_case_22/results_case_22_round_2.csv)"
+      "Bash(awk -F',' 'NR>1 {print NR, $19, $20, $21}' /scratch/fast/ziv/ABagent/outputs/claude_code/humab_benchmark_2026-04-14/benchmark_case_22/results_case_22_round_2.csv)",
+      "Bash(git -C /Users/sbengigi/Desktop/work/startup/AbAI-1 mv humatch_wrapper.py abagent/agents/humatch/wrapper.py)",
+      "Bash(python3 -c ' *)"
     ]
   }
 }

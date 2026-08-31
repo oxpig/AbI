@@ -124,10 +124,26 @@ cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
 
 ```
 abagent_reference.md     tool catalog + Core Principles + the spine (always loaded)
-CLAUDE.md                agent behavior: orchestrator / operators / critic / checkpoints
-claude_agent.py          tool backends (execute_* functions)
-humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
+CLAUDE.md                agent behavior: orchestrator / operators / checkpoints
+claude_agent.py          back-compat shim: re-exports every execute_* from abagent/
+abagent/                 tool implementations, one directory per wrapped tool
+  core/                    shared IMGT numbering, liability tables, config paths
+  agents/<tool>/tool.py    execute_<tool>() + any helper scripts it owns
+  sandbox/                 execute_python (restricted data-transformation exec)
+  memory/                  flat-file antibody memory store
 .claude/skills/          per-phase + standalone skills
 tests/                   skill-check + benchmark prompts
 outputs/                 run directories (state.json, results, structures, logs)
 ```
+
+### Code organization
+
+Tool backends live under `abagent/`, one directory per wrapped tool (ANARCI,
+Humatch, Hu-mAb, TAP, AntiFold, LICHEN, p-IgGen, …) instead of one flat
+3000-line file. Each `agents/<tool>/tool.py` exposes `execute_<tool_name>()`
+and owns any helper scripts it needs (e.g. `agents/humatch/wrapper.py`).
+Constants and logic shared across tools — IMGT CDR/vernier positions, the
+ANARCI-numbering parser, the liability/safe-fix tables, cluster paths — live
+in `abagent/core/`. `claude_agent.py` at the repo root is a thin re-export
+shim kept for compatibility with the invocation pattern below; new code
+should import directly from `abagent.agents.<tool>.tool`.
