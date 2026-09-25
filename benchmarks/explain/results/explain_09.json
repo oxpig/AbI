@@ -1,0 +1,27 @@
+{
+  "case_id": "explain_09",
+  "answer": "Humatch made 27 framework-only substitutions (16 VH, 11 VL), leaving every hypervariable stretch identical — residue-level CDR grafting of the murine loops onto a human acceptor framework. CNN_H 0.979, CNN_L 0.996 and CNN_P 0.994 say the humanised heavy, light and the VH/VL pair each read as human to Humatch's classifiers; CNN_P is a separate paired head rather than CNN_H x CNN_L (0.975), so the pairing itself scores as human, and the heavy at 0.979 is the weakest of the three.",
+  "reasoning": "Only humatch_humanise was run (the user's step selection deselected anarci_number, humatch_classify and run_humab). It returned edits=27 as a bare count, so I diffed its humanised chains against the input to locate them; the diff yields 16 VH + 11 VL = 27, reconciling with the tool's own count. Every edit falls outside the unchanged VH stretches (24-39, 49-60, 84-113) and VL stretches (21-64, 84-107) that contain the CDRs, so the edits are framework substitutions toward a human germline — the classic mouse-to-human positions, e.g. VH DPKFQD->AQKFQG after CDR-H2 and VL NRSG->SGSG after CDR-L2. For the CNN scores I checked whether CNN_P is derivable from the other two: 0.979 x 0.996 = 0.975, which is not 0.994, confirming CNN_P is an independent paired-chain classifier and not a composite. CNN_H being lowest identifies the heavy as the residual non-human signal, consistent with its murine CDRs being preserved.",
+  "tools_used": [
+    {
+      "tool": "execute_humatch_humanise",
+      "purpose": "Humanise the VH/VL pair and obtain the post-humanisation humanness scores; target_gene_H and target_gene_L left None so the acceptor V-gene choice was Humatch's, which is what the 'why these edits' question asks about.",
+      "key_output": "edits=27; cnn_h=0.979; cnn_l=0.996; cnn_p=0.994; humanised VH and VL sequences (both same length as input, no indels)"
+    }
+  ],
+  "findings": {
+    "tool": "execute_humatch_humanise",
+    "key_values": {
+      "edits": "27",
+      "cnn_h": "0.979",
+      "cnn_l": "0.996",
+      "cnn_p": "0.994",
+      "CNN_H x CNN_L (computed, for comparison against CNN_P)": "0.975"
+    },
+    "driver": "Humatch substituted murine framework residues for the residues its chosen human acceptor V-gene expects, while holding all CDRs fixed — so the high CNN scores come from the framework, not from any change to the binding loops.",
+    "where": "27 framework positions, 1-based sequence indices (not IMGT — anarci_number was not run). VH: Q5V, P9A, V12K, L18V, L20V, T23K, R40A, E42G, I48M, D61A, P62Q, D66G, K67R, L81M, V83L, A114T. VL: H8P, M11L, T13V, V15L, V19A, S20T, N65S, R66G, F73L, V78L, L83V. Unchanged CDR-containing stretches: VH 24-39, 49-60, 84-113; VL 21-64, 84-107.",
+    "not_supported": "No parental baseline was scored (humatch_classify deselected), so the magnitude of improvement and the target human V-gene family are unknown. Positions are sequence indices, not IMGT, so 'framework-only' is inferred from the diff pattern rather than numbered — in particular I cannot rule out that a Kabat CDR-H2 definition places VH 61-62 inside the loop. A Humatch CNN is a repertoire-similarity score, not a predicted anti-drug-antibody rate, and it does not score the retained murine CDRs, which are the usual dominant T-cell epitope risk. Binding affinity, developability (no TAP), structure and free-Cys status are all untested.",
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

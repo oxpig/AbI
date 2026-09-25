@@ -1,0 +1,39 @@
+{
+  "case_id": "explain_07",
+  "answer": "CDR-H3 of ab_q.pdb is rigid: ITsFlexible's loop predictor scores it 0.008670311 and its anchors predictor 0.20647348, both landing in each predictor's high-confidence-rigid band. The loop is therefore predicted to occupy a single dominant conformation rather than interconverting between multiple conformers, consistent with its very short 5-residue CDR-H3 (TFIDF, IMGT 105-117). A pre-organised paratope like this pays less conformational entropy on binding and is more reliably represented by a single static model.",
+  "reasoning": "I first ran execute_anarci_number on the heavy chain to confirm the input is a genuine antibody VH and to pin the CDR-H3 definition: it returned chain_type H, human IGHV3-48*03, sequence_quality GOOD, and CDR3 = TFIDF, i.e. only 5 IMGT residues. I then ran execute_run_itsflexible on the supplied IMGT-numbered ABodyBuilder2 PDB (chains H/L verified) twice, with ab_chains='HL': once with predictor='loop' over the tool-default CDR3 bounds 107-116, and once with predictor='anchors' over 105-118. Each score is read against its own FPR/FNR-calibrated band table, not against the other: 0.0087 falls in the loop predictor's 0-0.02 high-confidence-rigid band, and 0.2065 falls in the anchors predictor's 0-0.34 high-confidence-rigid band. The wrapper's own 'call' field returned 'rigid' with call_confidence 'high' in both runs. I weighted the anchors run because the default loop window 107-116 contains only two of the five modelled CDR-H3 residues (IMGT deletes 108-115 from the middle outward in short H3s), whereas 105-118 spans the whole loop plus its flanking anchors. Two independently calibrated predictors agreeing, plus the corroborating short-loop length from ANARCI, is what makes the call high confidence.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate that the heavy chain is a real antibody VH and establish the CDR-H3 boundary and length before interpreting any flexibility score.",
+      "key_output": "is_antibody=true, chain_type='H', germline human IGHV3-48*03, CDR3='TFIDF' (5 residues, IMGT 105-117)"
+    },
+    {
+      "tool": "execute_run_itsflexible",
+      "purpose": "Primary flexibility read on CDR-H3 using the calibrated default CDR3 loop bounds.",
+      "key_output": "flexibility_score=0.008670311, interpretation='high confidence rigid', call='rigid', call_confidence='high' (predictor='loop', chain='H', resi 107-116, ab_chains='HL')"
+    },
+    {
+      "tool": "execute_run_itsflexible",
+      "purpose": "Independent second signal over the flanking Fv anchor residues, covering the whole short loop that the default window only partly spans.",
+      "key_output": "flexibility_score=0.20647348, interpretation='high confidence rigid', call='rigid', call_confidence='high' (predictor='anchors', chain='H', resi 105-118, ab_chains='HL')"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_itsflexible",
+    "key_values": {
+      "flexibility_score_loop_107_116": "0.008670311",
+      "interpretation_loop": "high confidence rigid",
+      "flexibility_score_anchors_105_118": "0.20647348",
+      "interpretation_anchors": "high confidence rigid",
+      "call": "rigid",
+      "call_confidence": "high",
+      "cdr_h3_sequence_from_anarci": "TFIDF"
+    },
+    "driver": "An unusually short 5-residue CDR-H3 leaves little loop to sample, so it is held close to the framework in a single dominant conformation.",
+    "where": "Heavy chain CDR-H3, IMGT 105-117 (T105, F106, I107, D116, F117; IMGT positions 108-115 are absent); scored over 107-116 by the loop predictor and 105-118 by the anchors predictor, flanked by C104 and W118.",
+    "not_supported": "It does not say anything about binding affinity, thermostability or developability, nor about the other five CDRs, which were not scored. It also does not establish that this single ABodyBuilder2 model is accurate: model confidence was not measured, no conformational ensemble or experimental structure was used, and the two scores are not comparable to each other because each is read against its own calibration band.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

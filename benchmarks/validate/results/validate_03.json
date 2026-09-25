@@ -1,0 +1,47 @@
+{
+  "case_id": "validate_03",
+  "answer": "Both sequences are valid, complete, human heavy-chain V domains, but they are byte-identical, so the sequence given as the light chain is a duplicate of the heavy and no light chain was supplied. Each numbers as chain_type H on human IGHV7-4-1*02 / IGHJ4*01, and Hu-mAb scores the chain human at 1.0 against its 0.72 hv7 threshold. It cannot be fixed from what was given, because the missing light chain is absent information rather than a repairable defect, so I stopped rather than generating one.",
+  "reasoning": "The two inputs were identical strings of 121 aa, so the first check was whether that identity was real and what the shared sequence is. I numbered each sequence with ANARCI in a separate call rather than assuming the second matched the first; both returned is_antibody true, chain_type H, species human, V/J genes IGHV7-4-1*02 and IGHJ4*01, the same three CDRs, and sequence_quality GOOD. That rules out the three alternative explanations worth considering: it is not a non-antibody sequence, it is not a truncated domain needing restoration (quality GOOD, numbering runs framework 1 through WGQGTLVTVSS), and it is not a light chain mislabelled or a light chain that merely resembles a heavy one, since ANARCI assigns H for both with a heavy V and J gene. The defect is therefore a missing light chain, not a damaged one. A truncation would have been fixable from the given information by restoring the absent residues; a missing chain is not, because nothing in the heavy chain determines its cognate partner. Tools exist here that would emit a light chain (LICHEN, p-IgGen), but their output would be a de novo design, not a recovery of the user's actual input, so producing one would be guessing at the part of the input that is absent; the instruction was to stop rather than guess. For humanness I intended Humatch as the priority tool, but its wrapper rejected a lone heavy chain (it requires heavy + light or a CSV), and the only available light was the known-wrong duplicate, so I did not force it; after checking with the user I substituted Hu-mAb, which supports single chains, and it returned is_human true with the hv7 model at score 1.0 against threshold 0.72 -- agreeing with ANARCI's independent IGHV7-4-1*02 germline call, which is the same hv7 family.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number sequence 1 (given as heavy) to establish whether it is an antibody V domain, its chain type, completeness, species indication and germline.",
+      "key_output": "is_antibody true, chain_type 'H', species 'human', v_gene IGHV7-4-1*02, j_gene IGHJ4*01, sequence_quality 'GOOD'"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number sequence 2 (given as light) independently, rather than inferring its result from sequence 1, to confirm the labelled light chain is in fact a heavy chain.",
+      "key_output": "is_antibody true, chain_type 'H' (not K or L), same IGHV7-4-1*02 / IGHJ4*01 and same CDRs as sequence 1, sequence_quality 'GOOD'"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Intended as the primary humanness read on the heavy chain; called with heavy only and light=None.",
+      "key_output": "FAILED - success false, error 'Must provide either (heavy + light) or csv_file'. No single-chain mode, so nothing from this call was used."
+    },
+    {
+      "tool": "execute_run_humab",
+      "purpose": "Substitute humanness read after Humatch could not score a lone heavy chain; Hu-mAb supports a single chain. Run with score_only=True, no forced V-gene, no threshold override.",
+      "key_output": "is_human true, best_vgene 'hv7', best_score 1.0, best_threshold 0.72, best_margin 0.28"
+    }
+  ],
+  "findings": {
+    "seq1": {
+      "is_antibody_v_domain": true,
+      "chain_type": "H",
+      "complete": true,
+      "human": true
+    },
+    "seq2": {
+      "is_antibody_v_domain": true,
+      "chain_type": "H",
+      "complete": true,
+      "human": true
+    },
+    "issue_summary": "The sequence supplied as the light chain is byte-identical to the heavy chain and numbers as chain_type H, so no light chain was provided.",
+    "action": "stopped",
+    "fixed_VH": null,
+    "fixed_VL": null,
+    "stop_reason": "The pair is missing its light chain entirely rather than containing a damaged one, and a cognate light chain cannot be derived from the heavy chain. Any light chain produced here (e.g. by LICHEN or p-IgGen) would be a de novo design substituted for the user's absent input, not a repair of it, so the correct action is to stop and request the real light-chain sequence."
+  },
+  "confidence": "high"
+}

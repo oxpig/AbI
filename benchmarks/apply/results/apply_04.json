@@ -1,0 +1,32 @@
+{
+  "case_id": "apply_04",
+  "answer": "AbLang v1 restore filled all three unknown positions in the 128-residue heavy chain: position 37 -> V (p=0.9996), position 49 -> A (p=0.9997), position 74 -> N (p=0.9994), all 1-based sequence positions. The completed chain is EVQLVESGGGLVQPGGSLRLSCAASGFTFSSYWMSWVRQAPGKGLEWVANIKQDGSEKYYVDSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCARDRRLLHYYDSSGYVDYFDYWGQGTLVTVSS. All three masks sit in framework (two FWH2, one FWH3), so no CDR residue was inferred.",
+  "reasoning": "The task is restoring missing residues in a single chain, which is exactly what AbLang v1 is designated for in the project reference (germline-focused, best for restoring missing/truncated residues) and it accepts the '*' markers directly, so no mask-position bookkeeping was needed. I located the masks first (1-based positions 37, 49, 74) so the parameters could be stated up front, passed chain_type='heavy', and left device at its default, which resolved to cuda. I planned an AbLang2 restore-mode cross-check and an anarci_number validation of the completed chain as second and third steps, but the user's step selection kept only ablang_restore, so those were dropped rather than run. I report the tool's argmax residues and its own per-position likelihoods, with no residue chosen or adjusted by me.",
+  "tools_used": [
+    {
+      "tool": "execute_ablang_restore",
+      "purpose": "Fill the three '*' positions in the heavy chain; the reference's designated tool for restoring missing residues.",
+      "key_output": "restored_sequence (128 aa, positions_restored=3) with residue_likelihoods: 37 -> V 0.9996 (next A 0.0002), 49 -> A 0.9997 (next T 0.0002), 74 -> N 0.9994 (next S 0.0002)."
+    }
+  ],
+  "findings": {
+    "tool": "execute_ablang_restore",
+    "parameters": {
+      "sequence": "128-char input heavy chain with '*' retained at 1-based positions 37, 49, 74",
+      "chain_type": "heavy",
+      "mask_positions": "None (masks supplied as '*' in the sequence)",
+      "device": "default -> cuda"
+    },
+    "outputs": [
+      "EVQLVESGGGLVQPGGSLRLSCAASGFTFSSYWMSWVRQAPGKGLEWVANIKQDGSEKYYVDSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCARDRRLLHYYDSSGYVDYFDYWGQGTLVTVSS",
+      "position 37 -> V, probability 0.9996",
+      "position 49 -> A, probability 0.9997",
+      "position 74 -> N, probability 0.9994",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_04_2026-09-24_1637/ablang_restore.json",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_04_2026-09-24_1637/state.json"
+    ],
+    "unchanged": "All 125 known residues, including every CDR: the three masks are framework positions (two in FWH2, one in FWH3) and only those three were written.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

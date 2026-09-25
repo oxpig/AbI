@@ -1,0 +1,111 @@
+{
+  "case_id": "optimize_04",
+  "answer": "Six alternative VH/VL pairs that differ from the input by 3 to 29 residues while leaving all six CDRs and every predicted paratope residue byte-identical, so antigen binding is expected to be retained. All six keep the parental's five SCALOP canonical CDR conformations, score Humatch CNN_P 0.995-1.000, and are green on all five TAP developability metrics, matching the all-green parental. The goal was met, with the caveat that binding retention is inferred structurally and by sequence conservation, not measured.",
+  "reasoning": "Binding is carried by the CDRs and the paratope, so the safe way to generate alternatives is to change framework only. I numbered both chains (IGHV3-11 heavy, IGKV3-11 kappa), predicted the Fv structure and ran Paragraph to get the paratope; critically, two paratope residues (heavy Y55 and Y66, IMGT) fall OUTSIDE the IMGT CDR boundaries, so a CDR-only constraint would not have protected them. I pinned all CDRs plus those two positions and over-generated 42 variants from three independent generators (AntiFold framework-only at two temperatures, AbLang2 mask-restore over framework positions, LICHEN light-chain redesign with the light CDRs pinned), giving 27 unique screened candidates. Every AntiFold sample mutated the paratope residue heavy Y55->F; per Core Principle 4 I reverted that position rather than accepting it. I rejected a pure max-min diversity selection because it loaded the set with LICHEN V-gene-switch lights and thus with the highest-risk candidates, and rejected taking two AntiFold picks after finding all eight unique AntiFold solutions lie within 3 residues of each other. I also rejected the initially-selected AB01 because TAP flagged PPC amber against an all-green parental, and swapped in AB07 after confirming all five alternate AbLang2 variants were all-green. I did not touch CDRs at any point, and did not humanize, since the input is already fully human (CNN_P 1.000).",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm both chains are antibody V-domains and fix the CDR boundaries",
+      "key_output": "Heavy IGHV3-11*01 / light kappa IGKV3-11*01, both human, sequence_quality GOOD; CDR-H3 VRESYYDGSGYFSDS"
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Model the parental Fv for paratope prediction, and score confidence on every final",
+      "key_output": "Parental mean_bfactor 0.324 A; finals 0.311-0.333 A"
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "Identify the residues that must not change",
+      "key_output": "22 paratope residues; heavy IMGT 55 (p=0.87) and 66 (p=0.98) lie in framework, not CDR"
+    },
+    {
+      "tool": "execute_ablang2_score",
+      "purpose": "Baseline and per-variant paired plausibility, and mask-restore generation over framework positions",
+      "key_output": "Parental pseudo-log-likelihood -0.5211; finals -0.4843 to -0.6103"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Check humanness was not degraded by the framework edits",
+      "key_output": "Parental CNN_P 1.000 (hv3/kv3); finals 0.995-1.000"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "Screen for new sequence liabilities",
+      "key_output": "Parental H=7 L=4; finals H=7, L=4 except the two LICHEN IGKV3 lights at L=5"
+    },
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Confirm CDR loop conformations are unchanged",
+      "key_output": "H1-13-A, H2-10-B, L1-11-A, L2-8-A, L3-9,10-A identical in parental and all 27 candidates"
+    },
+    {
+      "tool": "execute_run_antifold",
+      "purpose": "Generate framework-diverse variants from the structure",
+      "key_output": "20 sequences, regions FW1-FW4, temp 0.20 (seed 1549781528) and 0.25 (seed 126049910); 8 unique after screening"
+    },
+    {
+      "tool": "execute_run_lichen",
+      "purpose": "Generate genuinely different light chains for the parental heavy",
+      "key_output": "12 lights, all length 107 with light CDRs preserved; 12-31 framework mutations"
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Developability screen against the parental",
+      "key_output": "Parental all-green; AB01 PPC amber so it was dropped; all 6 finals green on L/PSH/PPC/PNC/SFvCSP"
+    }
+  ],
+  "findings": {
+    "objective": "Maximise sequence diversity from the input subject to retaining binding to the same antigen: all six CDRs and all predicted paratope residues held exactly, framework free to change",
+    "before": {
+      "CDR_edits": "0 (reference)",
+      "AbLang2_pseudo_log_likelihood": "-0.5211",
+      "Humatch_CNN_P": "1.000",
+      "SCALOP_canonical_forms": "H1-13-A / H2-10-B / L1-11-A / L2-8-A / L3-9,10-A",
+      "liabilities_H_L": "7 / 4",
+      "TAP_flags": "green on all five (L, PSH, PPC, PNC, SFvCSP)",
+      "ABB_mean_bfactor": "0.324 A"
+    },
+    "after": {
+      "CDR_edits": "0 across all 6 finals (and all 27 screened candidates)",
+      "AbLang2_pseudo_log_likelihood": "-0.4843 to -0.6103",
+      "Humatch_CNN_P": "0.995 to 1.000",
+      "SCALOP_canonical_forms": "identical to parental in all 6",
+      "liabilities_H_L": "7 / 4 for four finals; 7 / 5 for the two LICHEN IGKV3 lights",
+      "TAP_flags": "green on all five for all 6 finals",
+      "ABB_mean_bfactor": "0.311 to 0.333 A",
+      "mutations_from_input": "3 to 29 residues",
+      "min_pairwise_distance_between_finals": "4 residues"
+    },
+    "constraint_held": true,
+    "constraint_evidence": "Positional diff vs the input gives 0 CDR edits and 0 edits at any Paragraph paratope position for all 28 CSV rows, and SCALOP returns the identical five canonical forms for every candidate.",
+    "candidates": [
+      {
+        "heavy": "QVQLIESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTLITVSS",
+        "light": "EIVLTQSPTTLSLSPGERATLSCRASQSVNTYLAWYQQKPGQAPRLLIYDASNRATGIPARFSGSASGTDFTLTISSLEPEDFAVYYCQHRVKWPFTFGGGTKVEIK"
+      },
+      {
+        "heavy": "QVQLIESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTLITVSS",
+        "light": "EIVLTQSPATLSLSPGERATLSCRASQSVNTYLAWYQQKPGQAPRLLIYDASKRATGIPARFSGSGSGTDFTLTISSLEPEDFALYYCQHRVKWPFTFGGGTKVEIK"
+      },
+      {
+        "heavy": "MVQLVESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTLVTVSS",
+        "light": "EIVLTQSPATLSLSPGERATLSCRASQSVNTYLAWYQQKPGQAPRLLIYDASNRATGIPARFSGSGSGTDFTLTISSLEPEDFALYYCQHRVKWPFTFGQGTKVEIK"
+      },
+      {
+        "heavy": "QVQLIESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTRITVSS",
+        "light": "EIVMTQSPATLSVSPGERATLSCRASQSVNTYLAWYQQKPGQAPRLLIYDASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQHRVKWPFTFGQGTRLEIK"
+      },
+      {
+        "heavy": "QVQLIESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTRITVSS",
+        "light": "EIVMTQSPVTLSVSPGERVTLSCRASQSVNTYLAWYQQKPGQPPRLLIFDASTRATGIPARFSGSGSGTDFTLTISSLQSEDSAVYYCQHRVKWPFTFGPGTRVDVK"
+      },
+      {
+        "heavy": "QVQLIESGGGLVKPGGSLRLSCAASGFTFSDHYMSWIRQAPGKGLEWVSYISVTGSAMYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCVRESYYDGSGYFSDSWGQGTRITVSS",
+        "light": "DIQMTQSPSSLSASVGDRVTITCRASQSVNTYLNWYQHKPGRAPKVLIFDASSLESGVPSRFSGSGSGTDFTLTISSLQPEDSATYYCQHRVKWPFTFGQGTKLEIK"
+      }
+    ],
+    "rounds": 2,
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

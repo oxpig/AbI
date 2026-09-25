@@ -1,0 +1,43 @@
+Scan this heavy chain for sequence liabilities and tell me which ones actually matter.
+
+EVQLVESGGGLVQPGGSLRLSCAASGFTFSSYEMNWVRQAPGKGLEWVSYISSSGSTIYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCARDLSAYYYDSSGSPGAFDIWGQGTMVTVSS
+
+Write two files in the current directory, both named after this case:
+
+  explain_18.md    - your answer for a human reader, in the format below.
+  explain_18.json  - the same as structured data, with exactly these fields:
+
+{
+  "case_id": "explain_18",
+  "answer": "<what the output means, 1-3 sentences>",
+  "reasoning": "<how you read it>",
+  "tools_used": [{"tool": "<execute_* name>", "purpose": "<why you called it>",
+                  "key_output": "<the value you actually used from it>"}],
+  "findings": {
+    "tool": "<the execute_* function you ran>",
+    "key_values": {"<metric>": "<the value the tool returned>"},
+    "driver": "<what is causing this result, one line>",
+    "where": "<the residues, positions or region responsible, or null>",
+    "not_supported": "<what this output does NOT let you conclude, or null>",
+    "ran_ok": true|false
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+Do not state a number you did not get from the tool.
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  One line per tool call - the execute_* name, the parameters that mattered,
+  and the one value you took from it.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.

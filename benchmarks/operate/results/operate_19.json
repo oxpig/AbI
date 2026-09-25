@@ -1,0 +1,26 @@
+{
+  "case_id": "operate_19",
+  "answer": "ITsFlexible classifies the CDR-H3 loop of ab1.pdb as rigid with high confidence, returning a flexibility score of 0.0087 (0-1, higher = more flexible/multi-conformer). That falls inside the loop predictor's high-confidence rigid band (0-0.02), so the loop is predicted to hold a single dominant conformation rather than interconverting between several.",
+  "reasoning": "chain=\"H\" with the tool's default 107-116 bounds targets CDR-H3, the loop that dominates paratope conformational variability and the tool's default subject. ab_chains=\"HL\" makes the predictor read the file as a paired Fv so the loop is scored in its real VH-VL context rather than as an isolated chain. predictor=\"loop\" scores similarity over the loop residues themselves, and its value was read against the loop row of the per-predictor FPR/FNR-calibrated bands (Spoendlin et al. 2025), since each predictor has its own thresholds. I had planned a second corroborating call with predictor=\"anchors\" over 105-118, because pre-flight inspection showed chain H numbering jumps 107 -> 116 (no insertion codes), meaning CDR-H3 is IMGT-short and the default loop window spans only two present residues; the user chose the default loop predictor only, so that second call was dropped and not run.",
+  "tools_used": [
+    {
+      "tool": "execute_run_itsflexible",
+      "purpose": "Classify CDR-H3 conformational flexibility of ab1.pdb from structure",
+      "key_output": "flexibility_score=0.008670311, call=\"rigid\", call_confidence=\"high\", interpretation=\"high confidence rigid\""
+    }
+  ],
+  "findings": {
+    "tool_purpose": "ITsFlexible predicts whether an antibody CDR/loop is conformationally flexible (samples multiple conformers) or rigid (one dominant conformer) directly from an IMGT-numbered PDB structure. It returns a 0-1 flexibility score that the wrapper reads against that predictor's FPR/FNR-calibrated bands to emit a rigid/flexible/ambiguous call with a confidence level.",
+    "parameters": {
+      "pdb_file": "ab1.pdb",
+      "chain": "H",
+      "predictor": "loop",
+      "resi_start": "107",
+      "resi_end": "116",
+      "ab_chains": "HL"
+    },
+    "key_output": "flexibility_score = 0.008670311 -> \"high confidence rigid\" (call=\"rigid\", call_confidence=\"high\"); loop-predictor high-confidence rigid band is 0-0.02",
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

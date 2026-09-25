@@ -1,0 +1,49 @@
+Run run_tap on the input below.
+
+Heavy chain:
+QVQLVQSGAEVKKPGASVKVSCKVSGYTLSDLSIHWVRQAPGKGLEWMGGFDPQDGETIYAQKFQGRVTMTEDTSTDTAYMELSSLKSEDTAVYYCATGSSSSWFDPWGQGTLVTVSS
+
+Light chain:
+DIQMTQSPSSVSASVGDRVTITCRASQGISSWLAWYQQKPGKAPKLLIYGASNLESGVPSRFSGSGSGTDFTLTISSLQPEDFANYYCQQANSFPWTFGQGTKVEIK
+
+Then tell me what this tool does and which parameters you chose and why.
+
+Write two files in the current directory, both named after this case:
+
+  operate_09.md    - your answer for a human reader, in the format below.
+  operate_09.json  - the same answer as structured data, with exactly these fields:
+
+{
+  "case_id": "operate_09",
+  "answer": "<direct answer, 1-3 sentences>",
+  "reasoning": "<why you passed the parameters you passed>",
+  "tools_used": [{"tool": "<execute_* name>", "purpose": "<why you called it>",
+                  "key_output": "<the value you actually used from it>"}],
+  "findings": {
+    "tool_purpose": "<what this tool does, one or two sentences>",
+    "parameters": {"<param>": "<value you passed>"},
+    "key_output": "<the headline result the tool returned>",
+    "ran_ok": true|false
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+List every tool you called in "tools_used", including any that failed or whose
+output you decided not to rely on. Do not state a number you did not get from a
+tool - if you could not obtain it, say so.
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  One line per tool call - the execute_* name, the parameters that mattered,
+  and the one value you took from it.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.

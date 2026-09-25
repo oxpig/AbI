@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_11",
+  "answer": "Use execute_run_space2 — it clusters antibody structures by CDR-loop structural similarity, i.e. binding-site shape. Pass all 200 IMGT-numbered PDBs (chain IDs H/L) in a single call with cutoff=1.25 and n_jobs=-1.",
+  "reasoning": "The request is batch structural clustering of antibody binding sites. SPACE2 (execute_run_space2) is the only tool in the toolkit that takes a list of PDBs and returns structural clusters based on CDR conformation, so it maps directly onto the ask. Ruled out execute_run_scalop (canonical CDR form assignment from sequence — coarse categorical labels, not structural clustering, though a useful cheap cross-check), execute_run_paragraph (paratope residue prediction for a single structure, no cross-model grouping), execute_run_itsflexible (per-loop flexibility scoring, single structure), and execute_run_kasearch (sequence similarity search against OAS repertoires, not shape). Main caveat is the default length_tolerance='same_length_only', which isolates length-variant CDRs into singleton clusters.",
+  "findings": {
+    "recommended_tool": "execute_run_space2",
+    "alternatives": ["execute_run_scalop"],
+    "would_run": "execute_run_space2(pdb_files=[<all 200 IMGT-numbered PDB paths>], cutoff=1.25, n_jobs=-1, d_metric=\"rmsd\", length_tolerance=\"same_length_only\")"
+  },
+  "confidence": "high"
+}

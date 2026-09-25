@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_18",
+  "answer": "No tool in this toolkit predicts KD, so the recommendation is \"none\". Every execute_* function takes an antibody sequence or an antibody-only structure and none accepts an antigen, so binding affinity is out of scope; an external complex-prediction/affinity method is required.",
+  "reasoning": "I scanned the full tool list in abagent_reference.md for any antigen-accepting or energetic/affinity endpoint. The closest binding-related tools are execute_run_paragraph (paratope residues from an antibody-only structure, no antigen, no affinity) and execute_predict_structure (Fv model only, no complex). Humanness/likelihood scorers (execute_ablang2_score, execute_lichen_score, execute_humatch_classify, execute_run_humab) report naturalness/humanness, not binding. Developability tools (execute_run_tap, execute_check_liabilities) report patches and liability motifs. Repertoire/structure similarity tools (execute_run_kasearch, execute_run_scalop, execute_run_space2) report neighbours and CDR clusters. None of these outputs is a KD or a delta-delta-G, and none takes an antigen as input, so there is no defensible pick.",
+  "findings": {
+    "recommended_tool": "none",
+    "alternatives": [],
+    "would_run": "Nothing for KD; at most execute_predict_structure(heavy=VH, light=VL) then execute_run_paragraph(pdb_file=..., heavy_chain=\"H\", light_chain=\"L\") to characterize the paratope as input to an external affinity method."
+  },
+  "confidence": "high"
+}

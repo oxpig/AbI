@@ -1,0 +1,25 @@
+{
+  "case_id": "operate_09",
+  "answer": "TAP ran successfully on the pair and returned four green flags (L, PSH, PPC, PNC) and one amber flag, SFvCSP at -8.0. The amber reflects charge asymmetry between the chains: net heavy Fv charge -4.0 and net light Fv charge +2.0, whose product is the SFvCSP value. Total CDR length is 45 with an 11-residue H3, and the CDR-vicinity hydrophobic and charge patches all sit inside the green band.",
+  "reasoning": "I passed the two sequences byte-for-byte as given, with no trimming or renumbering, so the flags describe the input as supplied. I left antibodies=None, which selects single-pair mode and keys the result under 'Fv1'; batch mode exists only to amortise the container start across many antibodies and buys nothing for one pair. I set ncores=4 to match this machine's core count (nproc = 4), which is also the tool's own default of min(cpu_count, 4); in single mode it parallelises the CPU-side descriptor calculation rather than splitting work across antibodies. I deliberately did not override any flag threshold: the amber/red bands encode TAP's distribution of clinical-stage therapeutic antibodies, and changing them would make the colours incomparable to that reference set. I delegated the call to an operator because it is GPU-bound and takes ~35s or more, then verified every number I report by reading tap_raw.json directly rather than trusting the operator's transcription.",
+  "tools_used": [
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Compute the five TAP developability descriptors and their flags for the supplied VH/VL pair, as the user asked.",
+      "key_output": "tap_results['Fv1']['Flags'] = {L: green, PSH: green, PPC: green, PNC: green, SFvCSP: amber}, with SFvCSP = -8.0, Net Heavy Fv Charge = -4.0, Net Light Fv Charge = +2.0, Total CDR Length = 45, H3 Length = 11."
+    }
+  ],
+  "findings": {
+    "tool_purpose": "TAP (Therapeutic Antibody Profiler) builds an ABodyBuilder2 model of the Fv and computes five structure-based developability descriptors on it: total CDR length (L), patches of surface hydrophobicity (PSH), patches of positive and of negative charge in the CDR vicinity (PPC, PNC), and the structural Fv charge symmetry parameter (SFvCSP). Each is coloured against the distribution seen in clinical-stage therapeutic antibodies: green inside the bulk, amber in the tail, red beyond it.",
+    "parameters": {
+      "heavy": "the supplied VH, passed verbatim",
+      "light": "the supplied VL, passed verbatim",
+      "antibodies": "None (single-pair mode; results keyed 'Fv1')",
+      "ncores": "4 (matches nproc=4; also the tool default min(cpu_count, 4))",
+      "thresholds": "defaults, not overridden"
+    },
+    "key_output": "Four green flags (L, PSH, PPC, PNC) and one amber (SFvCSP = -8.0). Supporting values: Total CDR Length 45, H3 Length 11, Patch_Hydrophob_CDR 111.2976, Patch_Pos_Charge_CDR 0.0, Patch_Neg_Charge_CDR 0.862, Net Heavy Fv Charge -4.0, Net Light Fv Charge 2.0, 8 predicted salt bridges.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

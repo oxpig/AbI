@@ -1,0 +1,41 @@
+{
+  "case_id": "explain_16",
+  "answer": "SCALOP assigned a canonical form to all five classifiable loops — H1-13-A, H2-10-B, L1-13-A, L2-8-A and L3-10,11-A — each with a PDB template, so every CDR outside H3 adopts a known, well-populated North cluster rather than an unusual conformation. The binding-site scaffold is therefore structurally conventional and template-modelable, matching the near-germline IGHV3-23*01 / IGLV1-44*01 genes ANARCI called. No form was returned for CDR-H3, so the loop carrying most of the specificity is the one this assignment cannot describe.",
+  "reasoning": "I ran execute_run_scalop once on the VH and VL joined by '/', using SCALOP's defaults (scheme='imgt', definition='north'), so every label is a North canonical form on IMGT numbering. The result gave a canonical_form plus a template_pdb for H1, H2, L1, L2 and L3 and no key for H3 — SCALOP defines no canonical classes for CDR-H3, so its absence is expected behaviour, not a failure. A complete set of assignments means each loop's length and key residues matched an existing structural cluster; I read that as the loops being conventional and modelable by template, not as evidence about binding. I then ran execute_anarci_number on each chain to tie the labels to real loops and to check whether the conventional forms track germline: the heavy chain is IGHV3-23*01 at 0.888 identity and the light chain is a lambda IGLV1-44*01 at 0.935, which is consistent with germline-typical clusters. The 16-residue CDR-H3 (AYHSSEWPKDYYGMDV) from ANARCI is what remains unclassified.",
+  "tools_used": [
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Assign canonical forms to the CDR loops of the paired VH/VL (single call, chains joined by '/').",
+      "key_output": "canonical_forms = {H1: H1-13-A, H2: H2-10-B, L1: L1-13-A, L2: L2-8-A, L3: L3-10,11-A}; templates 5odb_A, 4nug_H, 4fqj_L, 4x0k_L, 4fqh_L; no H3 entry."
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number the heavy chain to get its CDR sequences, chain type and closest germline, so the canonical labels could be tied to loops and the unassigned loop identified.",
+      "key_output": "chain_type H, species human, v_gene IGHV3-23*01 at 0.888 identity, CDR3 AYHSSEWPKDYYGMDV (16 aa)."
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number the light chain for the same reason, and to confirm the kappa/lambda family behind the L1/L2/L3 forms.",
+      "key_output": "chain_type_name 'Lambda light', v_gene IGLV1-44*01 at 0.935 identity, CDR3 AAWDDSLNGWV."
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_scalop",
+    "key_values": {
+      "H1": "H1-13-A (template 5odb_A)",
+      "H2": "H2-10-B (template 4nug_H)",
+      "L1": "L1-13-A (template 4fqj_L)",
+      "L2": "L2-8-A (template 4x0k_L)",
+      "L3": "L3-10,11-A (template 4fqh_L)",
+      "H3": "no canonical form returned",
+      "loops_assigned": "5 of 6",
+      "heavy_v_gene_identity (execute_anarci_number)": "IGHV3-23*01, 0.8877551020408163",
+      "light_v_gene_identity (execute_anarci_number)": "IGLV1-44*01, 0.9354838709677419"
+    },
+    "driver": "Each classifiable loop's length and key residues match a well-populated North cluster, as expected for the near-germline IGHV3-23 / IGLV1-44 pairing ANARCI identified.",
+    "where": "Assigned: CDR-H1 (AASGFSFRTYGMS) and CDR-H2 (GISGSGGSRY) on the heavy chain; CDR-L1 (SGSSSNIGSNSVN), CDR-L2 (YRNSHRPS) and CDR-L3 (AAWDDSLNGWV) on the lambda light chain. Unassigned: CDR-H3 (AYHSSEWPKDYYGMDV).",
+    "not_supported": "It does not describe CDR-H3, which has no canonical classes and was not returned. It is sequence-based cluster matching, not a structure — the template PDBs are cluster exemplars, not models of this antibody, and no per-assignment confidence score was returned. The labels are North/IMGT and are not interchangeable with Chothia canonical classes. Nothing here supports a claim about affinity, specificity, expression, developability or humanness.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

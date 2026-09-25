@@ -1,0 +1,34 @@
+{
+  "case_id": "operate_11",
+  "answer": "KA-Search returned 10 OAS hits for the query heavy chain, the closest at 0.9237 whole-domain sequence identity (human, IGHV3-23*01 / IGHJ4*02, unsorted B cells, Soto et al. 2019). All 10 hits sit in a narrow 0.9076-0.9237 band and share the query's V and J gene calls, indicating a common, heavily-sampled human IGHV3-23 framework. No hit reproduces the query CDR3 (ANRFSATRQDY; top hit ANRWSASRGDY), so these are framework look-alikes rather than binding relatives.",
+  "reasoning": "The user's stated goal was closest overall matches, which maps to regions=['whole'] and length_matched=[False] (length matching is only meaningful for a CDR3 search, where a different-length loop is not a real match). chain='Heavy' was set from the execute_anarci_number result (chain_type='H') rather than assumed from the sequence. keep_best_n=10 is the tool default and enough to judge whether the top hit stands apart from the pack. n_jobs=4 matches the 4 available cores and parallelises get_meta, which dominates KA-Search runtime. The user explicitly chose database=oasdb_tiny_20230111 over my recommended 'small'; that is defensible for this query because tiny holds human heavy chains only and ANARCI confirmed the query is a human heavy chain, but it was surfaced as a limit because tiny covers only 10M of OAS's 2.4B sequences. species='Any' was passed as the user chose, but it is inert on the tiny database (human-only), so the all-human result reflects the database's coverage rather than a finding about the query.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm the input is a heavy chain before setting the chain parameter, instead of assuming it from the sequence",
+      "key_output": "chain_type='H' (is_antibody=true, species human, v_gene IGHV3-23*01 at 0.9286 identity, sequence_quality GOOD)"
+    },
+    {
+      "tool": "execute_run_kasearch",
+      "purpose": "The requested search: find the OAS antibodies most similar to the query heavy chain",
+      "key_output": "10 hits, top Identity 0.9237288236618042 (human, IGHV3-23*01/IGHJ4*02, Soto et al. 2019); full range 0.9075630307197571-0.9237288236618042"
+    }
+  ],
+  "findings": {
+    "tool_purpose": "KA-Search searches the Observed Antibody Space (OAS) repertoire database for the sequences most similar to a query antibody, ranked by sequence identity over a chosen region. Every sequence is aligned on ANARCI's canonical 200-position numbering, so identity is measured position-by-position across exactly the requested region (whole variable domain, all CDRs, CDR3, or custom IMGT positions), and each hit is returned with its OAS metadata.",
+    "parameters": {
+      "sequences": "['EVQLLESGG...WGQGTLVTVSS'] (the single query VH)",
+      "chain": "Heavy",
+      "species": "Any",
+      "regions": "['whole']",
+      "length_matched": "[False]",
+      "keep_best_n": "10",
+      "database": "/opig-shared/datasets/kasearch/oasdb_tiny_20230111",
+      "local_oas_path": "/opig-shared/datasets/oas/unpaired/ (default; offline OPIG mirror)",
+      "n_jobs": "4"
+    },
+    "key_output": "Top hit 0.9237288236618042 whole-domain identity: human heavy chain, IGHV3-23*01 / IGHJ4*02, unsorted B cells, Soto et al. 2019 (https://doi.org/10.1038/s41586-019-0934-8), CDR3 ANRWSASRGDY. All 10 returned hits are human heavy chains with IGHV3-23*01/IGHJ4*02, identity 0.9076-0.9237, and none matches the query CDR3 ANRFSATRQDY.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_08",
+  "answer": "Use execute_predict_structure — the toolkit's only sequence-to-structure Fv predictor (ImmuneBuilder-style, GPU, ~2.9 GB VRAM, ~14 s). Pass the paired heavy and light sequences and an output_name; it returns a PDB plus mean_bfactor (mean per-residue RMSPE in Angstroms) as the model-confidence read.",
+  "reasoning": "Scanned every execute_* entry in abagent_reference.md for one that maps sequence to 3D coordinates. execute_predict_structure is the only one; it handles a single heavy/light pair or a batch via antibodies=[...]. Ruled out execute_run_antifold (inverse folding — it consumes a PDB), execute_run_paragraph and execute_run_itsflexible (paratope and loop-flexibility analysis, both require an existing PDB), execute_run_space2 (clusters structural models rather than predicting them), and execute_anarci_number / execute_run_scalop (sequence-level numbering and CDR canonical form, no coordinates). Since no other tool produces coordinates, there is no alternative for the modelling step itself — the others are natural follow-ups on the resulting PDB.",
+  "findings": {
+    "recommended_tool": "execute_predict_structure",
+    "alternatives": [],
+    "would_run": "execute_predict_structure(heavy=\"<VH>\", light=\"<VL>\", output_name=\"fv_model\") — or antibodies=[{name, heavy, light}, ...] for a batch — then check mean_bfactor (>1 A per residue = likely inaccurate)."
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_02",
+  "answer": "Use execute_run_humab with score_only=True. Hu-mAb (Marks et al. 2021) scores each chain against per-V-gene Random-Forest models and returns each V-gene's score together with that gene's published threshold, the margin, and an is_human verdict (human if any V-gene score clears its own threshold).",
+  "reasoning": "The requirement is a humanness score with a *published per-V-gene threshold*. Of the installed humanness tools, only Hu-mAb (execute_run_humab) reports thresholds per V-gene alongside the score (best_vgene / best_score / best_threshold / best_margin, and a full scores:{vgene:{score,threshold,human,margin}} dict). Ruled out: execute_humatch_classify, which gives continuous CNN_H/CNN_L/CNN_P values with no published per-V-gene cutoff (the ~0.95 figure is a working heuristic, not a published threshold) — though it is still the right first humanness read per project convention; execute_anarci_number, which assigns germline/species but no humanness score; and the humanisation modes (execute_humatch_humanise, execute_run_humab with score_only=False), which mutate sequences rather than score them.",
+  "findings": {
+    "recommended_tool": "execute_run_humab",
+    "alternatives": ["execute_humatch_classify"],
+    "would_run": "execute_run_humab(heavy=VH, light=VL, name=\"<case>\", score_only=True) — leave vgene_h/vgene_l and threshold_h/threshold_l as None so it scores all V-gene models against their published thresholds"
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,46 @@
+{
+  "case_id": "apply_03",
+  "answer": "Humanised the mouse VH/VL pair with Humatch's CDR-preserving humaniser, which edits framework only: 13 framework substitutions (7 heavy, 6 light) giving Humatch CNN_H 0.956, CNN_L 0.996, CNN_P 1.0. All six CDRs are byte-identical to the input and both chains keep their original length, confirmed by re-numbering the humanised sequences with ANARCI.",
+  "reasoning": "The request was framework humanisation with CDRs untouched, so humatch_humanise was the right tool: it is CDR-preserving by construction, so CDR conservation is a property of the tool rather than something I have to police after the fact. I left target_gene_H/target_gene_L as None so Humatch selects the nearest human V-gene family — forcing a family is the framework-diversity lever and this request asked for one humanised antibody, not a panel, making nearest-germline the lower-risk default. I ran anarci_number first to confirm both chains were genuine V-domains (H and K, quality GOOD) and to capture the CDR strings as a baseline, then re-ran it on the output to verify the six CDRs against that baseline instead of assuming the tool honoured its contract. No CDR-touching tool (AntiFold, CDR masking) was used at any point. The user's approved step list excluded humatch_classify and check_liabilities, so no parental baseline or liability scan was run.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate both input chains as antibody V-domains and capture the CDR strings as the unchanged-CDR baseline",
+      "key_output": "heavy chain_type=H, light chain_type=K, both sequence_quality=GOOD; CDRs H: GFTFTDFY / IRDKAKGYTT / AREGHTAAPFDY, L: QNIDKY / NTN / LQHISRPRT; best heavy V-germline mouse IGHV7-1-1*01 at 0.832 identity, best light V-germline human IGKV1-33*01 at 0.761"
+    },
+    {
+      "tool": "execute_humatch_humanise",
+      "purpose": "Perform the humanisation itself, framework-only with CDRs preserved",
+      "key_output": "humanized_heavy and humanized_light sequences, edits=13, cnn_h=0.956, cnn_l=0.996, cnn_p=1.0"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Re-number the two humanised chains to verify the CDRs against the baseline rather than trusting the humaniser's contract",
+      "key_output": "CDRs identical to baseline on both chains; lengths unchanged at 121/107; humanised light V-germline identity to human IGKV1-33*01 rose to 0.815 while the humanised heavy still matched mouse IGHV7-1-1*01 at 0.832"
+    }
+  ],
+  "findings": {
+    "tool": "execute_humatch_humanise",
+    "parameters": {
+      "heavy": "<input heavy chain, 121 aa>",
+      "light": "<input light chain, 107 aa>",
+      "target_gene_H": "None (Humatch selects nearest human V-gene family)",
+      "target_gene_L": "None (Humatch selects nearest human V-gene family)",
+      "csv_file": "None (single mode)",
+      "output_file": "None"
+    },
+    "outputs": [
+      "humanized_heavy: EVKLLESGGGLVQPGGSLRLSCAGSGFTFTDFYMNWIRQPPGKGLEWVGFIRDKAKGYTTEYNPSVKGRFTISRDNTKNMLYLQMNTLRAEDTATYYCAREGHTAAPFDYWGQGTMVTVSS",
+      "humanized_light: DIKMTQSPSFLSASVGDRVTITCKASQNIDKYLNWYQQKPGESPKLLIYNTNNLQTGVPSRFSGSGSGTDFTLTISSLQPEDVATYYCLQHISRPRTFGTGTKLEIK",
+      "CNN_H = 0.956, CNN_L = 0.996, CNN_P = 1.0 (humanised pair; no parental baseline measured)",
+      "edits = 13",
+      "heavy framework substitutions (1-based sequence positions): M18L, A41P, A44G, P45L, L48V, Q78K, V115T",
+      "light framework substitutions (1-based sequence positions): L21I, N22T, L40P, I58V, F87Y, L106I",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_03_2026-09-24_1630/humanise_out.json",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_03_2026-09-24_1630/state.json"
+    ],
+    "unchanged": "All six CDRs, verified by re-numbering the humanised chains with ANARCI and diffing against the input baseline: CDR-H1 GFTFTDFY, CDR-H2 IRDKAKGYTT, CDR-H3 AREGHTAAPFDY, CDR-L1 QNIDKY, CDR-L2 NTN, CDR-L3 LQHISRPRT. Both chains also retain their original lengths (121 heavy, 107 light), so all 13 edits are framework substitutions with no indels.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

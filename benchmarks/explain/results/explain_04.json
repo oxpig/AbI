@@ -1,0 +1,39 @@
+{
+  "case_id": "explain_04",
+  "answer": "TAP flags this Fv green on four of five metrics and amber on PNC (Patches of Negative Charge), Patch_Neg_Charge_CDR = 4.3729. The CDR surface is unusually charge-dense (0.6222 of 45 CDR residues charged) and tips acidic (net linear CDR charge -13.08), which is what pushes the negative-patch metric outside the clinical-stage norm. It is an edge-of-distribution outlier signal, not a red flag or a measured liability.",
+  "reasoning": "One call to execute_run_tap returned the five flags plus the underlying hydrophobicity/charge table. L (Total CDR Length 53, H3 19), PSH (138.6547), PPC (0.387) and SFvCSP (-1.0) came back green, isolating PNC as the only amber, so the driver had to be negative charge in the CDR vicinity rather than length, hydrophobicity or Fv charge asymmetry. I then read the same call's charge decomposition to localise it: Linear_Charge_LCDR = -28.26 against Linear_Charge_HCDR = +15.18 puts the bulk of the net negative CDR charge on the light chain, while TAP's own CDR assignment shows the contiguous acidic E-D-D stretch in heavy CDR2 (IMGT cdrh2 = IDPEDDST) and acidic residues in CDRL1 (EDIYTY). The heavy CDRs being net positive (CDRH3 arginines) explains why PPC stays green while PNC does not: the opposite-sign patches occupy different faces instead of cancelling. Fourteen predicted salt bridges, several pairing CDR-proximal acidic residues with arginines (H55 ARG-H57 ASP, H70 ARG-H51 GLU), partly neutralise the acidic set, which is consistent with amber rather than red.",
+  "tools_used": [
+    {
+      "tool": "execute_run_tap",
+      "purpose": "The measurement itself - run TAP on the VH/VL pair to obtain the five developability metrics and their flags.",
+      "key_output": "Flags = {L: green, PSH: green, PPC: green, PNC: amber, SFvCSP: green}; Patch_Neg_Charge_CDR = 4.3729; Linear_Charge_CDR = -13.08 (HCDR +15.18, LCDR -28.26); Proportion Charged CDR Residues = 0.6222."
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_tap",
+    "key_values": {
+      "Flag_L": "green",
+      "Flag_PSH": "green",
+      "Flag_PPC": "green",
+      "Flag_PNC": "amber",
+      "Flag_SFvCSP": "green",
+      "Patch_Neg_Charge_CDR": "4.3729",
+      "Patch_Pos_Charge_CDR": "0.387",
+      "Patch_Hydrophob_CDR": "138.6547",
+      "Total CDR Length": "53",
+      "H3 Length": "19",
+      "SFvCSP": "-1.0",
+      "Linear_Charge_CDR": "-13.08",
+      "Linear_Charge_HCDR": "15.18",
+      "Linear_Charge_LCDR": "-28.26",
+      "Proportion Charged CDR Residues": "0.6222",
+      "Number_CDR_Residues": "45",
+      "Number of Predicted Salt Bridges": "14"
+    },
+    "driver": "A charge-dense, net-acidic CDR surface forms a larger-than-typical negative patch - chiefly the light-chain CDRs plus the contiguous E-D-D acidic stretch in heavy CDR2.",
+    "where": "Light-chain CDRs carry the net negative charge (Linear_Charge_LCDR -28.26; CDRL1 = EDIYTY), with heavy CDR2 (IMGT cdrh2 = IDPEDDST) contributing a contiguous E-D-D acidic stretch; the heavy CDRs are net positive (+15.18) on CDRH3 arginines, which is why PPC remains green.",
+    "not_supported": "PNC is a single aggregate value over the CDR vicinity, so it does not identify which individual residues constitute the patch - the per-chain attribution is inferred from TAP's linear-charge split, not from a per-residue patch map. TAP also predicts no actual aggregation, viscosity, clearance, immunogenicity or affinity outcome, is computed on an ABodyBuilder2 model with no antigen bound (error largest at the 19-residue H3), and amber means distributional outlier versus clinical-stage mAbs rather than failure. Sequence liabilities (deamidation, oxidation, glycosylation) were not assessed - check_liabilities was not run - and ANARCI numbering was skipped, so region assignments come from TAP alone.",
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

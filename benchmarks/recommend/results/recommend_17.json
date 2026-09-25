@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_17",
+  "answer": "Use execute_run_antifold — it is the inverse-folding tool that redesigns sequence conditioned on a 3D antibody structure, and its regions argument restricts redesign to the CDR loops. Run it on a PDB with regions=\"CDR1 CDR2 CDR3\"; if no structure exists yet, build one first with execute_predict_structure.",
+  "reasoning": "The request has two requirements: generate new CDR sequence, and use the 3D structure as the constraint. Only AntiFold satisfies both — it takes pdb_file as its primary input and exposes a regions parameter (CDR1 CDR2 CDR3 / CDRH1-3 / CDRL1-3 / FW*) that scopes redesign to CDRs. I ruled out execute_ablang2_score and execute_ablang_restore because they are sequence-only language-model masking with no structural input; execute_run_lichen and execute_humatch_humanise because they operate on frameworks and are designed to preserve CDRs; execute_run_paragraph and execute_run_scalop because they annotate structure (paratope, canonical form) rather than generate sequence. execute_predict_structure is kept only as a prerequisite when no PDB is available.",
+  "findings": {
+    "recommended_tool": "execute_run_antifold",
+    "alternatives": ["execute_predict_structure"],
+    "would_run": "execute_run_antifold(pdb_file='<ab>.pdb', regions='CDR1 CDR2 CDR3', num_sequences=10, temperature=0.2) — report the returned seed; then score all variants with humatch_classify/run_tap and re-check canonical form with run_scalop."
+  },
+  "confidence": "high"
+}

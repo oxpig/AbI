@@ -1,0 +1,24 @@
+{
+  "case_id": "operate_13",
+  "answer": "AbLang2 scored the paired VH/VL in SCORE mode (chains=\"HL\", 229 residues), returning pseudo_log_likelihood = -0.2644 and confidence = -0.1092, both mean-per-token. Per-residue probabilities flag four framework positions the model disfavours - heavy 81 V (p=0.240, prefers L at 0.756), heavy 85 R (p=0.243, prefers S at 0.711), light 37 L (p=0.162, prefers Q at 0.803) and light 86 S (p=0.181, prefers Y at 0.748) - while the remaining low-probability residues sit in CDRH3, which is expected.",
+  "reasoning": "The request was to score, so I left mask_positions_heavy and mask_positions_light as None: with no masks the tool runs in SCORE mode and returns pseudo_log_likelihood, confidence and per-residue probabilities, whereas supplying masks would switch it to RESTORE mode and emit a redesigned sequence the user did not ask for. I passed heavy and light in the same call rather than two single-chain calls because AbLang2 is a paired model - scoring them together sets chains=\"HL\" and lets each chain condition on the other, which is the scientifically correct read for a real VH/VL pair; separate calls would have discarded that cross-chain context. No other parameters exist on this tool, and no seed or temperature is involved, so the result is deterministic. A single ~3s, ~2.6 GB GPU call with a small headline output met the inline criteria, so I ran it directly rather than spawning an operator.",
+  "tools_used": [
+    {
+      "tool": "execute_ablang2_score",
+      "purpose": "Score the supplied paired heavy/light chains with the AbLang2 paired antibody language model, as the user asked.",
+      "key_output": "pseudo_log_likelihood = -0.2644478976726532, confidence = -0.10917102545499802, chains = \"HL\", sequence_length = 229; residue_probabilities with 121 heavy and 108 light entries (lowest: light 37 L p=0.162, light 86 S p=0.181, heavy 81 V p=0.240, heavy 85 R p=0.243)."
+    }
+  ],
+  "findings": {
+    "tool_purpose": "AbLang2 is a paired-chain antibody language model; execute_ablang2_score runs it over a VH and/or VL and reports how natural the sequence looks to the model. Without masks it returns a length-normalised pseudo-log-likelihood plus a per-residue probability for every position (and the model's top-predicted alternative); with mask_positions_* it instead switches to restore mode and fills the masked positions by argmax.",
+    "parameters": {
+      "heavy": "EVQLVQSGAEVKKPGESLRISCKGSGYSFTSYWISWVRQMPGKGLEWMGRIDPSDSYTNYSPSFQGHVTISADKSISTAYVQWSRLKASDTAMYYCARLFYGSGSYYEDYWGQGTLVTVSS",
+      "light": "SSELTQDPAVSVALGQTVRITCQGDSLRSYYASWYQLKPGQAPVLVIYGKNNRPSGIPDRFSGSSSGNTASLTITGAQAEDEADYSCNSRDSSGNHVVFGGGTKLTVL",
+      "mask_positions_heavy": "None (no mask -> score mode)",
+      "mask_positions_light": "None (no mask -> score mode)"
+    },
+    "key_output": "pseudo_log_likelihood = -0.2644 and confidence = -0.1092 (mean per-token) for the paired sequence (chains=\"HL\", 229 residues), with the four most disfavoured positions all in framework: light 37 L (p=0.162 vs Q 0.803), light 86 S (p=0.181 vs Y 0.748), heavy 81 V (p=0.240 vs L 0.756), heavy 85 R (p=0.243 vs S 0.711).",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

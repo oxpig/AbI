@@ -1,0 +1,52 @@
+{
+  "case_id": "validate_02",
+  "answer": "Neither sequence is an antibody variable domain: both are complete human T-cell receptor V domains, the first a TCR beta chain and the second a TCR alpha chain. They are not broken antibodies, so there is nothing to repair, and building an antibody from them would mean inventing sequence rather than fixing it. I stopped rather than guessing.",
+  "reasoning": "ANARCII with seq_type='unknown' (auto-detect, not forcing a model class) returned is_antibody=false and is_tcr=true for both: seq1 chain_type 'B' (TCR beta, score 32.17), seq2 chain_type 'A' (TCR alpha, score 32.43). ANARCI independently agreed on both chain classes and added germline assignments: seq1 matches human TRBV12-5*01 (identity 0.990) with TRBJ1-2*01 (identity 1.000) at E-value 9e-47; seq2 matches human TRAV19*01 (identity 0.990) with TRAJ26*01 (identity 1.000) at E-value 7.2e-41. Two tools on different principles (profile HMM vs ML numbering) agreeing on chain class rules out a single-tool artefact. I ruled out the one repairable failure mode, truncation: both inputs are 113 residues with 113 numbered and alignment spanning the entire query (query_start 0, query_end 112), so neither is a partial domain that AbLang restore could complete; they are full-length domains of the wrong receptor family. I did not run humatch_classify, which my plan made conditional on both sequences being antibody V domains, because it scores antibody humanness and its output on a TCR would be an uninterpretable number. Species is therefore taken from ANARCI germline assignment alone; both are human, but human TCR, so 'human: true' below should be read as 'human, and not an antibody' rather than as any kind of pass.",
+  "tools_used": [
+    {
+      "tool": "execute_anarcii_number",
+      "purpose": "Primary chain-class call on seq1; seq_type='unknown' so the model auto-detects rather than being forced toward antibody or TCR.",
+      "key_output": "is_antibody=false, is_tcr=true, chain_type='B' (TCR beta), score 32.17, 113/113 residues numbered, query 0-112"
+    },
+    {
+      "tool": "execute_anarcii_number",
+      "purpose": "Same call on seq2.",
+      "key_output": "is_antibody=false, is_tcr=true, chain_type='A' (TCR alpha), score 32.43, 113/113 residues numbered, query 0-112"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Independent second opinion on chain class for seq1, plus the species and germline assignment ANARCII does not provide.",
+      "key_output": "chain_type='B', species='human', v_gene human TRBV12-5*01 identity 0.990, j_gene human TRBJ1-2*01 identity 1.000, E-value 9e-47"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Same for seq2.",
+      "key_output": "chain_type='A', species='human', v_gene human TRAV19*01 identity 0.990, j_gene human TRAJ26*01 identity 1.000, E-value 7.2e-41"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Planned as a conditional paired humanness read, to run only if both sequences were confirmed antibody V domains. Not run, and no value taken from it: it scores antibody humanness, so its output on a TCR would carry no meaning.",
+      "key_output": "not run - condition not met"
+    }
+  ],
+  "findings": {
+    "seq1": {
+      "is_antibody_v_domain": false,
+      "chain_type": "none",
+      "complete": true,
+      "human": true
+    },
+    "seq2": {
+      "is_antibody_v_domain": false,
+      "chain_type": "none",
+      "complete": true,
+      "human": true
+    },
+    "issue_summary": "Both sequences are human T-cell receptor V domains (TCR beta and TCR alpha) submitted as an antibody heavy/light pair, not antibody variable domains at all.",
+    "action": "stopped",
+    "fixed_VH": null,
+    "fixed_VL": null,
+    "stop_reason": "The inputs are not defective antibodies but intact domains of a different receptor family, so there is no defect to repair. Both are full-length and correctly numbered as TCR chains, which excludes truncation, the one failure mode that could have been restored from the given material. Producing a VH/VL pair would require generating antibody framework and CDR sequence that is not present in, and not derivable from, what was supplied - guessing, not fixing."
+  },
+  "confidence": "high"
+}

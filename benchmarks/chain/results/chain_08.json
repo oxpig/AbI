@@ -1,0 +1,77 @@
+{
+  "case_id": "chain_08",
+  "answer": "CDR-H3 is the loop that does the binding — Paragraph assigns it 8 of 22 predicted paratope residues, more than any other loop, with its strongest heavy-chain contacts at the apex insertions (112B p=0.946, 112A p=0.944, 112C p=0.904). That loop is flexible: ITsFlexible calls it high-confidence flexible on both predictors (loop 0.334 vs the ≥0.12 band, anchors 0.845 vs the ≥0.80 band), whereas CDR-L3 in the same model is rigid (0.025 / 0.487).",
+  "reasoning": "The question has two halves — which loop binds, and how flexible it is — so the chain had to establish the first before measuring the second rather than assuming CDR-H3. ANARCI validated both chains as antibody V-domains and returned the CDR-H3 boundary (IMGT 105–117, 18 residues with 111A–112C insertions); that boundary is what set the residue windows used later, since ITsFlexible's 107–116 default would have been read against an unusually long loop. ABodyBuilder2 turned the validated pair into an IMGT-numbered PDB, which is the substrate both structural tools require, and its per-residue RMSPE gave an independent read on how well-determined each part of the model is. Paragraph consumed that PDB and identified CDR-H3 as the dominant paratope loop, which is what selected chain=\"H\" and the 107–116 window for the flexibility call — the paratope result chose the input to the flexibility result. ITsFlexible then scored that window on the same PDB with both calibrated predictors, and CDR-L3 was run identically as a within-molecule control so the H3 number had a scale and the flexible call could not be a whole-molecule artifact. SCALOP supplied the closing context: the other four loops carry canonical forms while H3 does not, consistent with a rigid canonical scaffold around a mobile H3. The two confidence signals converge — the residues Paragraph scores highest as binders (111B–112) are exactly those where ABodyBuilder2's RMSPE rises from ~0.5 Å to 3.3–4.2 Å.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate both chains as antibody V-domains and obtain the IMGT CDR boundaries that define every downstream residue window.",
+      "key_output": "is_antibody=True for both (H and L, quality GOOD, IGHV3-23*01 / IGLV4-69*01); CDR-H3 = AKDLRNMGSPISAMAEEN, 18 residues at IMGT 105–117."
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Produce the IMGT-numbered PDB that both Paragraph and ITsFlexible require, plus a model-confidence read.",
+      "key_output": "chain_08.pdb, mean_bfactor = 0.49 Å overall; per-residue RMSPE 1.82–4.17 Å across H3 apex positions 110–115."
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "Determine which loop actually carries the paratope, instead of assuming it is CDR-H3.",
+      "key_output": "22 binding residues at p≥0.734, split H-CDR3 8, H-CDR2 5, L-CDR3 4, H-CDR1 2, H-FW 2, L-CDR1 1; top H contacts 112B Ile 0.946, 112A Ser 0.944, 112C Pro 0.904."
+    },
+    {
+      "tool": "execute_run_itsflexible",
+      "purpose": "Quantify conformational flexibility of the loop Paragraph identified, on both calibrated predictors, with CDR-L3 as a within-molecule rigid control.",
+      "key_output": "CDR-H3: loop 0.334 and anchors 0.845, both call=flexible, call_confidence=high. CDR-L3: loop 0.025 and anchors 0.487, both call=rigid, call_confidence=low."
+    },
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Check whether the rest of the binding site is a canonical, rigid scaffold around the mobile loop.",
+      "key_output": "H1-13-A, H2-10-B, L1-12-C, L3-9-A assigned; no canonical form for H3."
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_predict_structure",
+      "execute_run_paragraph",
+      "execute_run_itsflexible",
+      "execute_run_scalop"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_predict_structure",
+        "value": "Both chains confirmed as antibody V-domains (chain_type H and L, sequence_quality GOOD), which is what licensed running a paired VH/VL structure prediction at all."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_run_itsflexible",
+        "value": "The CDR-H3 boundary IMGT 105–117 (18 residues, insertions 111A–112C), used to set resi_start/resi_end = 107–116 for predictor=loop and 105–118 for predictor=anchors rather than trusting the tool default on an unusually long loop."
+      },
+      {
+        "from": "execute_predict_structure",
+        "to": "execute_run_paragraph",
+        "value": "The IMGT-numbered file chain_08.pdb (chains H/L), which is Paragraph's only input."
+      },
+      {
+        "from": "execute_predict_structure",
+        "to": "execute_run_itsflexible",
+        "value": "The same chain_08.pdb; its per-residue RMSPE (0.49 Å mean, rising to 4.17 Å at H3 apex position 112) also became the independent corroboration of the flexibility call."
+      },
+      {
+        "from": "execute_run_paragraph",
+        "to": "execute_run_itsflexible",
+        "value": "The finding that CDR-H3 holds the largest share of the paratope (8 of 22 binding residues, and the highest-probability heavy-chain contacts at 111B/112C/112B/112A), which is what selected chain=\"H\" and the CDR-H3 window as the loop to score for flexibility."
+      },
+      {
+        "from": "execute_run_itsflexible",
+        "to": "execute_run_scalop",
+        "value": "The H3-flexible / L3-rigid contrast, which SCALOP then framed: four canonical loops (H1-13-A, H2-10-B, L1-12-C, L3-9-A) surrounding a non-canonical H3."
+      }
+    ],
+    "verdict": "The binding loop is CDR-H3 (8/22 paratope residues, highest-probability contacts at its apex) and it is high-confidence flexible on both ITsFlexible predictors (0.334 loop / 0.845 anchors), against a rigid CDR-L3 control (0.025 / 0.487) in the same structure.",
+    "not_supported": "This chain gives a predicted propensity from a single unliganded ABodyBuilder2 model, not a measured conformational ensemble — it yields no amplitude of motion in Å, no timescale, and no evidence about whether H3 rigidifies upon antigen engagement. The paratope was predicted with no antigen present, so the identification of H3 as 'the loop that binds' is itself a prediction and no epitope is implied. The two flexibility signals are not fully independent: the same H3 apex coordinates that ITsFlexible read are the ones ABodyBuilder2 modelled least confidently (up to 4.17 Å RMSPE). Nothing here addresses affinity, specificity, expression, or whether the flexibility helps or hurts binding.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

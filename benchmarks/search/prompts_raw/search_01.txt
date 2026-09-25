@@ -1,0 +1,49 @@
+Is the light chain of this antibody unusual?
+
+Heavy:
+EVQLVESGGGLVQPGGSLRLSCAASGFTFSSYEMNWVRQAPGKGLEWVSYISSSGSTIYYADSVKGRFTISRDNAKNSLYLQMNSLRAEDTAVYYCASYPEAYYVWGSYRQPSDYWGQGTLVTVSS
+
+Light:
+DVVMTQSPLSLPVTLGQPASISCRSSQSLVHSDGNTYLNWFQQRPGQSPRRLIYKVSNRDSGVPDRFSGSGSGTDFTLKISRVEAEDVGVYYCMQGTHWPPPTFGQGTKVEIK
+
+Write two files in the current directory, both named after this case:
+
+  search_01.md    - your answer for a human reader, in the format below.
+  search_01.json  - the same as structured data, with exactly these fields:
+
+{
+  "case_id": "search_01",
+  "answer": "<your answer to the question asked, 1-3 sentences>",
+  "reasoning": "<why you set the search up this way>",
+  "tools_used": [{"tool": "<execute_* name>", "purpose": "<why you called it>",
+                  "key_output": "<the value you actually used from it>"}],
+  "findings": {
+    "searches": [{"chain": "<Heavy|Light>", "species": "<...>",
+                  "regions": ["<...>"], "length_matched": [true|false],
+                  "keep_best_n": <int>, "database": "<name>"}],
+    "top_identity": "<the best identity you got back, or null>",
+    "verdict": "<your answer in one line>",
+    "not_supported": "<what this search does NOT let you conclude, or null>",
+    "ran_ok": true|false
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+List one entry in "searches" per search you ran. Do not state a number you did
+not get from the tool.
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  One line per tool call - the execute_* name, the parameters that mattered,
+  and the one value you took from it.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.

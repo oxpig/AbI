@@ -1,0 +1,23 @@
+{
+  "case_id": "operate_10",
+  "answer": "SCALOP assigned canonical forms to two heavy-chain CDR loops: H1 -> H1-13-A (nearest structural template 5odb_A) and H2 -> H2-10-B (template 4nug_H). No canonical form was returned for CDR-H3, which is expected since H3 has no canonical classification under the NORTH scheme. The run completed successfully.",
+  "reasoning": "execute_run_scalop exposes exactly one argument, sequence, so there were no tunable scientific parameters to choose. The single real decision was how to format the input: the tool accepts a VH, a VL, or a VH/VL pair joined by '/', and since only one chain was supplied and it is a heavy chain, I passed it as a bare unjoined string. Joining it with '/' would have declared a second chain that does not exist. The numbering scheme (imgt) and loop definition (north) are fixed internal defaults of the tool and are not settable by the caller, so they were not chosen so much as inherited; I note them because they determine which label vocabulary the output belongs to. I did not run any preparatory tool (e.g. ANARCI) because SCALOP numbers the sequence itself and the task asked for this one tool.",
+  "tools_used": [
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Assign canonical structural forms to the CDR loops of the supplied heavy chain - the single tool the task asked for.",
+      "key_output": "canonical_forms = {\"H1\": \"H1-13-A\", \"H2\": \"H2-10-B\"}; per-loop template PDBs 5odb_A (H1) and 4nug_H (H2); no H3 entry returned."
+    }
+  ],
+  "findings": {
+    "tool_purpose": "SCALOP assigns each CDR loop of an antibody variable domain to a known canonical conformational cluster by sequence, reporting a cluster label and the closest structural template PDB. It is a fast sequence-level proxy for loop conformation, used to check whether a mutation has changed a loop's structural class without predicting a structure.",
+    "parameters": {
+      "sequence": "the supplied VH passed as a single bare chain string, not slash-joined with a light chain",
+      "scheme": "imgt (fixed tool default, not a caller-settable argument)",
+      "definition": "north (fixed tool default, not a caller-settable argument)"
+    },
+    "key_output": "H1 = H1-13-A (template 5odb_A), H2 = H2-10-B (template 4nug_H); CDR-H3 received no canonical assignment.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}
