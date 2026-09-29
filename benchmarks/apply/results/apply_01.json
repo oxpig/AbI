@@ -1,0 +1,55 @@
+{
+  "case_id": "apply_01",
+  "answer": "Generated 10 distinct CDR-H3 variants of ab1.pdb with AntiFold restricted to regions='CDRH3'. The parental loop TFIDF (IMGT 105-107,116-117) was redesigned into ATVDY, TTVDY, ATIDY, TTIDY, ATVYY, TTVYY, ATIYY, ATVRY, ATVEY and TTIAY. The light chain and all heavy-chain positions outside CDR-H3 are unchanged.",
+  "reasoning": "AntiFold is fixed-backbone inverse folding, so it scores candidate loops against the actual H3 backbone in the supplied structure rather than sampling from sequence alone - the right tool when the input is a PDB and only one loop is to change. regions was set to 'CDRH3' rather than the 'CDR1 CDR2 CDR3' default, which would have redesigned six loops across both chains. I over-generated (20 samples) at the default temperature=0.2 and got only 5 distinct loops; AntiFold's own position_tolerance for the five H3 positions (2.54, 2.69, 3.75, 10.96, 2.18 against ~1.0 for framework) showed the loop was mutable and that temperature, not structure, was the binding constraint. I therefore pooled two further runs at temperature 0.25 and 0.30 (30 samples each, fresh seeds), which brought the distinct count to exactly 10. Each variant is reported at its best-scoring occurrence.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm the PDB heavy chain numbers as an antibody H chain and obtain the parental CDR-H3 to diff the redesigns against.",
+      "key_output": "chain_type=H, quality GOOD, IGHV3-48*03 (83.7%) / IGHJ2*01, CDR3=TFIDF"
+    },
+    {
+      "tool": "execute_run_antifold",
+      "purpose": "First CDR-H3 redesign pass at the default temperature.",
+      "key_output": "seed=110131765; 20 samples collapsed to 5 distinct loops; position_tolerance H3 = 2.54/2.69/3.75/10.96/2.18"
+    },
+    {
+      "tool": "execute_run_antifold",
+      "purpose": "Second pass at raised temperature to widen the sampled loop distribution.",
+      "key_output": "seed=60414732; 7 distinct loops, adding ATVEY and TTVYY"
+    },
+    {
+      "tool": "execute_run_antifold",
+      "purpose": "Third pass at temperature 0.30 to complete the set of 10 distinct loops.",
+      "key_output": "seed=938930720; 8 distinct loops, adding ATVRY, TTIAY and ATIYY"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_antifold",
+    "parameters": {
+      "pdb_file": "ab1.pdb",
+      "regions": "CDRH3",
+      "num_sequences": "20 (T=0.20), 30 (T=0.25), 30 (T=0.30)",
+      "temperature": "0.20, 0.25, 0.30 (pooled ladder)",
+      "seed": "110131765 (T=0.20), 60414732 (T=0.25), 938930720 (T=0.30)"
+    },
+    "outputs": [
+      "ATVDY (AntiFold score 1.2621)",
+      "TTVDY (AntiFold score 1.2677)",
+      "ATIDY (AntiFold score 1.2769)",
+      "TTIDY (AntiFold score 1.2824)",
+      "ATVYY (AntiFold score 1.3031)",
+      "TTVYY (AntiFold score 1.3087)",
+      "ATIYY (AntiFold score 1.3179)",
+      "ATVRY (AntiFold score 1.3376)",
+      "ATVEY (AntiFold score 1.3641)",
+      "TTIAY (AntiFold score 1.3894)",
+      "parental CDR-H3 = TFIDF",
+      "cdrh3_variants.csv - 10 variants with loop, substitutions, score, global_score, seq_recovery, source temperature and full VH",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_01_2026-09-24_1624/"
+    ],
+    "unchanged": "The entire light chain (111 residues) and every heavy-chain position outside CDR-H3, including CDR-H1 (GFPFSGYP) and CDR-H2 (ISNDGSSI). Verified by assertion across all 80 sampled sequences from the three runs.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

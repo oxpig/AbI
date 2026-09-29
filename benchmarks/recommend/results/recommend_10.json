@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_10",
+  "answer": "Use execute_run_itsflexible — the dedicated CDR/loop conformational-flexibility classifier, whose defaults (chain=\"H\", resi_start=107, resi_end=116, predictor=\"loop\") already target CDR-H3 in IMGT numbering. It returns flexibility_score (0-1, higher = more flexible) plus a calibrated call of \"flexible\"/\"rigid\"/\"ambiguous\"; read the call. It requires an IMGT-numbered PDB, so run execute_predict_structure first if you only have sequence.",
+  "reasoning": "ITsFlexible is the only tool in the toolkit that predicts conformational flexibility, and the wrapper applies the published per-predictor FPR/FNR-calibrated bands (Spoendlin et al. 2025) to give a direct rigid/flexible call. Ruled out: execute_run_scalop assigns canonical loop forms and H3 has no canonical class, so it is at best an indirect proxy; execute_run_paragraph predicts paratope residues, a different question; execute_run_space2 clusters multiple antibodies by CDR structural similarity rather than scoring one loop's flexibility. execute_predict_structure is kept only as a prerequisite because ITsFlexible needs an IMGT-numbered PDB with chains H/L.",
+  "findings": {
+    "recommended_tool": "execute_run_itsflexible",
+    "alternatives": ["execute_predict_structure"],
+    "would_run": "execute_run_itsflexible(pdb_file=\"<imgt_numbered>.pdb\", chain=\"H\", resi_start=107, resi_end=116, predictor=\"loop\", ab_chains=\"HL\")"
+  },
+  "confidence": "high"
+}

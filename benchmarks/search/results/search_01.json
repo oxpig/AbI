@@ -1,0 +1,29 @@
+{
+  "case_id": "search_01",
+  "answer": "No, the light chain is unremarkable: a near-germline human kappa chain (IGKV2-30*01, 98.97% V identity, IGKJ1*01) whose closest OAS neighbours reach 99.12% whole-chain identity and 100% identity over its CDRs, with the exact CDR-L3 MQGTHWPPPT present in unrelated human donors, and all three CDRs in the most common canonical class. Its heavy partner is the atypical chain — best whole-chain OAS identity only 93.65% on the same database, with a long 19-residue CDR-H3.",
+  "reasoning": "The question is about typicality, so I fixed the chain's identity first with ANARCI (chain type, species indication, V/J germline, CDRs) and then asked OAS how close real human repertoire sequences get. I ran three light-chain KA-Searches at different resolutions because 'unusual' can live at different levels: whole-chain (framework + CDRs together), cdrs (does the loop set as a whole occur naturally), and a length-matched cdr3 search (is the specific 10-residue CDR-L3, with its PPP tract, something repertoires actually produce). The light chain had to go against oasdb_small_20230111 since the default tiny mirror is human-heavy-only and trips an assertion on chain='Light'. Species was set to Human because ANARCI indicated human germlines. I added a heavy-chain whole search purely as an internal contrast, and re-ran it on oasdb_small so the heavy-vs-light identity gap is measured on the same database rather than across two of different size. SCALOP was a cheap structural cross-check that the light CDR conformations are common canonical classes, not just the sequence being common.",
+  "tools_used": [
+    {"tool": "execute_anarci_number", "purpose": "Identify the light chain: type, species indication, germline V/J and CDRs, before choosing search parameters", "key_output": "chain_type K (kappa), species human, V-gene IGKV2-30*01 at 0.9897 identity, J IGKJ1*01, CDR-L3 MQGTHWPPPT"},
+    {"tool": "execute_anarci_number", "purpose": "Same for the heavy chain, as context for which chain carries the unusual character", "key_output": "chain_type H, IGHV3-48*03 at 0.9898, CDR-H3 ASYPEAYYVWGSYRQPSDY (19 aa)"},
+    {"tool": "execute_run_scalop", "purpose": "Check whether the light CDR loop conformations are common canonical forms, not just common sequences", "key_output": "L1-16,17-A, L2-8-A, L3-9,10-A (all the common 'A' class)"},
+    {"tool": "execute_run_kasearch", "purpose": "Whole-chain nearest neighbours for the light chain in human OAS", "key_output": "best identity 0.9912 (all 10 hits 0.9912, IGKV2-30*02 / IGKJ1*01)"},
+    {"tool": "execute_run_kasearch", "purpose": "CDR-region nearest neighbours, to test whether the loop set occurs naturally", "key_output": "best identity 1.0000 (all 10 hits 1.0000)"},
+    {"tool": "execute_run_kasearch", "purpose": "Length-matched CDR3 search, to test the specific 10-residue CDR-L3 with its PPP tract", "key_output": "best identity 1.0000; hits carry the exact cdr3_aa MQGTHWPPPT from unrelated donors"},
+    {"tool": "execute_run_kasearch", "purpose": "Heavy-chain whole-chain search as a contrast baseline (default tiny DB)", "key_output": "best identity 0.9365"},
+    {"tool": "execute_run_kasearch", "purpose": "Heavy-chain whole-chain search re-run on oasdb_small so the heavy/light contrast is same-database", "key_output": "best identity 0.9365"}
+  ],
+  "findings": {
+    "searches": [
+      {"chain": "Light", "species": "Human", "regions": ["whole"], "length_matched": [false], "keep_best_n": 10, "database": "oasdb_small_20230111"},
+      {"chain": "Light", "species": "Human", "regions": ["cdrs"], "length_matched": [false], "keep_best_n": 10, "database": "oasdb_small_20230111"},
+      {"chain": "Light", "species": "Human", "regions": ["cdr3"], "length_matched": [true], "keep_best_n": 10, "database": "oasdb_small_20230111"},
+      {"chain": "Heavy", "species": "Human", "regions": ["whole"], "length_matched": [false], "keep_best_n": 10, "database": "oasdb_tiny_20230111"},
+      {"chain": "Heavy", "species": "Human", "regions": ["whole"], "length_matched": [false], "keep_best_n": 10, "database": "oasdb_small_20230111"}
+    ],
+    "top_identity": "1.0000 for the light chain over CDR regions and over the length-matched CDR-L3; 0.9912 whole-chain (heavy chain, whole: 0.9365)",
+    "verdict": "The light chain is not unusual — near-germline human IGKV2-30 kappa with exact natural CDR matches in OAS; the heavy chain is the atypical partner.",
+    "not_supported": "OAS unpaired data was searched, so this says nothing about whether the VH/VL pairing is unusual, only the light chain alone. KA-Search returns top-N nearest neighbours rather than frequency counts, so it shows that close matches exist in unrelated donors but does not measure prevalence. Only the 86M-sequence oasdb_small subset was searched (the light chain cannot be searched on the default tiny DB at all), so identities are lower bounds. Species was restricted to Human, so a non-human origin was not tested. Typicality also implies nothing about developability, liabilities, or immunogenicity.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

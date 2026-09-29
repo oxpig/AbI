@@ -1,0 +1,95 @@
+{
+  "case_id": "optimize_02",
+  "answer": "The developability problem is TAP's PPC (patches of positive charge), amber at 3.4538 on the input pair. A single light-chain substitution, K65Q in CDR-L2 (light sequence position 50), lowers PPC to 1.2596 and turns all five TAP flags green, with the heavy chain returned unchanged. The goal was met in one round, and none of the 16 residues Paragraph predicts as antigen-contacting was altered.",
+  "reasoning": "Sequence-motif liabilities came back as mostly conserved structural tryptophans (H-W41/W52/W118, L-W41) plus one Asp-isomerization DS site, so I treated them as not the real defect and went to the structure-based metrics; TAP returned exactly one amber flag, PPC, which became the objective. I then modelled the Fv and ran Paragraph to define the constraint set, and mapped every Lys/Arg by side-chain distance to the paratope centroid. That exposed the central difficulty: the two residues at the heart of the positive patch, L-K37 (11.7 A) and L-K56 (10.5 A), are both predicted contacts and therefore untouchable, so the fix had to come from the surrounding non-contact basics. I rejected H-R106 despite its proximity because it is the conserved Cys-Ala-Arg anchor of CDR-H3, and rejected the tool's W->Y/F oxidation fixes because two hit the paratope and three hit conserved structural tryptophans. I built six single K/R->Q mutants (never stacking, one edit each) and TAP-scored them together with a parental control; only L-K65Q cleared PPC to green, so no second round was needed. Two data-integrity steps mattered: I re-measured the winner in single-mode TAP because the operator's batch transcription had mis-mapped fields, and I re-predicted the unmutated parental twice to show that the apparent loss of H116 and L56 from the contact set is threshold noise reproduced by the parental itself rather than an effect of the mutation. I declined to also apply L-D26E, which would fix the isomerization site, because it addresses a liability TAP does not flag and adds a second edit's worth of binding risk.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm both chains are antibody V-domains and obtain the IMGT numbering every position reference depends on",
+      "key_output": "H = IGHV3-23*04 human, L = IGLV3-1*01 human, both sequence_quality GOOD"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "Measure the sequence-motif liability load on the input (the 'before')",
+      "key_output": "H = 4 liabilities, L = 4 liabilities; all Trp-oxidation sites are conserved framework positions"
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Measure structure-based developability on the input, and later on every variant, to identify and then verify the fix",
+      "key_output": "Input PPC = 3.4538 (amber), only non-green flag; L_K65Q PPC = 1.2596 (green), all five flags green"
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Build the Fv model Paragraph needs, and check model confidence",
+      "key_output": "parental mean_bfactor = 0.279; L_K65Q mean_bfactor = 0.275"
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "Define the constraint: which residues are predicted to contact antigen, and verify they survive the edit",
+      "key_output": "16 binding residues at cutoff 0.734 - H38,57,60,61,66,107,108,114,116 and L37,38,40,55,56,107,109; L65 was NOT among them"
+    },
+    {
+      "tool": "execute_suggest_liability_fixes",
+      "purpose": "Enumerate candidate liability repairs so they could be screened against the paratope constraint",
+      "key_output": "Proposed W38Y/F and L-W107Y/F (both paratope) and W41/W52/W118 (conserved structural Trp) - all rejected; only L-D26E was low-risk and non-paratope"
+    },
+    {
+      "tool": "execute_mutate_sequence",
+      "purpose": "Build one single-substitution variant per candidate position, never stacking edits",
+      "key_output": "Six variants, each asserted to differ from the parental at exactly one position"
+    },
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Check that the CDR-L2 edit did not change loop conformation class (required for any CDR edit)",
+      "key_output": "H1-13-A / H2-12-A / L1-11-B / L3-9-A identical before and after"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Confirm the fix does not cost humanness",
+      "key_output": "CNN_H = CNN_L = 1.0 unchanged; CNN_P improved 0.1980 -> 0.3430"
+    },
+    {
+      "tool": "execute_ablang2_score",
+      "purpose": "Check the mutant is still plausible to a paired antibody language model",
+      "key_output": "pseudo_log_likelihood -0.8179 -> -0.8248, essentially unchanged"
+    }
+  ],
+  "findings": {
+    "objective": "Clear the TAP PPC (Patches of Positive Charge) amber flag to green while keeping the other four TAP metrics green and leaving every Paragraph-predicted antigen-contact residue unmutated",
+    "before": {
+      "TAP_PPC": "3.4538 (amber)",
+      "TAP_PSH": "149.9344 (green)",
+      "TAP_PNC": "0.3399 (green)",
+      "TAP_SFvCSP": "6.0 (green)",
+      "TAP_L": "43 (green)",
+      "liabilities_H": "4",
+      "liabilities_L": "4",
+      "CNN_P": "0.1980",
+      "ablang2_pseudo_log_likelihood": "-0.8179",
+      "predicted_contact_residues": "16 (H38,57,60,61,66,107,108,114,116; L37,38,40,55,56,107,109)"
+    },
+    "after": {
+      "TAP_PPC": "1.2596 (green)",
+      "TAP_PSH": "146.307 (green)",
+      "TAP_PNC": "0.3382 (green)",
+      "TAP_SFvCSP": "4.0 (green)",
+      "TAP_L": "43 (green)",
+      "liabilities_H": "4",
+      "liabilities_L": "4",
+      "CNN_P": "0.3430",
+      "ablang2_pseudo_log_likelihood": "-0.8248",
+      "predicted_contact_residues": "15 (H38,57,60,61,66,107,108,114; L37,38,40,55,65,107,109)"
+    },
+    "constraint_held": true,
+    "constraint_evidence": "The single edit is at light IMGT 65, which Paragraph scored below the 0.734 cutoff on the input, so no predicted contact residue was mutated; the apparent loss of H116 (p=0.738) and L56 (p=0.770) from the output contact set is threshold noise, since re-predicting the UNMUTATED parental twice dropped L56 in one replicate and H116 in the other.",
+    "candidates": [
+      {
+        "heavy": "QVQLVESGGGLVQPGGSLRLSCAASGFTFSSYWMNWVRQAPGKGLEWVSGIENKYAGGATYYAASVKGRFTISRDNSKNTLYLQMNSLRAEDTAVYYCARGFGTDFWGQGTLVTVSS",
+        "light": "DIELTQPPSVSVAPGQTARISCSGDSIGKKYAYWYQQKPGQAPVLVIYKQRPSGIPERFSGSNSGNTATLTISGTQAEDEADYYCSAWGDKGMVFGGGTKLTVL"
+      }
+    ],
+    "rounds": 1,
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

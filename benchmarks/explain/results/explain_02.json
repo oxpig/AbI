@@ -1,0 +1,35 @@
+{
+  "case_id": "explain_02",
+  "answer": "TAP flags this Fv green on four metrics and amber on one: PSH (patches of surface hydrophobicity) = 95.7501, which is amber because it falls BELOW the green floor rather than above it - the CDR vicinity is unusually hydrophilic for a clinical-stage therapeutic, not unusually sticky. The practically important fact is the margin: 95.7501 clears TAP's red cutoff of 95.72 by 0.03, so this is effectively sitting on the red boundary, not comfortably in amber.",
+  "reasoning": "run_tap returned Flags {L: green, PSH: amber, PPC: green, PNC: green, SFvCSP: green}, and the run's own Fv1_TAP.log restated the PSH score as 95.750100 (AMBER flag), confirming that Patch_Hydrophob_CDR is the quantity the PSH flag is computed from. The tool reports flags but not the thresholds, so the direction of the amber (high vs low) was undetermined from the returned dict alone; I read get_flags() in /sabdab-sabpred/web/sabpred/tap_functions.py inside sabbox.sif, which applies: PSH red if <95.72 or >207.09, green if >110.71 and <168.82, else amber. 95.7501 is not below 95.72 and not above 110.71, so it is a LOW-side amber, 0.0301 above red. For the mechanism I used TAP's own returned fields rather than a separate annotation tool (the user deselected ANARCI from the plan): total CDR length 43 with H3 length 9, CDR_Vicinity_Accessible_Surface_Area 874.0 of Total_Accessible_Surface_Area 2565.67, Number_CDR_Vicinity_Residues 50, Proportion Charged CDR Residues 0.3243, Linear_Charge_HCDR -46.83, and the IMGT CDR strings (H1 GYTFTDYW, H2 IDPSDQYT, H3 ARYGFAMDY, L1 QDISNF, L2 YTS, L3 QQGHTLPRT). Together these describe a small CDR surface dominated by charged and polar residues, which under the Kyte & Doolittle scale TAP uses yields little contiguous exposed hydrophobic area - note that the Y/W aromatics present in H1 and H3 score negatively on Kyte & Doolittle and so do not lift PSH. I also checked the other four metrics against the same threshold logic and confirmed all sit well inside green except Total CDR Length, which is green by a single residue (green band is 43-54).",
+  "tools_used": [
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Compute the five TAP developability metrics and flags for the VH/VL pair - this is the result being explained.",
+      "key_output": "Flags {L: green, PSH: amber, PPC: green, PNC: green, SFvCSP: green}; Patch_Hydrophob_CDR 95.7501; Total CDR Length 43; H3 Length 9; Patch_Pos_Charge_CDR 0.0416; Patch_Neg_Charge_CDR 0.2016; SFvCSP 0.0; CDR_Vicinity_Accessible_Surface_Area 874.0; Total_Accessible_Surface_Area 2565.67; Proportion Charged CDR Residues 0.3243; Linear_Charge_HCDR -46.83; IMGT CDRs H1 GYTFTDYW / H2 IDPSDQYT / H3 ARYGFAMDY / L1 QDISNF / L2 YTS / L3 QQGHTLPRT"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_tap",
+    "key_values": {
+      "PSH (Patch_Hydrophob_CDR)": "95.7501 - amber",
+      "Total CDR Length (L)": "43 - green",
+      "PPC (Patch_Pos_Charge_CDR)": "0.0416 - green",
+      "PNC (Patch_Neg_Charge_CDR)": "0.2016 - green",
+      "SFvCSP": "0.0 - green",
+      "H3 Length": "9",
+      "CDR_Vicinity_Accessible_Surface_Area": "874.0",
+      "Total_Accessible_Surface_Area": "2565.67",
+      "Number_CDR_Vicinity_Residues": "50",
+      "Proportion Charged CDR Residues": "0.3243",
+      "Linear_Charge_HCDR": "-46.83",
+      "Number of Predicted Salt Bridges": "8",
+      "PSH flag boundaries (from TAP's get_flags source, not the returned dict)": "red <95.72 or >207.09; green 110.71-168.82; amber otherwise"
+    },
+    "driver": "A small, charge- and polar-dominated CDR surface gives too LITTLE exposed hydrophobic patch area, putting PSH below the green floor and 0.03 above the red cutoff.",
+    "where": "The CDR vicinity as a whole (50 residues, 874.0 A^2) - short loops (total CDR length 43, CDRH3 only 9 residues: ARYGFAMDY) plus charge/polar-rich CDRH2 (IDPSDQYT) and CDRL3 (QQGHTLPRT), with 32.43% of CDR residues charged. TAP returns no per-CDR decomposition of PSH, so individual loops cannot be ranked.",
+    "not_supported": "This output says nothing about affinity, binding, or whether the hydrophilic paratope actually hurts function; nothing about humanness/immunogenicity, sequence liability motifs, thermostability, expression or titer. The metrics are computed on a predicted ABodyBuilder2 model, not an experimental structure, and the 0.03 margin to the red cutoff is smaller than that model's uncertainty - so the amber-vs-red call itself is not robust. A low PSH is also not evidence of a defect: it indicates LOW hydrophobic-patch aggregation and non-specific-binding risk, and is flagged only as atypical versus approved therapeutics.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

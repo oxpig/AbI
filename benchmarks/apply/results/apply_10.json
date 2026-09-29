@@ -1,0 +1,43 @@
+{
+  "case_id": "apply_10",
+  "answer": "Built an unliganded Fv model of the supplied VH/Vkappa pair with ImmuneBuilder/ABodyBuilder2 and saved it as apply_10.pdb (3549 atoms; chain H 124 residues, chain L 108 residues), IMGT-numbered with H/L chain IDs so it feeds Paragraph, SPACE2, AntiFold and ITsFlexible directly. Mean predicted error is 0.348 A, written per-residue into the B-factor column. The input sequences were folded verbatim.",
+  "reasoning": "predict_structure wraps ABodyBuilder2, the antibody-specific predictor in this toolkit: it is fast, deterministic, and emits exactly the IMGT numbering plus H/L chain IDs that the downstream OPIG tools require, which a general-purpose folder would not guarantee. I ran anarci_number on each chain first as a cheap pre-flight to confirm both are genuine variable domains and that the pair is VH + Vkappa rather than two chains of one type, and that neither was truncated (sequence_quality GOOD), since folding an incomplete chain would silently produce a bad model. The tool exposes no temperature or seed, so there was nothing to tune; I used single mode with output_name='apply_10_fv'. I then verified the written file myself rather than trusting the return value: ABodyBuilder2 REMARK header, chain IDs, residue counts, IMGT insertion codes 111A/112A/112B in CDR-H3, and the per-residue error distribution.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Pre-flight the heavy chain: confirm it is a variable domain, not truncated, and correctly assigned as heavy before folding.",
+      "key_output": "chain_type='H', germline IGHV2-5*02 / IGHJ5*01 (human), sequence_quality='GOOD'"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Same pre-flight for the light chain, and to establish it is a kappa chain pairing with the heavy.",
+      "key_output": "chain_type='K', germline IGKV1-5*01 / IGKJ1*01 (human), sequence_quality='GOOD'"
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Build the 3D Fv model and write the PDB.",
+      "key_output": "pdb_file=apply_10_fv.pdb, mean_bfactor=0.348 A"
+    }
+  ],
+  "findings": {
+    "tool": "execute_predict_structure",
+    "parameters": {
+      "heavy": "<the supplied VH, unchanged>",
+      "light": "<the supplied VL, unchanged>",
+      "output_name": "apply_10_fv",
+      "mode": "single (not batch); no temperature or seed parameter exists for this tool"
+    },
+    "outputs": [
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_10_2026-09-24_1647/apply_10_fv.pdb",
+      "/scratch/fast/ziv/AbAI/benchmarks/apply/apply_10.pdb (copy in the working directory)",
+      "mean_bfactor (mean per-residue RMSPE) = 0.348 A",
+      "3549 ATOM records; chain H = 124 residues, chain L = 108 residues",
+      "IMGT numbering confirmed: CDR-H3 insertion codes H111A, H112A, H112B",
+      "max per-residue predicted error = 3.84 A at VAL H111A (CDR-H3)",
+      "residues above 1 A predicted error: H109-H113 (CDR-H3) and L108-L109, L113-L114 (CDR-L3)"
+    ],
+    "unchanged": "Both input sequences were folded exactly as supplied - no mutation, humanization, truncation or restoration, and no CDR was touched. The model is Fv only: no constant domains, antigen, glycans or waters were added.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_16",
+  "answer": "Use execute_run_lichen — LICHEN is the default light-chain generator and generates light chains co-optimized for a given heavy chain. Pass the VH sequence as `heavy` and the number of lights as `n`, optionally constraining the V-gene family via `germline_seed`.",
+  "reasoning": "The request is de novo generation of light chains conditioned on a supplied heavy, which is exactly LICHEN's function; the reference also states explicitly that LICHEN is the default light-chain generator and takes priority over p-IgGen. Ruled out execute_lichen_score (scores existing VH/VL pairs, generates nothing, and did not separate cognate from cross-paired lights). Ruled out execute_run_antifold and execute_ablang2 (they redesign or restore positions in an existing light, not create one). Kept execute_run_piggen as a defensible alternative since heavy-only input makes it generate a light, but it is a general paired-Ig language model rather than a pairing-specific designer.",
+  "findings": {
+    "recommended_tool": "execute_run_lichen",
+    "alternatives": ["execute_run_piggen"],
+    "would_run": "execute_run_lichen(heavy=<VH sequence>, n=10, germline_seed=[\"IGKV1\"] if a V-gene family is required else None) — run sequentially, one call at a time"
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_12",
+  "answer": "Use execute_run_scalop — it is the only tool in the suite that assigns canonical forms to CDR loops. Pass the light-chain variable sequence (or VH/VL joined by '/') and read the L1 entry from the returned canonical-form dict, which comes back as L1-<length>-<cluster> (e.g. L1-11-A).",
+  "reasoning": "The reference lists execute_run_scalop as 'assign canonical forms to CDR loops', accepting VH, VL, or VH/VL joined by '/', CPU-only and ~0.6s — an exact match for the request. Ruled out execute_anarci_number / execute_anarcii_number: they number the chain and delimit CDR boundaries but report no canonical class. Ruled out execute_predict_structure and execute_run_itsflexible: a 3D model and per-loop flexibility scores are not canonical-cluster labels. Ruled out execute_run_space2: it structurally clusters a population of antibodies into ad-hoc groups, which is not a canonical class assignment for a single loop.",
+  "findings": {
+    "recommended_tool": "execute_run_scalop",
+    "alternatives": [],
+    "would_run": "execute_run_scalop(sequence=\"<VL variable domain sequence>\")  # or \"<VH>/<VL>\" to get H1/H2/H3 plus L1/L2/L3 in one call"
+  },
+  "confidence": "high"
+}

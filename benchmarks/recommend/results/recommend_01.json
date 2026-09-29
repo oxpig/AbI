@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_01",
+  "answer": "Use execute_run_tap — the Therapeutic Antibody Profiler is the structure-based developability screen, returning the five flags (CDR length, PSH, PPC, PNC, SFvCSP) against the clinical-stage antibody distribution. Run it on the paired VH+VL, and pair it with execute_check_liabilities to cover the sequence-motif risks TAP does not see.",
+  "reasoning": "Developability assessment has two complementary axes. Structure-based biophysical risk (surface hydrophobicity, charge patches, VH-VL charge symmetry, CDR length) is exactly what execute_run_tap reports, so it is the primary answer; it builds its own ABodyBuilder2 model internally, which is why execute_predict_structure was ruled out as a separate step. Sequence-motif liabilities (NG/DG deamidation, NxS/T glycosylation, DP/DS isomerisation, unpaired Cys, Met oxidation) are invisible to TAP, so execute_check_liabilities is kept as a cheap CPU-only complement. Ruled out: execute_suggest_liability_fixes (proposes mutations — that is the fix step, not assessment), execute_humatch_classify and execute_run_humab (humanness/immunogenicity, a different axis), execute_run_itsflexible and execute_run_paragraph (flexibility/paratope, not developability).",
+  "findings": {
+    "recommended_tool": "execute_run_tap",
+    "alternatives": ["execute_check_liabilities", "execute_suggest_liability_fixes"],
+    "would_run": "execute_run_tap(heavy=<VH>, light=<VL>, ncores=4) plus execute_check_liabilities(sequence=<VH or VL>, chain_name=\"Heavy\"/\"Light\") on each chain"
+  },
+  "confidence": "high"
+}

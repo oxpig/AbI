@@ -1,0 +1,46 @@
+{
+  "case_id": "explain_05",
+  "answer": "TAP flags four of five metrics green (L, PSH, PPC, PNC) and one amber: SFvCSP = -14.49. The Fv is unremarkable on CDR length, surface hydrophobicity and charge patches; the sole concern is inter-domain charge symmetry, because an acidic heavy domain (net -6.9) is paired with a mildly basic light domain (net +2.1) and SFvCSP is the product of the two. Amber means the value sits at the extreme of TAP's clinical-stage reference distribution, not outside it.",
+  "reasoning": "Numbered both chains with ANARCI first to confirm they are antibody variable domains and to get CDR boundaries for attributing any flag to a region (heavy IGHV3-23*01, light lambda IGLV1-47*02, both quality GOOD). Ran run_tap on the pair and read the Flags block: only SFvCSP is amber. To find the driver I went to the Hydrophobicity and Charge block: Net Heavy Fv Charge -6.9 and Net Light Fv Charge +2.1 multiply to exactly -14.49, the reported SFvCSP, confirming the flag is the heavy/light charge mismatch rather than any local hotspot. Linear_Charge_HCDR (-132.534) against Linear_Charge_LCDR (+1.829) and Proportion Charged Heavy Fv Residues (0.4337) against Light (0.1857) localise the asymmetry to the heavy CDRs; inspecting the CDR strings TAP returned, each heavy CDR carries two more acidic than basic residues. PNC stays green (Patch_Neg_Charge_CDR 1.2464), which tells me the negative charge is dispersed rather than clustered into a patch -- a whole-domain imbalance that patch metrics do not see. All 6 predicted salt bridges are intra-chain, so none of them neutralises the inter-domain imbalance.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm both inputs are antibody variable domains and obtain CDR boundaries and germlines, so a TAP flag could be attributed to a specific region",
+      "key_output": "heavy: is_antibody=true, chain_type=H, IGHV3-23*01/IGHJ4*01, CDRs GFTFSDYD / IDLDSGSI / AKDLHMGPEGPFDY, quality GOOD; light: is_antibody=true, chain_type=L (lambda), IGLV1-47*02/IGLJ2*01, CDRs SSNIGSNS / SDN / QGWDTSLSGHV, quality GOOD"
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "The requested analysis: score the five TAP developability metrics on the VH/VL pair and obtain the charge data needed to explain the flag",
+      "key_output": "Flags = {L: green, PSH: green, PPC: green, PNC: green, SFvCSP: amber}; SFvCSP -14.49 with Net Heavy Fv Charge -6.9 and Net Light Fv Charge +2.1"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_tap",
+    "key_values": {
+      "Flag_L": "green",
+      "Flag_PSH": "green",
+      "Flag_PPC": "green",
+      "Flag_PNC": "green",
+      "Flag_SFvCSP": "amber",
+      "SFvCSP": "-14.49",
+      "Net Heavy Fv Charge": "-6.9",
+      "Net Light Fv Charge": "2.1",
+      "Total CDR Length": "52",
+      "H3 Length": "14",
+      "Patch_Hydrophob_CDR": "156.9676",
+      "Patch_Pos_Charge_CDR": "0.1122",
+      "Patch_Neg_Charge_CDR": "1.2464",
+      "Patch_Neg_Charge_Total": "1.6468",
+      "Linear_Charge_HCDR": "-132.534",
+      "Linear_Charge_LCDR": "1.829",
+      "Proportion Charged Heavy Fv Residues": "0.4337",
+      "Proportion Charged Light Fv Residues": "0.1857",
+      "Number of Predicted Salt Bridges": "6"
+    },
+    "driver": "Charge asymmetry between the two variable domains: an acidic heavy Fv (net -6.9) paired with a mildly basic light Fv (net +2.1) gives the negative product -14.49 that TAP flags amber.",
+    "where": "The heavy chain, concentrated in its CDRs (Linear_Charge_HCDR -132.534 vs Linear_Charge_LCDR +1.829): all three heavy CDRs are net-negative -- CDR-H1 GFTFSDYD (D31, D33 region), CDR-H2 IDLDSGSI, and CDR-H3 AKDLHMGPEGPFDY (D/E/D) each carry two more acidic than basic residues, against near-neutral light CDRs. The charge is dispersed rather than patched, so PNC stays green. All 6 predicted salt bridges are intra-chain (H84-H81, H95-H97, L75-L97, L80-L57, L95-L97, L123-L99), so none offsets the inter-domain imbalance.",
+    "not_supported": "Amber is a position in TAP's clinical-stage reference distribution (Raybould et al., PNAS 2019), not a measured quantity -- it does not give a Tm, viscosity, solubility limit or aggregation rate, and does not establish that this antibody will actually be unstable. The metrics are computed on an ABodyBuilder2 model, not an experimental structure, so the surface and charge terms inherit that model's error, which is largest for the 14-residue CDR-H3 that carries much of the heavy-chain acidity. TAP also says nothing about antigen binding, affinity, expression or immunogenicity, and no liability motif scan was run, so deamidation/oxidation/glycosylation risks are not covered.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

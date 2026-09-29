@@ -1,0 +1,35 @@
+{
+  "case_id": "explain_17",
+  "answer": "Hu-mAb calls the heavy chain human and the light chain not: the heavy scores 0.93 against the hv3 threshold of 0.575 (margin +0.355), while the light chain's best model, lv6, scores 0.73 against a threshold of 0.86 (margin -0.13). The pair therefore fails Hu-mAb overall, with the light chain the sole cause and a shortfall small enough to call borderline rather than decisive.",
+  "reasoning": "Hu-mAb scores a chain against one Random-Forest model per V-gene and calls the chain human if ANY V-gene score clears that V-gene's own threshold, so the only meaningful comparison is best_score vs best_threshold for the best-matching model. For the heavy chain that is hv3 at 0.93 vs 0.575, a clear pass; the 0.0 scores on hv1, hv2 and hv4-hv7 are the other specialist classifiers rejecting a non-matching V-gene, not evidence of non-humanness. For the light chain Hu-mAb selected the lambda model set (light_family 'l') and the best match, lv6, reached 0.73 against a 0.86 threshold - the highest of any light model but still short, with every other lambda model far lower (next best lv2 at 0.39 vs 0.745). Since no light V-gene clears its threshold, is_human is false for that chain. I combined the two per-chain verdicts myself; Hu-mAb returns no paired score.",
+  "tools_used": [
+    {
+      "tool": "execute_run_humab",
+      "purpose": "The user asked specifically for a Hu-mAb humanness score on this VH/VL pair; run in score mode (score_only=True) with no forced V-gene and no threshold override, so each chain was judged against Hu-mAb's own best-matching model and published threshold.",
+      "key_output": "heavy: is_human=true, best_vgene=hv3, best_score=0.93, best_threshold=0.575, best_margin=+0.355. light: is_human=false, light_family='l', best_vgene=lv6, best_score=0.73, best_threshold=0.86, best_margin=-0.13."
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_humab",
+    "key_values": {
+      "heavy_is_human": "true",
+      "heavy_best_vgene": "hv3",
+      "heavy_best_score": "0.93",
+      "heavy_best_threshold": "0.575",
+      "heavy_best_margin": "0.355",
+      "light_is_human": "false",
+      "light_family": "l",
+      "light_best_vgene": "lv6",
+      "light_best_score": "0.73",
+      "light_best_threshold": "0.86",
+      "light_best_margin": "-0.13",
+      "light_second_best": "lv2 score 0.39 vs threshold 0.745",
+      "mode": "score"
+    },
+    "driver": "The light chain falls 0.13 short of its best-matching lambda model's threshold (lv6, 0.73 vs 0.86), while the heavy chain clears hv3 comfortably.",
+    "where": "The light chain as a whole, scored against the lambda (lv) model set with lv6 the closest match; Hu-mAb returns a chain-level score only, so no residues, positions or regions are identified by this output.",
+    "not_supported": "It does not localise the deficit to any residue or framework position, does not say how many mutations would lift the light chain over 0.86 (score mode only, no humanisation run), and gives no paired/whole-molecule humanness number - the pair-level verdict is composed from the two chain results. The per-V-gene zeros on the non-matching heavy models cannot be read as a humanness gradient. It also carries no information about binding, developability or expression, and, with Humatch deselected, there is no second humanness model to corroborate a margin this narrow.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

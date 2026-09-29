@@ -1,0 +1,56 @@
+{
+  "case_id": "apply_07",
+  "answer": "The NG deamidation motif lies at IMGT 62-63 inside CDR-H2 (IIGYNGDT) and was removed with the single isosteric substitution N62Q, yielding CDR-H2 IIGYQGDT and the heavy chain QVQLVQSGPEVKKPGASVKVSCKASGYNFNSYGISWVRQAPGQGLEWVGWIIGYQGDTNYAQNLQGRVTMTIDTSTTTAYMELTSLRSDDTAIYYCARDRVSYSSPSIGSWGQGTLVTVSS. Re-scanning the mutant drops the liability count from 7 to 6 with the NG gone, no new liability introduced, and CDR-H1/CDR-H3 and chain length unchanged. G63A (IIGYNADT) was verified to the same standard as an equally tool-endorsed fallback.",
+  "reasoning": "check_liabilities localised the motif and suggest_liability_fixes enumerated the two chemically valid ways to break an NG: change the Asn or change the following Gly. Both came back labelled 'moderate - CDR mutation may affect binding', so the tool did not rank them; I broke the tie on N->Q because it is isosteric, preserving side-chain volume and H-bonding capacity, whereas G63A adds a methyl at a Gly that may be supplying backbone flexibility the loop conformation depends on. anarci_number was run first to confirm the motif really is in CDR-H2 rather than framework, and again afterwards to confirm the edit caused no numbering shift or CDR boundary change. Exactly one mutation was applied, and liabilities were re-scanned after it to confirm the motif cleared without creating a new one. The user declined the canonical-form, model-scoring and structural paratope checks, so binding risk rests on the tool's own 'moderate' label.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm the input is a heavy variable domain and locate the NG relative to the CDR boundaries, before deciding whether this was a framework or CDR edit",
+      "key_output": "chain_type='H', species=human, V=IGHV1-18*01, CDR2='IIGYNGDT' (quality GOOD)"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "Baseline scan: pin the NG motif to exact IMGT positions and record what else is present so a new liability would be detectable",
+      "key_output": "total_liabilities=7; Asn deamidation motif 'NG' at imgt_positions [62, 63]"
+    },
+    {
+      "tool": "execute_suggest_liability_fixes",
+      "purpose": "Get the tool's own candidate substitutions and risk labels rather than choosing a mutation unaided",
+      "key_output": "N62Q (isosteric) and G63A, both risk='moderate - CDR mutation may affect binding'"
+    },
+    {
+      "tool": "execute_mutate_sequence",
+      "purpose": "Apply the chosen single substitution (and the G63A fallback) at the correct IMGT position",
+      "key_output": "N62Q applied at IMGT 62 (N->Q); mutated heavy chain returned, length unchanged"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "Re-scan the mutants to confirm the NG cleared and that no new liability was created by the edit",
+      "key_output": "total_liabilities=6 for both mutants; Asn deamidation reduced to a single motif, 'NS' at [35, 36]"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Re-number the mutants to confirm the edit did not shift numbering or alter the other CDRs",
+      "key_output": "CDR2='IIGYQGDT' (N62Q) / 'IIGYNADT' (G63A); CDR1 and CDR3 identical to parental, quality GOOD"
+    }
+  ],
+  "findings": {
+    "tool": "execute_mutate_sequence",
+    "parameters": {
+      "sequence": "parental heavy chain as supplied (121 aa)",
+      "mutations": "N62Q",
+      "chain_name": "VH_N62Q"
+    },
+    "outputs": [
+      "N62Q (primary): QVQLVQSGPEVKKPGASVKVSCKASGYNFNSYGISWVRQAPGQGLEWVGWIIGYQGDTNYAQNLQGRVTMTIDTSTTTAYMELTSLRSDDTAIYYCARDRVSYSSPSIGSWGQGTLVTVSS",
+      "G63A (fallback): QVQLVQSGPEVKKPGASVKVSCKASGYNFNSYGISWVRQAPGQGLEWVGWIIGYNADTNYAQNLQGRVTMTIDTSTTTAYMELTSLRSDDTAIYYCARDRVSYSSPSIGSWGQGTLVTVSS",
+      "liability count 7 -> 6 for both mutants; Asn deamidation motifs 2 -> 1",
+      "CDR-H2 IIGYNGDT -> IIGYQGDT (N62Q) / IIGYNADT (G63A)",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_07_2026-09-24_1641/optimization_log.txt",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_07_2026-09-24_1641/state.json"
+    ],
+    "unchanged": "CDR-H1 (GYNFNSYG), CDR-H3 (ARDRVSYSSPSIGS), all framework residues, and chain length (121 aa). The remaining liabilities were deliberately left untouched as out of scope: NS deamidation at IMGT 35-36, DT isomerization at IMGT 64-65, and four oxidation-prone Trp at IMGT 41, 52, 55, 118.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}
