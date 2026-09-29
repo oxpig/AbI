@@ -2461,12 +2461,24 @@ def execute_run_space2(pdb_files: list, cutoff: float = 1.25, n_jobs: int = -1,
                        d_metric: str = "rmsd", length_tolerance="same_length_only") -> dict:
     """Cluster antibodies by structural CDR similarity using SPACE2.
 
-    length_tolerance: "same_length_only" (default), or an array of one tolerance
+    length_tolerance: "same_length_only" (default), or a list of one tolerance
         per CDR (H1-3, L1-3). This, not d_metric, decides whether antibodies of
-        differing CDR length are compared at all.
-    d_metric: "rmsd" (default) or "dtw". rmsd rejects a length_tolerance above 1.
+        differing CDR length are compared at all. A list is coerced to np.array
+        here because SPACE2's check_param does `any(tolerance < 1)`, which
+        raises TypeError on a plain list.
+    d_metric: "rmsd" (default) or "dtw". rmsd accepts a tolerance of 1 only, so
+        ANY relaxed tolerance requires d_metric="dtw" as well - the two are not
+        independent.
     """
     try:
+        import numpy as _np
+        if not isinstance(length_tolerance, str):
+            length_tolerance = _np.asarray(length_tolerance, dtype=float).ravel()
+            if d_metric == "rmsd" and not (length_tolerance == 1).all():
+                return {"success": False,
+                        "error": "d_metric='rmsd' only supports length_tolerance 1 "
+                                 "for all CDRs; pass d_metric='dtw' to compare "
+                                 "antibodies of differing CDR length"}
         # SPACE2's rmsd kernel is @njit(cache=True) and takes a dispatcher as an
         # argument; numba's on-disk overload cache then fails to pickle the key
         # ("ReferenceError: underlying object has vanished"), which kills clustering
