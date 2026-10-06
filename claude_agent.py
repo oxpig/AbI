@@ -212,7 +212,10 @@ def _run_anarci_and_parse(sequence, assign_germline=False):
 TAP_SINGULARITY_IMAGE = "/opig-shared/datasets/SAbBox/singularity/sabbox.sif"
 HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "humatch_wrapper.py")
 MEMORY_FILE = "antibody_memory.json"
-LICHEN_WEIGHTS = "/scratch/fast/ziv/ABagent/models/lichen_model_weights.pt"
+LICHEN_WEIGHTS = os.environ.get(
+    "LICHEN_WEIGHTS",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "lichen_model_weights.pt"),
+)
 
 # Hu-mAb (Marks et al., 2021) ships inside the SAbBox container (same image as
 # TAP) but its trained Random-Forest models are NOT baked in — the container

@@ -82,7 +82,7 @@ override it.
 ## How to run
 
 ```bash
-cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python -c "
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "
 from claude_agent import execute_run_kasearch; import json
 print(json.dumps(execute_run_kasearch(
     sequences=['<VH or VL>'],

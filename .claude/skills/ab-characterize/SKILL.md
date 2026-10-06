@@ -17,7 +17,7 @@ its CDRs and germline, any liability motifs, and how human it looks. No mutation
 no optimization — just a clear picture of the input.
 
 All tools are functions in `claude_agent.py`, run from a run dir:
-`cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python -c "from claude_agent import <fn>; ..."`
+`cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import <fn>; ..."`
 
 ## Steps
 

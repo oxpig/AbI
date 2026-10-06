@@ -2,15 +2,16 @@
 
 ## Environment Setup
 
-**Project directory:** `/scratch/fast/ziv/ABagent/`
+**Project directory:** `$AbAI_HOME` (see *Paths & Portability* in `CLAUDE.md`).
 Installed: Humatch, ANARCI, ANARCII, ImmuneBuilder, AntiFold, AbLang, AbLang2, LICHEN, p-IgGen, SPACE2, Paragraph, SCALOP, KA-Search, pandas, numpy.
 TAP runs via singularity at `/opig-shared/datasets/SAbBox/singularity/sabbox.sif`.
 
 ## Output Directory — DO THIS FIRST
 
 ```bash
-RUN_DIR=/scratch/fast/ziv/ABagent/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)
-mkdir -p $RUN_DIR && cd $RUN_DIR
+AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+RUN_DIR="$AbAI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
+mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 ```
 All tool outputs land here. Tell the user the path at the start.
 
@@ -18,7 +19,7 @@ All tool outputs land here. Tell the user the path at the start.
 
 All tools are Python functions in `claude_agent.py`. From the run dir:
 ```bash
-cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent python -c "from claude_agent import ..."
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import ..."
 ```
 **Tools can take time on CPUs** (TAP, AntiFold, ImmuneBuilder ~1-10 min). Do not set aggressive timeouts.
 
