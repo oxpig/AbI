@@ -227,6 +227,19 @@ HUMAB_MODELS_DIR = os.path.join(
 )
 HUMAB_DAT_IN_CONTAINER = "/sabdab-sabpred/code/lib/python/humab/dat"
 
+# OAS / KA-Search data is not shipped (260 MB - 63 GB). Env vars win; otherwise the
+# shared OPIG mirrors. See "Required data and model weights" in README.md.
+KASEARCH_DB = os.environ.get(
+    "KASEARCH_DB", "/opig-shared/datasets/kasearch/oasdb_tiny_20230111"
+)
+OAS_UNPAIRED_PATH = os.environ.get(
+    "OAS_UNPAIRED_PATH", "/opig-shared/datasets/oas/unpaired/"
+)
+
+# Must be distinct from None: local_oas_path=None explicitly means "use the live
+# OAS web service", so None cannot double as "the caller said nothing".
+_DEFAULT = object()
+
 
 # =============================================================================
 # TOOL EXECUTION FUNCTIONS
@@ -2775,12 +2788,13 @@ def execute_run_scalop(sequence: str) -> dict:
 def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "Any",
                          regions: list = None, length_matched: list = None,
                          keep_best_n: int = 10,
-                         database: str = "/opig-shared/datasets/kasearch/oasdb_tiny_20230111",
-                         local_oas_path: str = "/opig-shared/datasets/oas/unpaired/",
+                         database: str = _DEFAULT,
+                         local_oas_path: str = _DEFAULT,
                          n_jobs: int = None) -> dict:
     """Search OAS database for similar antibody sequences using KA-Search.
 
-    Defaults point at the shared OPIG mirrors:
+    Defaults come from $KASEARCH_DB / $OAS_UNPAIRED_PATH, else the shared OPIG
+    mirrors:
       database        — pre-aligned OAS slice (tiny by default; swap to
                         oasdb_small_20230111 or oasdb_20230111 for wider search)
       local_oas_path  — per-study OAS CSVs used by get_meta(); pointing at the
@@ -2792,6 +2806,27 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
     """
     try:
         from kasearch import EasySearch
+
+        if database is _DEFAULT:
+            database = KASEARCH_DB
+        if local_oas_path is _DEFAULT:
+            local_oas_path = OAS_UNPAIRED_PATH
+
+        if not os.path.exists(database):
+            return {"success": False,
+                    "error": f"KA-Search database not found at {database}. Set $KASEARCH_DB to a "
+                             "pre-aligned OAS directory, or download one (they differ in coverage, "
+                             "not just size): tiny 260MB "
+                             "https://zenodo.org/record/7562025/files/OAS-aligned-tiny.tar | small "
+                             "2.8GB https://zenodo.org/record/7562025/files/OAS-aligned-small.tar | "
+                             "full 63GB http://opig.stats.ox.ac.uk/webapps/ngsdb/"
+                             "kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar"}
+        if local_oas_path is not None and not os.path.exists(local_oas_path):
+            return {"success": False,
+                    "error": f"OAS study metadata not found at {local_oas_path}. Set "
+                             "$OAS_UNPAIRED_PATH to a local mirror of "
+                             "http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/, or pass "
+                             "local_oas_path=None to query the live OAS web service instead."}
 
         if regions is None:
             regions = ["whole"]
