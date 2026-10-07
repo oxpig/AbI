@@ -47,9 +47,7 @@ heavy chains only, so `species=` is inert and `chain="Light"` fails against it:
 - small, 86M seqs, 2.8 GB — <https://zenodo.org/record/7562025/files/OAS-aligned-small.tar>
 - full, 2.4B seqs, 63 GB — <http://opig.stats.ox.ac.uk/webapps/ngsdb/kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar>
 
-Both env vars fall back to the shared OPIG mirrors when unset, so OPIG users need
-set nothing. If an asset is missing the tool reports which variable to set rather
-than failing deep inside the library.
+Inside OPIG both variables can be left unset: they fall back to the shared mirrors.
 
 **Downloaded automatically on first use — nothing to do:** ABodyBuilder2 weights
 (from Zenodo) and AntiFold weights (541 MB, from `opig.stats.ox.ac.uk`, into
