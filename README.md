@@ -113,12 +113,6 @@ cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
   "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 ```
 
-## Testing
-
-- `tests/skill_check_prompts.md` — manual prompts to confirm each **skill** triggers
-  and runs correctly (with a verified example Fv).
-- `tests/baseline_benchmark_prompts.md` — the task benchmark set (characterization,
-  flexibility, OAS search, optimization).
 
 ## Layout
 
