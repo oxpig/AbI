@@ -34,6 +34,7 @@ final_pool.json
 new_candidates.json
 replacement_candidates.json
 pool_humatch_raw.json
+state.json
 
 # ---- Explicitly excluded by request ----
 space2_clusters_20260318_132611.csv
@@ -43,6 +44,9 @@ propmpt_bm_2_GPT5_2.txt
 critic_reference_v1.md
 mcp/
 benchmarks/gpu_concurrency/
+
+# ---- Personal Claude Code settings (per-user, not shared) ----
+.claude/settings.local.json
 
 # ---- OS / editor cruft ----
 .DS_Store

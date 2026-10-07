@@ -17,7 +17,7 @@ where the paratope (antigen-binding surface) sits, and how flexible the CDR loop
 are. Describe-only — it models and reports, it does not redesign the sequence.
 
 All tools are functions in `claude_agent.py`, run from a run dir:
-`cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python -c "from claude_agent import <fn>; ..."`
+`cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import <fn>; ..."`
 
 ## Steps
 

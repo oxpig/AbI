@@ -2,9 +2,32 @@
 
 You help researchers work with OPIG antibody engineering tools — optimization, characterization, experiment planning, research support, and analysis.
 
+## Paths & Portability
+
+This project has no fixed install location. Three names stand in for every path in
+this file:
+
+| Name | Meaning | Default |
+|---|---|---|
+| `$AbAI_HOME` | repository root (the directory holding `CLAUDE.md` and `claude_agent.py`) | `git rev-parse --show-toplevel`, else the current directory |
+| `$AbAI_PYTHON` | the project interpreter | `$AbAI_HOME/venv/bin/python` |
+| `$RUN_DIR` | this session's output directory | `$AbAI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
+
+Resolve the first two with:
+
+```bash
+AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}"
+```
+
+**Shell state does not persist between Bash calls — only the working directory
+does.** So each command block below re-establishes what it needs. To use a
+different interpreter, set `AbAI_PYTHON`; to run from outside the repository, set
+`AbAI_HOME`. Both can be set in `.claude/settings.json` under `env`.
+
 ## Instructions
 
-read `/scratch/fast/ziv/ABagent/abagent_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
+read `$AbAI_HOME/abagent_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
 
 **Progressive disclosure — walk the spine, load one phase skill at a time.** The optimization procedure is split into per-phase skills (`ab-optimization-intake` → `ab-opt-validate` → `ab-opt-humanize` → `ab-opt-developability-fix` → `ab-opt-diversify` → `ab-diversity-select`). The reference holds only the spine; each phase's detailed procedure lives in its skill. As the main agent, walk the spine in order: at each step load that phase's skill, follow it, and record its exit-gate object in `state.json["gates"][<phase>]` before advancing. Do not advance while the prior phase's gate is missing. **After recording each phase's gate, run the spine's Phase checkpoint** — present the phase summary + gate to the user and await approve/revise/redo — before loading the next skill, unless the user opted into an unattended run (`intake_config["phase_checkpoints"]==false`). Operators still never read the reference or these skills — give them exact commands (see Operators below).
 
@@ -50,7 +73,7 @@ Run only the tools the user selected. If they deselect a step, drop it — do no
 Tool backends are Python functions in `claude_agent.py`. Always use the project venv's Python:
 
 ```bash
-cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
 
 ## First Thing Every Session
@@ -58,8 +81,9 @@ cd $RUN_DIR && PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/ve
 Before running any tools, create an output directory and work from there:
 
 ```bash
-RUN_DIR=/scratch/fast/ziv/ABagent/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)
-mkdir -p $RUN_DIR && cd $RUN_DIR
+AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+RUN_DIR="$AbAI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
+mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 ```
 
 Tell the user the output directory path.
@@ -67,7 +91,8 @@ Tell the user the output directory path.
 Then verify the Python environment is healthy. If this fails, stop and tell the user — do not proceed with any tool calls:
 
 ```bash
-/scratch/fast/ziv/ABagent/venv/bin/python -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
+AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+"${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}" -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
 ```
 
 ## Multi-Agent Architecture
@@ -160,7 +185,7 @@ All operators follow a single contract. The orchestrator constructs the prompt; 
 > **Commands:**
 > ```bash
 > cd $RUN_DIR
-> PYTHONPATH=/scratch/fast/ziv/ABagent /scratch/fast/ziv/ABagent/venv/bin/python -c "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
+> PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 > ```
 >
 > **Return exactly this JSON:**
@@ -271,7 +296,7 @@ Operators are stateless and reset on every spawn. `lessons.json` is a shared, pr
 
 **For now this file is write-only** — the orchestrator records lessons but does not yet consume them in operator prompts. We'll add consumption once enough real entries accumulate to justify the prompt overhead.
 
-**File:** `/scratch/fast/ziv/ABagent/lessons.json` (tracked in git).
+**File:** `$AbAI_HOME/lessons.json` (tracked in git).
 
 **Shape:**
 
@@ -324,7 +349,7 @@ On any operator `status="error"` or inline tool failure, classify into one of th
 | `MISSING_INPUT` | `FileNotFoundError`, `No such file or directory`, `Path ... does not exist` | 1. Check `state.json["key_files"]` for the expected artifact. 2. If the artifact was produced earlier in the run but the path drifted, rerun the producing step. 3. If it was never produced: a prior step was silently skipped — go back and run it. Do NOT fabricate inputs. |
 | `BAD_SEQUENCE` | `invalid amino acid`, `ANARCI: sequence not recognized`, `Failed to number`, `unknown residue` | 1. Log the offending sequence ID in `state.json["errors"]`. 2. Validate with the pre-flight check (ANARCI numbering, standard AAs, no ambiguity codes). 3. Either fix the input (if obvious — e.g., strip trailing `*`) or exclude that sequence from the batch and continue. Never silently coerce. |
 | `TOOL_BUG` | Python stack trace that doesn't match the classes above (e.g., `KeyError`, `AssertionError`, `IndexError` inside the tool itself) | 1. Save the full trace to `$RUN_DIR/errors/<tool>_<timestamp>.log`. 2. Do NOT retry blindly — the same inputs will fail the same way. 3. Tell the user: the tool itself is broken on this input. Ask whether to skip, patch, or abort. |
-| `ENV` | `ImportError`, `ModuleNotFoundError`, `libcuda.so`, container mount errors | 1. Verify the `abagent.sif` container / venv is the one used in prior successful runs. 2. Run `PYTHONPATH=/scratch/fast/ziv/ABagent python -c "import <module>"` to isolate. 3. Do not attempt to install packages — surface to the user. |
+| `ENV` | `ImportError`, `ModuleNotFoundError`, `libcuda.so`, container mount errors | 1. Verify the `abagent.sif` container / venv is the one used in prior successful runs. 2. Run `PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "import <module>"` to isolate. 3. Do not attempt to install packages — surface to the user. |
 | `UNKNOWN` | none of the above match | Fall back to freeform diagnosis. Log under `TOOL_BUG` conventions. If the pattern repeats, promote it to a new class in this table. |
 
 ### Rules that apply to every class

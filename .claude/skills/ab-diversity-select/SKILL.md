@@ -123,10 +123,12 @@ Predict any missing structures with `execute_predict_structure` first.
      loads from there. Use forward slashes.
 3. Run (do NOT copy the script — point at it in the skill folder):
    ```bash
-   PATH=/scratch/fast/ziv/ABagent/venv/bin:$PATH \
-   PYTHONPATH=/scratch/fast/ziv/ABagent \
-   /scratch/fast/ziv/ABagent/venv/bin/python \
-     /scratch/fast/ziv/ABagent/.claude/skills/ab-diversity-select/structural_pipeline.py
+   AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+   AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}"
+   PATH="$(dirname "$AbAI_PYTHON"):$PATH" \
+   PYTHONPATH="$AbAI_HOME" \
+   "$AbAI_PYTHON" \
+     "$AbAI_HOME/.claude/skills/ab-diversity-select/structural_pipeline.py"
    ```
    `PATH` must include the venv bin so ANARCI finds `hmmscan`.
 
