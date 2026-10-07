@@ -194,11 +194,13 @@ execute_run_scalop(sequence: str) -> dict  # CPU | 0 MB GPU | ~0.6s
 # Canonical forms are NORTH definitions on IMGT numbering (SCALOP defaults scheme='imgt',
 #   definition='north') — the labels like "H1-13-A" only compare against other North assignments.
 
-execute_run_kasearch(sequences: list, chain="Heavy", species="Any", regions=["whole"], length_matched=[False], keep_best_n=10, database="/opig-shared/datasets/kasearch/oasdb_tiny_20230111", local_oas_path="/opig-shared/datasets/oas/unpaired/", n_jobs=None) -> dict  # CPU | 0 MB GPU | 1-4 min on tiny (scales with cores), far longer on small/full
+execute_run_kasearch(sequences: list, chain="Heavy", species="Any", regions=["whole"], length_matched=[False], keep_best_n=10, database=$KASEARCH_DB, local_oas_path=$OAS_UNPAIRED_PATH, n_jobs=None) -> dict  # CPU | 0 MB GPU | 1-4 min on tiny (scales with cores), far longer on small/full
 # Search OAS for similar antibodies. regions: ["whole"], ["cdrs"], ["cdr3"]
 # n_jobs: parallelises get_meta, which dominates runtime — the scan is ~16s regardless of DB size.
 #   Defaults to min(usable cores, 8).
-# Defaults read the local OPIG mirrors — get_meta does no network I/O.
+# database/local_oas_path default to $KASEARCH_DB / $OAS_UNPAIRED_PATH, else the OPIG
+#   mirrors — get_meta does no network I/O. Missing data returns which var to set.
+#   local_oas_path=None is explicit: query the live OAS web service instead.
 # DATABASES differ in COVERAGE, not just size — the default holds Human heavy chains ONLY:
 #   oasdb_tiny_20230111  248MB  10M   Heavy/Human only  <- DEFAULT
 #   oasdb_small_20230111 2.6GB  86M   Heavy: Camel/Human/Humanised/Mouse/Rabbit/Rat/Rhesus + Light

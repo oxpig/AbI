@@ -29,6 +29,33 @@ Or manually: `conda env create -f environment.yml`, `conda activate abagent`, th
 > (`/opig-shared/datasets/SAbBox/singularity/sabbox.sif`); without it these two tools
 > won't run. Every other tool works from the conda env alone.
 
+### Required data and model weights
+
+Model weights and OAS data are **not** in this repo — they are large and have their
+own upstream homes. Each is a one-time download.
+
+| Asset | Needed by | Get it from | Point the code at it |
+|---|---|---|---|
+| LICHEN weights (98 MB) | `run_lichen` | Zenodo [`doi:10.5281/zenodo.15917096`](https://doi.org/10.5281/zenodo.15917096) | save as `models/lichen_model_weights.pt`, or set `LICHEN_WEIGHTS=/path/to/model_weights.pt` |
+| Pre-aligned OAS database | `run_kasearch` | one of the tiers below | `KASEARCH_DB=/path/to/oasdb_dir` |
+| OAS study metadata CSVs | `run_kasearch` | <http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/> | `OAS_UNPAIRED_PATH=/path/to/unpaired/`, or pass `local_oas_path=None` to query the live OAS service |
+
+KA-Search database tiers differ in **coverage**, not just size — tiny holds human
+heavy chains only, so `species=` is inert and `chain="Light"` fails against it:
+
+- tiny, 10M seqs, 260 MB — <https://zenodo.org/record/7562025/files/OAS-aligned-tiny.tar>
+- small, 86M seqs, 2.8 GB — <https://zenodo.org/record/7562025/files/OAS-aligned-small.tar>
+- full, 2.4B seqs, 63 GB — <http://opig.stats.ox.ac.uk/webapps/ngsdb/kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar>
+
+Inside OPIG both variables can be left unset: they fall back to the shared mirrors.
+
+**Downloaded automatically on first use — nothing to do:** ABodyBuilder2 weights
+(from Zenodo) and AntiFold weights (541 MB, from `opig.stats.ox.ac.uk`, into
+`<site-packages>/models/model.pt`).
+
+**Bundled inside the pip packages — nothing to do:** AbLang, AbLang2, Humatch,
+Paragraph and ITsFlexible all ship their own weights.
+
 ## The optimization pipeline
 
 When you ask ABagent to optimize or humanize an antibody, it walks a fixed, gated

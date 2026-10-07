@@ -63,7 +63,7 @@ Only after the user has answered, state the final one-line plan and run.
 
 ## Database options (context for the question above)
 
-| Database | Path | Size | Notes |
+| Database | Path (under `$KASEARCH_DB`'s parent, or the OPIG mirror) | Size | Notes |
 |---|---|---|---|
 | tiny | `/opig-shared/datasets/kasearch/oasdb_tiny_20230111` | 10M (human heavy only) | Too thin for a real search, and has no light chains or non-human sequences — offer only for a quick human-heavy check. |
 | small | `/opig-shared/datasets/kasearch/oasdb_small_20230111` | 86M | The sensible default for real searches. |
@@ -71,6 +71,11 @@ Only after the user has answered, state the final one-line plan and run.
 
 Note the tiny default's limits when you present the options — don't just silently
 override it.
+
+Paths above are the shared OPIG mirrors, which are also the fallback defaults. A
+user outside OPIG sets `KASEARCH_DB` to their own pre-aligned OAS directory (see
+*Required data and model weights* in `README.md`); if it is missing, the tool says
+which variable to set.
 
 ## Region options (context for "Goal")
 
