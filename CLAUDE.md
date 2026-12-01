@@ -10,14 +10,14 @@ this file:
 | Name | Meaning | Default |
 |---|---|---|
 | `$AbAI_HOME` | repository root (the directory holding `CLAUDE.md` and `claude_agent.py`) | `git rev-parse --show-toplevel`, else the current directory |
-| `$AbAI_PYTHON` | the project interpreter | `$AbAI_HOME/venv/bin/python` |
+| `$AbAI_PYTHON` | the project interpreter | `$AbAI_HOME/.venv/bin/python` |
 | `$RUN_DIR` | this session's output directory | `$AbAI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
 
 Resolve the first two with:
 
 ```bash
 AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}"
+AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/.venv/bin/python}"
 ```
 
 **Shell state does not persist between Bash calls — only the working directory
@@ -92,7 +92,7 @@ Then verify the Python environment is healthy. If this fails, stop and tell the 
 
 ```bash
 AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-"${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}" -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
+"${AbAI_PYTHON:-$AbAI_HOME/.venv/bin/python}" -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
 ```
 
 ## Multi-Agent Architecture
