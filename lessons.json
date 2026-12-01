@@ -233,6 +233,102 @@
       "lesson": "ROOT CAUSE of the recurring 'underlying object has vanished': the wrapper's numba Cache.save_overload monkeypatch is applied in the PARENT process only, but n_jobs=-1 makes joblib spawn worker subprocesses that re-import numba unpatched, so the cache-save ReferenceError fires inside a worker. Call execute_run_space2 with n_jobs=1 (keeps all work in the patched parent) — 5 Fv structures cluster in ~25s, so the lost parallelism is cheap. n_jobs affects runtime only, never the cluster assignments.",
       "added": "2026-08-03",
       "confidence": "high"
+    },
+    {
+      "tool": "run_space2",
+      "lesson": "length_tolerance must be a numpy array (np.array([...])) — a Python list raises \"'<' not supported between instances of 'list' and 'int'\" inside SPACE2's check_param, which does any(tolerance < 1).",
+      "added": "2026-08-13",
+      "confidence": "high"
+    },
+    {
+      "tool": "humatch_classify",
+      "lesson": "Single mode REQUIRES both heavy and light - passing heavy alone raises \"Must provide either (heavy + light) or csv_file\". For humanness on one chain use run_humab (score_only=True), which accepts a single chain.",
+      "added": "2026-08-17",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_tap",
+      "lesson": "run_tap and run_humab shell out to `singularity exec` on sabbox.sif, so they CANNOT run inside abagent.sif - the image ships no container runtime, and the host apptainer cannot be bound in as a shim: it is linked against GLIBC_2.38 while abagent.sif is Debian 12 (glibc 2.36), and swapping the host libc in breaks the container's own loader (__tunable_is_initialized). Probed three ways 2026-08-17, all fail. Any containerised run must hold these two tools back and mark the affected cases environment-limited, not failed.",
+      "added": "2026-08-17",
+      "confidence": "high"
+    },
+    {
+      "tool": "humatch_humanise",
+      "lesson": "A Humatch CNN_P near 1.0 does not imply Hu-mAb agreement: a 22-edit humanise reaching CNN_P 0.963 still scored 0.165/0.72 on Hu-mAb's hv7 model. Always run run_humab score_only on the humanise OUTPUT, not just the parental.",
+      "added": "2026-08-19",
+      "confidence": "medium"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "Before treating a 0.0 Hu-mAb score as evidence of non-humanness, dump the per-V-gene `scores` dict — a genuinely low score and an absent model look identical in `best_score`. Hu-mAb does ship hv1-hv7 and kv1-kv6 models.",
+      "added": "2026-08-19",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "score_only=False seeded from a Humatch-humanised pair (vgene forced to Humatch's own call) composes well: +6H/+2L mutations cleared both Hu-mAb thresholds AND raised Humatch CNN_P 0.963 -> 0.990, adding no CDR or Vernier edits. ~8 min on CPU with no GPU.",
+      "added": "2026-08-19",
+      "confidence": "medium"
+    },
+    {
+      "tool": "run_tap",
+      "lesson": "The TAP PSH/PPC/PNC metrics are the CDR-vicinity fields (Patch_Hydrophob_CDR etc.), not the *_Total fields — reading the Total column overstates PSH by ~3x. SFvCSP tracks Net_Heavy_Fv_Charge x Net_Light_Fv_Charge.",
+      "added": "2026-08-19",
+      "confidence": "high"
+    },
+    {
+      "tool": "check_liabilities",
+      "lesson": "Deamidation (N[GST]) and Fragmentation (DP) rules are scoped to cdrs_verniers only, so framework NG/DP motifs are never counted - do not treat total_liabilities as a whole-sequence liability count.",
+      "added": "2026-09-03",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_scalop",
+      "lesson": "Canonical form is insensitive to side-chain identity within a loop: a W->M at the North CDR-H1 terminus left every candidate at H1-14-A, so an unchanged canonical call is not evidence that a CDR-region substitution is benign.",
+      "added": "2026-09-03",
+      "confidence": "medium"
+    },
+    {
+      "tool": "run_paragraph",
+      "lesson": "Paratope probability is near zero for buried CDR-scaffold residues (IMGT H39/H40 scored 0.02-0.15 while contacting 7-14 CDR residues at 0% rel. SASA), so a low Paragraph score rules out direct antigen contact but NOT indirect binding risk - pair it with a burial/CDR-contact calculation.",
+      "added": "2026-09-03",
+      "confidence": "high"
+    },
+    {
+      "tool": "anarci_number",
+      "lesson": "ANARCI can insert a spurious FR1 gap (seen at position 21 on murine kappa-2 chains), shifting all downstream numbering by one so the conserved Cys lands at L24 instead of L23; never compare two chains by numbering key without first validating the conserved anchors (H C22/W36/C92/W103, L C23/W35/C88/F98).",
+      "added": "2026-09-03",
+      "confidence": "medium"
+    },
+    {
+      "tool": "run_tap",
+      "lesson": "Batch mode (antibodies=[...]) and single mode (heavy=/light=) give SYSTEMATICALLY different Net Heavy Fv Charge for the identical sequence: measured NetH=-1 in all 3 batch entries vs -2/-3 across 5 single runs, flipping SFvCSP from -4 (green) to -8/-12 (amber). Batch mode reads green when single mode reads amber. Use single mode for any flag call that matters, and never compare a batch-derived flag against a single-derived one.",
+      "added": "2026-09-09",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_tap",
+      "lesson": "Patch_Hydrophob_Total varies by ~22 units (368-390) across repeat runs on an IDENTICAL sequence, because ABodyBuilder2 re-predicts the structure each call. Do not treat PSH differences smaller than ~25 between two variants as real without replicates.",
+      "added": "2026-09-09",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "The RF models are NOT in git (sabbox_local/ is gitignored) and the scratch copy has been wiped at least twice; the master copy is /opig-shared/users/ziv/ABagent/sabbox_local/data/humab_models (23 .pkl, 4.5 GB) — restore with rsync. /opig-shared/users/ziv/ABagent-backup is NOT a source: its humab_models has been empty since 2026-06-13.",
+      "added": "2026-09-24",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "The model set is 23 files (hv1-7, kv1-6, lv1-8, lv10, kappa_lambda_classifier_100) — there is NO lv9.pkl anywhere, so an IGLV9 lambda chain has no model and cannot be scored; the code comment at claude_agent.py:221 claiming lv1-10 is wrong.",
+      "added": "2026-09-24",
+      "confidence": "high"
+    },
+    {
+      "tool": "run_humab",
+      "lesson": "To tell restored weights from broken ones, score a known-human positive control (trastuzumab -> hv3 0.965, kv1 0.74): an all-zeros heavy is a legitimate murine result and looks identical to a failed model load.",
+      "added": "2026-09-24",
+      "confidence": "high"
     }
   ]
 }
