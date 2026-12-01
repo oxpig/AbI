@@ -9,6 +9,8 @@ import sys
 import uuid
 from pathlib import Path
 
+import shutil as _shutil
+
 import abai_config
 import abai_weights
 
@@ -245,27 +247,33 @@ def execute_check_availability() -> dict:
 
     Returns {tool: {"available": bool, "reason": str}}.
     """
-    import shutil as _shutil
-
     def missing(*asset_names):
         return [n for n in asset_names if abai_config.locate(n) is None]
 
     singularity = _shutil.which("singularity") or _shutil.which("apptainer")
     report = {}
 
-    for tool, assets in (("run_tap", ("sabbox_image",)),
-                         ("run_humab", ("sabbox_image", "humab_models"))):
-        absent = missing(*assets)
-        if not singularity:
-            report[tool] = {"available": False,
-                            "reason": "singularity/apptainer is not installed"}
-        elif absent:
-            report[tool] = {
-                "available": False,
-                "reason": f"missing {', '.join(absent)} (OPIG-internal, no public source)",
-            }
-        else:
-            report[tool] = {"available": True, "reason": ""}
+    # TAP is an ordinary dependency since it was open-sourced, so it needs no
+    # container and no OPIG-internal asset. Hu-mAb still does both.
+    tap_exe = _shutil.which("TAP") or os.path.join(_VENV_BIN, "TAP")
+    report["run_tap"] = (
+        {"available": True, "reason": ""} if os.path.exists(tap_exe)
+        else {"available": False,
+              "reason": "the tap-developability package is not installed; "
+                        "rebuild the environment with uv sync"}
+    )
+
+    absent = missing("sabbox_image", "humab_models")
+    if not singularity:
+        report["run_humab"] = {"available": False,
+                               "reason": "singularity/apptainer is not installed"}
+    elif absent:
+        report["run_humab"] = {
+            "available": False,
+            "reason": f"missing {', '.join(absent)} (OPIG-internal, no public source)",
+        }
+    else:
+        report["run_humab"] = {"available": True, "reason": ""}
 
     for tool, asset, hint in (
         ("run_kasearch", "kasearch_db",
@@ -1226,23 +1234,18 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
     Single mode: pass heavy + light.
     Batch mode: pass antibodies=[{"name": str, "heavy": str, "light": str}, ...].
     """
-    sing_env = os.environ.copy()
-    if os.path.isdir("/opt/host-libs"):
-        sing_env["LD_LIBRARY_PATH"] = "/opt/host-libs:" + sing_env.get("LD_LIBRARY_PATH", "")
-
-    try:
-        result = subprocess.run(["singularity", "--version"], capture_output=True, text=True, timeout=10, env=sing_env)
-        if result.returncode != 0:
-            return {"success": False, "error": f"Singularity not available: {result.stderr}"}
-    except FileNotFoundError:
-        return {"success": False, "error": "Singularity not installed"}
-    except Exception as e:
-        return {"success": False, "error": f"Singularity check failed: {e}"}
-
-    try:
-        sabbox_image = abai_config.require("sabbox_image")
-    except abai_config.MissingAsset as exc:
-        return abai_config.missing_asset_result(exc)
+    # TAP was open-sourced on 2026-12-01 (BSD-3-Clause,
+    # doi:10.5281/zenodo.24723397) and is now an ordinary dependency, so it
+    # runs here rather than inside the OPIG-internal SAbBox container. Its CLI
+    # takes the same flags the container's did.
+    tap_exe = _shutil.which("TAP") or os.path.join(_VENV_BIN, "TAP")
+    if not os.path.exists(tap_exe):
+        return {
+            "success": False,
+            "error": ("TAP is not installed in this environment. It comes from "
+                      "the `tap-developability` package; rebuild with "
+                      "`uv sync --extra gpu` (or --extra cpu)."),
+        }
 
     batch_mode = antibodies is not None
     if batch_mode:
@@ -1267,27 +1270,22 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
         if ncores is None:
             ncores = min(os.cpu_count() or 4, 4)
 
-        bind_args = ["--bind", f"{output_path.absolute()}:/output"]
-        tap_args = ["TAP", "--ncores", str(ncores), "--output", "/output"]
+        tap_args = [tap_exe, "--ncores", str(ncores),
+                    "--output", str(output_path.absolute())]
 
         if batch_mode:
             fasta_path = output_path / "tap_input.fasta"
             with open(fasta_path, "w") as fh:
                 for ab in antibodies:
                     fh.write(f">{ab['name']}\n{ab['heavy']}/{ab['light']}\n")
-            bind_args += ["--bind", f"{fasta_path.absolute()}:/input.fasta:ro"]
-            tap_args += ["--file", "/input.fasta"]
+            tap_args += ["--file", str(fasta_path.absolute())]
             timeout = max(300, 120 * len(antibodies))
         else:
             tap_args += ["--seq", f"{heavy}/{light}"]
             timeout = 300
 
         result = subprocess.run(
-            ["singularity", "exec", "--nv", "--containall"] + bind_args + [sabbox_image] + tap_args,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=sing_env,
+            tap_args, capture_output=True, text=True, timeout=timeout,
         )
 
         if result.returncode != 0:

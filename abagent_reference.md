@@ -4,7 +4,7 @@
 
 **Project directory:** `$AbAI_HOME` (see *Paths & Portability* in `CLAUDE.md`).
 Installed: Humatch, ANARCI, ANARCII, ImmuneBuilder, AntiFold, AbLang, AbLang2, LICHEN, p-IgGen, SPACE2, Paragraph, SCALOP, KA-Search, pandas, numpy.
-TAP runs via singularity at `/opig-shared/datasets/SAbBox/singularity/sabbox.sif`.
+TAP runs natively from the `tap-developability` package (BSD-3-Clause, open-sourced 2026-12-01). No container.
 
 ## Output Directory — DO THIS FIRST
 
@@ -63,8 +63,8 @@ execute_humatch_humanise(heavy=None, light=None, csv_file=None, heavy_col="heavy
 #   the framework-diversity lever — the same parental humanised to hv1 vs hv3 gave 27 residue
 #   differences, both landing on the requested gene at CNN_H ~0.998. Left None, Humatch picks.
 
-execute_run_humab(heavy=None, light=None, name="humab", score_only=True, vgene_h=None, vgene_l=None, threshold_h=None, threshold_l=None) -> dict  # runs in sabbox.sif (like TAP) | score ~15s | humanise: minutes (RF-based, scales with #mutations needed; slower without a free GPU)
-# Hu-mAb (Marks et al. 2021): per-V-gene Random-Forest humanness scoring + humanisation. Runs INSIDE the SAbBox container (same image as TAP); the RF models are bind-mounted from sabbox_local/data/humab_models — no venv install.
+execute_run_humab(heavy=None, light=None, name="humab", score_only=True, vgene_h=None, vgene_l=None, threshold_h=None, threshold_l=None) -> dict  # runs in sabbox.sif | score ~15s | humanise: minutes (RF-based, scales with #mutations needed; slower without a free GPU)
+# Hu-mAb (Marks et al. 2021): per-V-gene Random-Forest humanness scoring + humanisation. Runs INSIDE the SAbBox container (OPIG-internal; TAP no longer uses it); the RF models are bind-mounted from sabbox_local/data/humab_models — no venv install.
 # score_only=True (DEFAULT — the humanness CHECK): per chain -> {is_human, best_vgene, best_score, best_threshold, best_margin, scores:{vgene:{score,threshold,human,margin}}}. A chain is "human" to Hu-mAb if ANY V-gene score >= that V-gene's threshold. Heavy or light alone is allowed.
 # score_only=False (humanisation): iterative residue substitution -> humanised_heavy, humanised_light, mutations_h, mutations_l. vgene_h/vgene_l force a target V-gene RF model; threshold_h/threshold_l override the humanised-score thresholds. CDR-preserving (framework mutations only), like humatch_humanise.
 # In score mode the light-chain family (kappa/lambda) is decided from ANARCI and scored against that family's RF models; the returned family is in `light_family`. Humatch remains the humanness priority; Hu-mAb is the complementary second signal.

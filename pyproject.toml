@@ -3,11 +3,19 @@ name = "abagent"
 version = "0.1.0"
 description = "ABagent - OPIG antibody engineering assistant"
 readme = "README.md"
-requires-python = ">=3.10,<3.11"
+# TAP requires >=3.11. The PyG companion wheels have cp311 builds
+# for torch 2.7.1, so the move costs nothing elsewhere.
+requires-python = ">=3.11,<3.12"
 
 # Everything that is identical on GPU and CPU. The packages that differ
 # (torch, the PyG companion wheels, TensorFlow) live in the extras below.
 dependencies = [
+    # TAP, open-sourced 2026-12-01 (BSD-3-Clause, doi:10.5281/zenodo.24723397).
+    # Replaces the SAbBox Singularity image for developability assessment. It
+    # deliberately omits ANARCI, because the PyPI `anarci` is not an official
+    # release; we pin our own above, which is what every other tool here uses.
+    "tap-developability>=2.0.1",
+
     # The three packages install_extras.sh used to add with --no-deps. Their
     # contradictory pins are handled by override-dependencies below.
     "antifold==0.3.1",

@@ -89,11 +89,10 @@ The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
 
 ### What setup cannot get for you
 
-Two assets are OPIG-internal and have no public source:
+One asset is OPIG-internal and has no public source:
 
 | Asset | Blocks | Effect elsewhere |
 |---|---|---|
-| SAbBox Singularity image | `run_tap` | no developability assessment until TAP's open-source release |
 | Hu-mAb Random-Forest models | `run_humab` | none by default — humanness uses Humatch, and Hu-mAb is opt-in |
 
 Inside OPIG, point at the shared copies in `~/.config/abai/config.json` and both
@@ -102,7 +101,6 @@ work:
 ```json
 {
   "assets": {
-    "sabbox_image": "/opig-shared/datasets/SAbBox/singularity/sabbox.sif",
     "humab_models": "/path/to/humab_models"
   }
 }
@@ -209,7 +207,8 @@ CPU tools (fast, free-running): `anarci_number`, `check_liabilities`,
 `run_itsflexible`, `run_kasearch`, `ablang_restore`.
 GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap`,
 `run_antifold`, `ablang2_score`, `run_lichen`, `run_piggen`.
-`run_tap` and `run_humab` run inside the SAbBox singularity container.
+`run_humab` runs inside the OPIG-internal SAbBox singularity container.
+`run_tap` was open-sourced on 2026-12-01 and now runs natively, everywhere.
 
 Full signatures, VRAM/runtime, and usage notes are in `abagent_reference.md`.
 
