@@ -70,6 +70,35 @@ def capture(cmd, timeout=60):
 # Detection
 # ---------------------------------------------------------------------------
 
+def adopt_recorded_env():
+    """Point at an environment a previous setup recorded, if this path has none.
+
+    A plugin install builds into the plugin's data directory, but someone who
+    already ran setup from a checkout has a working environment somewhere else
+    and `config.json` records its interpreter. Without this, `--check` reports
+    that nothing is built while the skills -- which source `env.sh` -- happily
+    use that very interpreter, so the two halves of the same plugin disagree
+    and the user is told to build a second multi-GB environment they do not
+    need.
+
+    The recorded path is only adopted when the interpreter is actually there,
+    so a deleted checkout falls through to the honest "not built yet".
+    """
+    if VENV_PY.exists():
+        return None
+    path = Path.home() / ".config" / "abai" / "config.json"
+    try:
+        recorded = json.loads(path.read_text()).get("python")
+    except (OSError, ValueError):
+        return None
+    if not recorded or not Path(recorded).exists():
+        return None
+    # Not resolve(): a venv's bin/python is a symlink to the interpreter uv
+    # manages, and following it lands outside the environment entirely.
+    _set_env_dir(Path(recorded).parent.parent)
+    return VENV if VENV_PY.exists() else None
+
+
 def detect():
     found = {
         "os": platform.system(),
@@ -383,11 +412,20 @@ def main(argv=None):
     say("AbAI setup")
     say("=" * len("AbAI setup"))
 
+    # Only for --check: a build was asked to build HERE, and silently using
+    # another environment instead would skip the work the user requested.
+    adopted = adopt_recorded_env() if args.check else None
+
     found = detect()
     report_detection(found)
     extra = choose_extra(found, args.extra)
 
     if args.check:
+        if adopted:
+            say()
+            say(f"  Checking the environment recorded in config.json:")
+            say(f"    {adopted}")
+            say( "  (no environment at the path given, so the recorded one is used)")
         if not found["venv"]:
             say()
             say("No environment yet. Run `python3 abai_setup.py` to build it.")
