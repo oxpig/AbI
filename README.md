@@ -43,26 +43,14 @@ leave it running. You only ever do this once.
 
 **3. Then just ask.** For example, paste an antibody sequence and type:
 
-> What is this antibody?
+> Can you number this antibody with ANARCI?
 
 or
 
-> Humanize this antibody and give me 5 diverse candidates.
+> Can you check the score and humanize this antibody?
 
 If something looks wrong later, type `/abai:doctor` and it will tell you what
 is broken and how to fix it.
-
-### What you need
-
-The Claude Code app, an internet connection, and — while the repository is
-private — a GitHub account with access to it, signed in to git. You do **not**
-need conda, CUDA, or any knowledge of the command line, and you never run `git`
-yourself: Claude Code fetches AbAI for you.
-
-Python must be present. macOS and Linux have it already; on Windows you may be
-asked to install it once.
-
-If anything is missing, setup says so in plain language.
 
 ---
 
