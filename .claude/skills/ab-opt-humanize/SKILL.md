@@ -5,11 +5,12 @@ description: >-
   workflow, after input validation and before developability assessment. Use
   when the user asks to humanize an antibody, reduce immunogenicity, raise a
   CNN_P / humanness score, or generate human-germline framework variants, and
-  the chains have already been validated. Assesses humanness with BOTH Humatch
-  and Hu-mAb, humanizes chains that fail the agreement gate (humatch_humanise
-  plus run_humab), builds framework diversity across therapeutic V-gene
-  families, and writes the accepted humanized variants + gate evidence to
-  state.json["gates"]["humanize"].
+  the chains have already been validated. Scores humanness with Humatch,
+  confirms the acceptance threshold with the user, humanizes the chains that
+  fall below it, builds framework diversity across therapeutic V-gene families,
+  and writes the accepted variants + gate evidence to
+  state.json["gates"]["humanize"]. Hu-mAb is available as an optional second
+  opinion on explicit request.
 ---
 
 # Step 2 — Humanize
@@ -18,23 +19,41 @@ Second phase of the gated optimization workflow (spine in `abagent_reference.md`
 Framework-only by default — CDRs are preserved (Core Principle #1). Runs after
 `ab-opt-validate`, before `ab-opt-developability-fix`.
 
-**Assess humanness with BOTH tools — this is mandatory for the first humanization step.** Humatch is the priority signal; Hu-mAb is the required complementary second signal.
+**Humatch is the humanness tool.** It is the current model and the default for
+this phase; it decides, on its own, which chains need humanizing and which
+variants are accepted. Hu-mAb is older, OPIG-internal, and **off unless the user
+asks for it** — see *Optional: Hu-mAb* at the end.
 
-1. **`humatch_classify` (priority)** → CNN_H, CNN_L, CNN_P (0-1). Thresholds: <0.5 low, 0.5-0.8 moderate, >0.8 good, >0.9 excellent.
-2. **`run_humab` (score_only=True)** → per-V-gene Random-Forest humanness for each chain, with `is_human`, `best_vgene`, `best_score` vs its `best_threshold`. Hu-mAb calls a chain human when any V-gene clears its threshold.
+## Step 0 — fix the acceptance threshold
 
-**Acceptance gate — BOTH tools must agree the sequence is human. Humatch alone is NOT enough.**
-- **Both call it human** → accept (no humanization needed for that chain).
-- **They disagree** (one says human, the other not) → the sequence is **not** acceptable. Do **not** pass it on Humatch's score alone — keep humanizing.
-- **Both call it non-human** → humanize.
-- Light-chain kappa/lambda family from Hu-mAb is advisory only (see the tool NOTE) — do not switch kappa↔lambda on Hu-mAb's family call alone.
+Humatch returns CNN_H, CNN_L and CNN_P in 0–1. The bands are: <0.5 low,
+0.5–0.8 moderate, **>0.8 good**, >0.9 excellent.
 
-**Humanization when a chain fails the gate:**
-- Generate humanized candidates with **`humatch_humanise`** (priority) from the parental. This is the first-line humanizer.
-- **Hu-mAb refines the Humatch output, not the parental.** If Hu-mAb still flags the *Humatch-humanised* sequence, run **`run_humab(score_only=False)` on that Humatch-humanised chain** — NOT on the original parental. Hu-mAb polishes what Humatch already produced, so the two tools stay additive (Humatch first → Hu-mAb second) rather than producing two divergent independent humanizations of the parental. `humatch_humanise`/`run_humab` both modify framework regions to resemble human germline while preserving CDRs (especially CDR-H3); `vgene_h`/`vgene_l` can target a specific V-gene family (e.g. Hu-mAb's `best_vgene`).
-- **Re-score every humanized candidate with BOTH tools** and keep only those both tools now call human.
-- **If the Hu-mAb-refined output is better** (clears both tools / more human) → use it.
-- **If the Hu-mAb-refined output is not better**, and you need to stay close to parental → move on to the **next candidate that is closest to the parental** (fewest mutations vs parental) among those that pass both tools.
+Where the bar sits is a campaign decision, not a property of the tool, because
+it trades immunogenicity risk against distance from the parental. **It is the
+user's call — suggest, do not assume.**
+
+- `intake_config["humanness_threshold"]` already set → use it, and say which
+  value you are using in one line.
+- Not set → ask (AskUserQuestion), recommending **≥ 0.8 per chain**, which is
+  the "good" band and the usual working value. Offer ≥ 0.9 ("excellent": lower
+  immunogenicity risk, more mutations away from parental, more chance of
+  disturbing binding) as the stricter alternative. Write the answer to
+  `intake_config["humanness_threshold"]` so the rest of the run and the exit
+  gate use the same number.
+
+Judge **per chain** (CNN_H and CNN_L each), not on CNN_P alone, unless the user
+asks otherwise: a pair whose CNN_P clears the bar can still hide one weak chain.
+
+## Score and humanize
+
+1. **`humatch_classify`** on each chain → CNN_H, CNN_L, CNN_P.
+2. **At or above the threshold** → accept that chain; no humanization needed.
+3. **Below it** → humanize with **`humatch_humanise`** from the parental, then
+   re-score every candidate with `humatch_classify` and keep only those that now
+   clear the threshold.
+4. **Prefer the candidate closest to the parental** (fewest mutations vs
+   parental) among those that clear it.
 
 **Framework diversity — use multiple therapeutic V-gene families:**
 1. Run `humatch_humanise` with default settings (auto-selected V-gene)
@@ -42,7 +61,7 @@ Framework-only by default — CDRs are preserved (Core Principle #1). Runs after
    - Heavy: **hv1, hv3, hv4** (IGHV3 most frequent in therapeutics, then IGHV1, IGHV4; Jayaram et al. 2021 PNAS)
    - Light (kappa): **kv1, kv3** (IGKV1-39, IGKV3-11 are top therapeutic kappa genes)
    - Light (lambda): **lv1, lv3** (if original is lambda)
-3. Keep variants with CNN_P > 0.8
+3. Keep variants that clear the agreed threshold
 
 **The `default` (auto-selected V-gene) humanisation is always the closest to the parental sequence** — it makes the minimum framework edits needed to clear humanness while staying nearest to the input. When the user asks for variants close to the parental, work *harder* from the `default` seed (more diversity passes, more rescue attempts, multiple AbLang2 mask combinations) rather than jumping to hv1/hv3/hv4, which deliberately move further from parental for V-gene exploration. The explicit-target-gene runs are for diversity breadth, not close-to-parental selection.
 
@@ -53,6 +72,37 @@ spurious Cys at the FW4 C-terminus. Audit the humanized seed here — each chain
 must have exactly 2 cysteines (the C23–C104 disulfide), same as parental — not
 only later in diversity outputs.
 
+## Optional: Hu-mAb as a second opinion
+
+Run it **only when the user asks for it by name**, or when they ask for a
+humanness result corroborated by a second tool. Never on your own initiative,
+and never as a gate the user did not request.
+
+It needs the SAbBox container image and its Random-Forest models, both
+OPIG-internal with no public source, so outside OPIG it will simply be
+unavailable. Check before promising it:
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_check_availability; import json; print(json.dumps(execute_check_availability(), indent=2))"
+```
+
+If `run_humab.available` is false, say so in one line and continue with Humatch
+alone — this is expected outside OPIG, not a failure to recover from.
+
+When it is available and the user wants it:
+
+- **`run_humab(score_only=True)`** → per-V-gene Random-Forest humanness per
+  chain, with `is_human`, `best_vgene`, `best_score` vs its `best_threshold`.
+  A chain is human to Hu-mAb when any V-gene clears its threshold.
+- **Hu-mAb refines the Humatch output, not the parental.** If it flags a
+  *Humatch-humanised* chain, run `run_humab(score_only=False)` on that chain,
+  not on the original. The two stay additive (Humatch first, Hu-mAb second)
+  instead of producing two divergent humanizations of the parental.
+- **Use the Hu-mAb-refined output only if it is better** on Humatch's own score
+  while staying acceptably close to parental. Humatch remains the arbiter.
+- Light-chain kappa/lambda family from Hu-mAb is advisory only (see the tool
+  NOTE) — do not switch kappa↔lambda on Hu-mAb's family call alone.
+
 ## Exit gate
 
 Before returning to the spine (Step 3+4 developability-fix), confirm and write to
@@ -60,18 +110,34 @@ Before returning to the spine (Step 3+4 developability-fix), confirm and write t
 
 ```json
 "humanize": {
-  "assessed_both_tools": true,
-  "accepted_variants": [{"name": "hv1_kv1", "cnn_p": 0.9x, "humab_human_H": true, "humab_human_L": true, "muts_vs_parental": N}, ...],
-  "all_variants_pass_both_tools": true,
+  "gate": "humatch_cnn_per_chain",
+  "threshold": 0.8,
+  "threshold_set_by": "user",
+  "humab_used": false,
+  "accepted_variants": [{"name": "hv1_kv1", "cnn_h": 0.9x, "cnn_l": 0.9x, "cnn_p": 0.9x, "muts_vs_parental": N}, ...],
+  "all_variants_pass_threshold": true,
   "free_cys_audited": true,
-  "notes": "V-gene families covered; whether Hu-mAb humanized output was used"
+  "notes": "V-gene families covered"
 }
 ```
 
-Do NOT advance unless every kept variant passes BOTH Humatch and Hu-mAb, and the
-free-Cys audit is clean. At least the `default` (closest-to-parental) seed plus
-the requested V-gene breadth should be represented.
+Do NOT advance unless every kept variant clears the agreed threshold on both
+chains and the free-Cys audit is clean. At least the `default`
+(closest-to-parental) seed plus the requested V-gene breadth should be
+represented.
+
+**If Hu-mAb was run at the user's request**, add its result alongside — never in
+place of Humatch's, and never as a gate unless the user asked for one:
+
+```json
+  "humab_used": true,
+  "humab_role": "second opinion, requested by user",
+  "humab_agrees": true
+```
 
 Then hand back to the spine for the **Phase checkpoint** — present the summary +
 this gate object to the user and await approval — unless
 `intake_config["phase_checkpoints"] == false`.
+
+The checkpoint summary names the threshold that was applied, in one line, so the
+acceptance bar is visible rather than buried in the gate object.

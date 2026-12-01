@@ -233,6 +233,55 @@ _DEFAULT = object()
 
 
 
+def execute_check_availability() -> dict:
+    """Which optional tools can actually run on this machine.
+
+    Two tools need assets with no public source (the SAbBox image and the
+    Hu-mAb Random-Forest models), and two need datasets the user may not have
+    fetched. A phase that depends on one of them should ask here ONCE at its
+    start rather than discovering the gap halfway through a campaign, because
+    the answer changes what the phase is allowed to conclude -- see the
+    degraded humanness gate in the ab-opt-humanize skill.
+
+    Returns {tool: {"available": bool, "reason": str}}.
+    """
+    import shutil as _shutil
+
+    def missing(*asset_names):
+        return [n for n in asset_names if abai_config.locate(n) is None]
+
+    singularity = _shutil.which("singularity") or _shutil.which("apptainer")
+    report = {}
+
+    for tool, assets in (("run_tap", ("sabbox_image",)),
+                         ("run_humab", ("sabbox_image", "humab_models"))):
+        absent = missing(*assets)
+        if not singularity:
+            report[tool] = {"available": False,
+                            "reason": "singularity/apptainer is not installed"}
+        elif absent:
+            report[tool] = {
+                "available": False,
+                "reason": f"missing {', '.join(absent)} (OPIG-internal, no public source)",
+            }
+        else:
+            report[tool] = {"available": True, "reason": ""}
+
+    for tool, asset, hint in (
+        ("run_kasearch", "kasearch_db",
+         "run `python -m abai_config fetch kasearch_db --tier small`"),
+        ("run_lichen", "lichen_weights",
+         "run `python -m abai_config fetch lichen_weights`"),
+    ):
+        if abai_config.locate(asset) is None:
+            report[tool] = {"available": False, "reason": f"missing {asset}; {hint}"}
+        else:
+            report[tool] = {"available": True, "reason": ""}
+
+    report["success"] = True
+    return report
+
+
 def _ensure_weights(*names):
     """Preflight for tools whose packages download their own weights.
 

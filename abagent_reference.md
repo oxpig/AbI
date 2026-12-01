@@ -296,12 +296,14 @@ Restores INCOMPLETE chains; generates a missing chain if only one is given.
 **Gate:** `gates.validate` — both chains confirmed antibody, none INCOMPLETE. → then the **Phase checkpoint**.
 
 ### Step 2 — Humanize
-Load the **`ab-opt-humanize`** skill. Assess humanness with BOTH Humatch (priority)
-and Hu-mAb (required second signal); humanize chains that fail the both-tools
-agreement gate (Humatch first, then Hu-mAb refines the Humatch output — not the
-parental); build framework diversity across therapeutic V-gene families. Do NOT
-run liabilities or TAP yet. **Gate:** `gates.humanize` — every kept variant passes
-BOTH tools; free-Cys audit clean. → then the **Phase checkpoint**.
+Load the **`ab-opt-humanize`** skill. Score humanness with **Humatch** — the
+current model and the default for this phase. Confirm the acceptance threshold
+with the user (suggest CNN ≥ 0.8 per chain) rather than assuming one, humanize
+the chains below it, and build framework diversity across therapeutic V-gene
+families. **Hu-mAb is optional and off unless the user asks for it by name**; it
+is the older tool and needs OPIG-internal assets. Do NOT run liabilities or TAP
+yet. **Gate:** `gates.humanize` — every kept variant clears the agreed threshold
+on both chains; free-Cys audit clean. → then the **Phase checkpoint**.
 
 ### Steps 3-4 — Assess developability & fix
 Load the **`ab-opt-developability-fix`** skill. Run `run_tap` + `check_liabilities`
