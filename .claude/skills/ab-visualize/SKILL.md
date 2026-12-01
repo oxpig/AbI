@@ -30,7 +30,7 @@ and point at `/abai-setup` rather than guessing a path.
 ## Render
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abviz "$RUN_DIR" -o report.html
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report "$RUN_DIR" -o report.html
 ```
 
 The argument is a run directory **or** a single results CSV. Nothing keys off

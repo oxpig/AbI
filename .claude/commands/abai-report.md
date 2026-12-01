@@ -12,7 +12,7 @@ Load the `ab-visualize` skill and follow it. In short:
 
 ```bash
 . ~/.config/abai/env.sh
-PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abviz $ARGUMENTS -o report.html
+PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report $ARGUMENTS -o report.html
 ```
 
 **If `$ARGUMENTS` is empty**, do not guess. Ask what to render, offering:

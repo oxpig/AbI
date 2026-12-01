@@ -39,6 +39,14 @@ replacement_candidates.json
 pool_humatch_raw.json
 state.json
 
+# ---- Research material: lives on the `research` branch, not on main ----
+# Installing the plugin downloads all of main, and no shipped code imports
+# these. Kept out so an install carries only what it runs.
+benchmarks/
+data/
+supp/
+AbAI_campaign_records.zip
+
 # ---- Explicitly excluded by request ----
 space2_clusters_20260318_132611.csv
 run_abagent.sh

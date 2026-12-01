@@ -236,7 +236,13 @@ abagent_reference.md     tool catalog + Core Principles + the spine (always load
 CLAUDE.md                agent behavior: orchestrator / operators / critic / checkpoints
 claude_agent.py          tool backends (execute_* functions)
 humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
+abai_report/             the HTML report renderer (`python -m abai_report`, /abai:report)
 .claude/skills/          per-phase + standalone skills
 tests/                   skill-check + benchmark prompts
 outputs/                 run directories (state.json, results, structures, logs)
 ```
+
+The benchmark suite, datasets and supplementary results are on the
+[`research`](https://github.com/oxpig/AbAI/tree/research) branch. They are not
+on `main` because installing the plugin downloads all of `main`, and no code
+here imports them.

@@ -207,7 +207,7 @@ This is the last phase, so the run ends with something the user can actually
 look at and send on. Load **`ab-visualize`** and render:
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abviz "$RUN_DIR" -o report.html --roles roles.json
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report "$RUN_DIR" -o report.html --roles roles.json
 ```
 
 Pass `--roles roles.json` in structure-aware mode — without it the page loses
