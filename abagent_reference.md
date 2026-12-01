@@ -305,6 +305,13 @@ is the older tool and needs OPIG-internal assets. Do NOT run liabilities or TAP
 yet. **Gate:** `gates.humanize` — every kept variant clears the agreed threshold
 on both chains; free-Cys audit clean. → then the **Phase checkpoint**.
 
+### Any time — Visualise
+Load the **`ab-visualize`** skill to render a run as one self-contained
+`report.html`: candidate table, substitutions by structural risk, and the
+structures superposed on the parental. `ab-diversity-select` calls it at the end
+of every selection, so a completed run always has one. It discovers runs by
+schema rather than filename, so it also works on older runs in `outputs/`.
+
 ### Steps 3-4 — Assess developability & fix
 Load the **`ab-opt-developability-fix`** skill. Run `run_tap` + `check_liabilities`
 on each humanized variant, then fix in priority order: directed liability fixes →

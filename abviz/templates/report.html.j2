@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>abviz - {{ data.label }}</title>
+<style>
+  :root {
+    --bg: #ffffff; --panel: #f7f7f5; --line: #e2e0da;
+    --fg: #26251f; --fg2: #6b6a63; --fg3: #96958d;
+    --good: #3B6D11; --warn: #854F0B; --bad: #A32D2D;
+    --cdr: #378ADD;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); height: 100vh;
+         display: flex; flex-direction: column; overflow: hidden;
+         font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 13px 20px 11px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0 0 3px; font-size: 16px; font-weight: 600; }
+  .sub { color: var(--fg2); font-size: 12px; font-family: var(--mono); }
+  .legend { display: flex; flex-wrap: wrap; gap: 13px; align-items: center;
+            padding: 8px 20px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .legend span { display: flex; align-items: center; gap: 6px; color: var(--fg2); }
+  .sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .legend label { margin-left: auto; display: flex; align-items: center; gap: 6px;
+                  color: var(--fg); cursor: pointer; }
+  .wrap { display: grid; grid-template-columns: 320px minmax(0,1fr);
+          flex: 1; min-height: 0; }
+  .list { overflow-y: auto; border-right: 1px solid var(--line); }
+  .sort { padding: 7px 14px; border-bottom: 1px solid var(--line);
+          background: var(--panel); font-size: 11px; color: var(--fg2);
+          position: sticky; top: 0; z-index: 2; }
+  .sort select { font-size: 11px; font-family: inherit; margin-left: 5px; }
+  .row { padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: var(--panel); }
+  .row.on { background: #eaf1fb; box-shadow: inset 3px 0 0 var(--cdr); }
+  .row .nm { font-family: var(--mono); font-size: 12px; }
+  .row .meta { color: var(--fg3); font-size: 11px; margin-top: 2px; }
+  /* One fixed-width pip per risky substitution - never a percentage. A bar
+     normalised to each candidate's own substitution count made two candidates
+     with the same single risk look different, and made benign mutations read as
+     safety by shrinking the risky slice. */
+  .bars { display: inline-flex; gap: 3px; height: 7px; align-items: center;
+          vertical-align: middle; margin-right: 7px; }
+  .bars i { display: block; width: 7px; height: 7px; border-radius: 2px;
+            align-self: center; }
+  .bars .none-pip { width: auto; height: auto; font-size: 10px; color: var(--fg3);
+                    font-style: normal; background: none; align-self: center; }
+
+  /* Three stacked panels. Default: structure takes the slack. Clicking a panel
+     header expands that one and collapses the others to their header strip. */
+  .panels { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .panel { display: flex; flex-direction: column; min-height: 0;
+           border-bottom: 1px solid var(--line); }
+  .panel:last-child { border-bottom: 0; }
+  .phead { display: flex; align-items: center; gap: 8px; padding: 6px 14px;
+           background: var(--panel); cursor: pointer; user-select: none;
+           font-size: 11px; text-transform: uppercase; letter-spacing: .4px;
+           color: var(--fg2); flex: 0 0 auto; }
+  .phead:hover { background: #efeee9; }
+  .phead b { font-weight: 600; color: var(--fg); text-transform: none;
+             letter-spacing: 0; font-size: 12px; }
+  .phead .exp { margin-left: auto; color: var(--fg3); font-size: 11px; }
+  .pbody { overflow: auto; min-height: 0; flex: 1 1 auto; }
+  .panel[data-id="scores"]   { flex: 0 0 auto; }
+  .panel[data-id="struct"]   { flex: 1 1 auto; }
+  .panel[data-id="align"]    { flex: 0 0 auto; }
+  .panel[data-id="align"] .pbody { max-height: 150px; }
+  /* Expanded state: one panel gets everything, the others show only their head. */
+  .panels[data-exp] .panel { flex: 0 0 auto; }
+  .panels[data-exp] .pbody { display: none; }
+  .panels[data-exp] .panel.open { flex: 1 1 auto; }
+  .panels[data-exp] .panel.open .pbody { display: block; max-height: none; }
+
+  /* The all-variants score table is only for the expanded view; showing it
+     collapsed would push the structure and alignment panels off the screen. */
+  #scoreTable { display: none; }
+  .panels[data-exp="scores"] #scoreTable { display: block; }
+  .stats { display: flex; flex-wrap: wrap; }
+  .stat { padding: 7px 14px; border-right: 1px solid var(--line);
+          border-bottom: 1px solid var(--line); min-width: 92px; }
+  .stat b { display: block; font-size: 15px; font-weight: 600; font-family: var(--mono); }
+  .stat em { display: block; font-size: 10px; font-style: normal; color: var(--fg3);
+             text-transform: uppercase; letter-spacing: .3px; }
+  #view { width: 100%; height: 100%; position: relative; background: #fff; }
+
+  .aln { font-family: var(--mono); font-size: 11px; line-height: 1.45;
+         white-space: nowrap; padding: 6px 0 8px; }
+  .aln .lbl { display: inline-block; width: 118px; padding-left: 12px;
+              color: var(--fg2); position: sticky; left: 0; background: var(--bg); }
+  .aln .ruler { color: var(--fg3); }
+  .aln i { font-style: normal; display: inline-block; width: 8.2px; text-align: center;
+           cursor: pointer; }
+  .aln i.c { background: #dbe9fa; }
+  .aln i:hover { outline: 1px solid var(--fg2); }
+  .aln i.pick { outline: 2px solid var(--fg); outline-offset: -1px; }
+  .aln .diff { color: #fff; border-radius: 2px; font-weight: 700; }
+  .aln .rowline { margin: 1px 0; }
+  .aln .rowline.sel { background: #f4f8ff; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th { text-align: left; font-weight: 500; color: var(--fg2); padding: 4px 8px;
+       font-size: 11px; border-bottom: 1px solid var(--line); position: sticky;
+       top: 0; background: var(--panel); }
+  td { padding: 3px 8px; font-family: var(--mono); }
+  .pill { padding: 1px 7px; border-radius: 9px; font-size: 11px; color: #fff; }
+  .none { color: var(--fg3); font-family: inherit; padding: 12px 14px; }
+  .warn { padding: 7px 20px; background: #fdf6e3; color: #7a5c12;
+          font-size: 12px; border-bottom: 1px solid var(--line); }
+  /* TAP flags are CIRCLES, substitutions are SQUARES. They previously rendered as
+     identical 7px rounded squares, so a row read as one run of coloured blocks
+     that actually meant two unrelated things - and green meant "conservative
+     substitution" in one half and "TAP pass" in the other. Shape now carries the
+     distinction, and each group is labelled. vertical-align keeps them on one
+     optical line. */
+  .tap { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+         margin-right: 3px; vertical-align: middle; }
+  .mgrp { color: var(--fg3); font-size: 10px; margin-right: 3px;
+          text-transform: uppercase; letter-spacing: .3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>{{ data.label }}</h1>
+  <div class="sub">
+    {{ data.n_variants }} variants &middot; {{ data.n_structures }} structures &middot;
+    {{ data.n_inlined }} inlined
+    {%- if data.n_fitted %} &middot; {{ data.n_fitted }} superposed on
+      {{ data.parental_name }}{% endif %}
+    {%- if data.n_dropped %} &middot; {{ data.n_dropped }} omitted (size cap){% endif %}
+  </div>
+</header>
+
+<div class="legend">
+  {% for cat in data.order %}
+    <span><i class="sw" style="background: {{ data.colors[cat] }}"></i>{{ data.labels[cat] }}</span>
+  {% endfor %}
+  <span><i class="sw" style="background:#378ADD"></i>CDR loops (IMGT)</span>
+  <span style="border-left:1px solid var(--line); padding-left:13px">
+    <i class="sw" style="border-radius:50%; background:#639922"></i>
+    <i class="sw" style="border-radius:50%; background:#EF9F27"></i>
+    <i class="sw" style="border-radius:50%; background:#E24B4A"></i>
+    TAP flags (circles)</span>
+  {% if data.parental_pdb %}
+    <label>reference ({{ data.parental_name }})
+      <select id="overlay">
+        <option value="both">shown behind candidate</option>
+        <option value="ghost">shown as backbone trace</option>
+        <option value="only">shown alone</option>
+        <option value="off">hidden</option>
+      </select>
+    </label>
+  {% endif %}
+</div>
+
+{% for w in data.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
+{% if not data.parental_pdb %}
+  <div class="warn">No parental structure in this run - overlay and alignment unavailable.
+    Pass --parental &lt;pdb&gt;, or let the skill fold one with ABodyBuilder2.</div>
+{% endif %}
+
+<div class="wrap">
+  <div class="list">
+    <div class="sort">sort
+      <select id="sort">
+        <option value="risk">by structural risk (lowest first)</option>
+        <option value="CNN_P">by humanness (paired)</option>
+        <option value="CNN_H">by humanness (heavy)</option>
+        <option value="CNN_L">by humanness (light)</option>
+        <option value="ABB_confidence">by model confidence</option>
+        <option value="liab">by liability count</option>
+        <option value="mutations_from_original">by mutation count</option>
+        <option value="name">by name</option>
+      </select>
+    </div>
+    <div id="rows"></div>
+  </div>
+
+  <div class="panels" id="panels">
+    <div class="panel" data-id="scores">
+      <div class="phead"><b>Scores</b><span id="scoresName"></span>
+        <span class="exp">click to expand</span></div>
+      <div class="pbody"><div class="stats" id="stats"></div>
+        <div id="scoreTable"></div></div>
+    </div>
+    <div class="panel" data-id="struct">
+      <div class="phead"><b>Structure</b><span id="structName"></span>
+        <span class="exp">click to expand</span></div>
+      <div class="pbody"><div id="view"></div><div id="viewMsg" class="none"></div></div>
+    </div>
+    <div class="panel" data-id="align">
+      <div class="phead"><b>Alignment</b><span id="alnName"></span>
+        <span class="exp">click to expand</span></div>
+      <div class="pbody"><div class="aln" id="aln"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>{{ mol_js | safe }}</script>
+<script>
+const DATA = {{ data_json | safe }};
+const COLORS = DATA.colors, ORDER = DATA.order, SPECS = DATA.metric_specs;
+const ALN = DATA.align;
+// Must be an explicit residue-number array: 3Dmol does NOT parse a comma-joined
+// multi-range string like "27-38,56-65,105-117" - it silently matches only part
+// of it, which left most of the CDR atoms uncoloured.
+const CDR = DATA.cdr_ranges.reduce(
+  (acc, r) => { for (let i = r[0]; i <= r[1]; i++) acc.push(i); return acc; }, []);
+
+// Squares beyond this are summarised as "+N" so a heavily mutated candidate
+// cannot push the row's numbers off the panel.
+const MAX_PIPS = 20;
+const rowsEl = document.getElementById("rows");
+const statsEl = document.getElementById("stats");
+const tableEl = document.getElementById("scoreTable");
+const alnEl = document.getElementById("aln");
+const panelsEl = document.getElementById("panels");
+const overlayEl = document.getElementById("overlay");
+let order = DATA.variants.map((_, i) => i);
+let current = null, viewer = null;
+// Which 3Dmol model holds the candidate - the reference occupies 0 when shown,
+// so a residue selection has to name the right model or it hits the wrong chain.
+let candModelIdx = 0;
+
+const num = (v, k) => (v.metrics[k] && v.metrics[k].num !== null) ? v.metrics[k].num : null;
+
+function tint(spec, n) {
+  if (n === null || spec.good !== "high") return "";
+  return "color:" + (n >= DATA.humanness_good ? "var(--good)"
+                   : n < DATA.humanness_poor ? "var(--bad)" : "var(--warn)");
+}
+
+function bars(v) {
+  if (!v.has_risk) return "";
+  // One equal-sized square per substitution, worst category first. Counting
+  // squares gives the magnitude directly; the earlier percentage-width bar made
+  // one risk look smaller simply because the candidate carried more benign
+  // substitutions alongside it.
+  let pips = "", shown = 0, total = 0;
+  ORDER.forEach(c => { total += v.counts[c] || 0; });
+  ORDER.forEach(c => {
+    for (let k = 0; k < (v.counts[c] || 0); k++) {
+      if (shown >= MAX_PIPS) return;
+      pips += '<i style="background:' + COLORS[c] + '" title="' + DATA.labels[c] + '"></i>';
+      shown++;
+    }
+  });
+  if (total > shown) pips += '<i class="none-pip">+' + (total - shown) + "</i>";
+  if (!total) pips = '<i class="none-pip">none</i>';
+  return '<span class="mgrp">subs</span><div class="bars">' + pips + "</div>";
+}
+
+function tapDots(v) {
+  const map = { green: "#639922", amber: "#EF9F27", red: "#E24B4A" };
+  const flags = Object.entries(v.tap || {});
+  if (!flags.length) return "";
+  return '<span class="mgrp">tap</span>' + flags
+    .map(([k, f]) => '<i class="tap" title="' + k + ": " + f +
+         '" style="background:' + (map[f] || "#ccc") + '"></i>').join("") + " ";
+}
+
+function sortKey(mode) {
+  // structural_pipeline.py's selection key, same order and same direction:
+  //   (n_crit, crit_risk, risk_score, -CNN_P, mut)  ascending
+  // Ascending means the lowest-risk candidate leads - which is the one the
+  // pipeline would pick as its representative, so the report's first row and the
+  // pipeline's choice agree instead of sitting at opposite ends of the list.
+  if (mode === "risk") return (a, b) =>
+    (a.n_critical - b.n_critical) ||
+    (a.crit_risk - b.crit_risk) ||
+    (a.risk_score - b.risk_score) ||
+    ((num(b, "CNN_P") || 0) - (num(a, "CNN_P") || 0)) ||
+    ((num(a, "mutations_from_original") || 0) - (num(b, "mutations_from_original") || 0)) ||
+    a.name.localeCompare(b.name);
+  if (mode === "name") return (a, b) => a.name.localeCompare(b.name);
+  if (mode === "liab") {
+    const L = v => (num(v, "liabilities_H") || 0) + (num(v, "liabilities_L") || 0);
+    return (a, b) => L(a) - L(b);
+  }
+  const spec = SPECS.find(s => s.key === mode) || { good: "plain" };
+  const dir = spec.good === "high" ? -1 : 1;   // best first either way
+  return (a, b) => {
+    const x = num(a, mode), y = num(b, mode);
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return dir * (x - y);
+  };
+}
+
+function buildList() {
+  const mode = document.getElementById("sort").value;
+  // The reference scores zero risk by definition, and rows with no risk data
+  // score zero for want of data - either would otherwise head an ascending sort
+  // and push the actual candidates down. Both are pinned to the end in every
+  // mode, so the first row is always something you could pick.
+  const isCandidate = v => v.has_risk && v.name !== DATA.parental_name;
+  const cmp = sortKey(mode);
+  order = DATA.variants.map((_, i) => i).sort((i, j) => {
+    const a = DATA.variants[i], b = DATA.variants[j];
+    const ca = isCandidate(a), cb = isCandidate(b);
+    if (ca !== cb) return ca ? -1 : 1;
+    return cmp(a, b);
+  });
+  rowsEl.innerHTML = "";
+  order.forEach(i => {
+    const v = DATA.variants[i];
+    const row = document.createElement("div");
+    row.className = "row";
+    // Severity is the number the ranking actually uses, so show it rather than
+    // leaving the pips to imply magnitude on their own.
+    const crit = v.n_critical
+               ? v.n_critical + " risky-critical &middot; sev " + v.crit_risk
+               : (v.has_risk ? "no critical risk" : "no risk data");
+    const hp = num(v, "CNN_P");
+    // Single row: risk pips lead, then TAP flags, then the numbers. Risk is what
+    // the list is ranked on, so it reads first rather than sitting on its own
+    // line under a row of green TAP dots.
+    row.innerHTML =
+      '<div class="nm">' + v.name + (v.pdb ? "" : ' <span style="color:#c00">(no pdb)</span>') + "</div>" +
+      '<div class="meta">' + bars(v) + tapDots(v) + crit +
+        (hp !== null ? " &middot; hum " + hp.toFixed(2) : "") + "</div>";
+    row.onclick = () => select(i);
+    rowsEl.appendChild(row);
+  });
+  highlight();
+}
+
+function highlight() {
+  [...rowsEl.children].forEach((c, k) => c.classList.toggle("on", order[k] === current));
+}
+
+/* ---- panel 1: scores ---- */
+function scores(v) {
+  const tiles = [];
+  if (v.rmsd !== null && v.rmsd !== undefined)
+    tiles.push('<div class="stat"><em>fit to parental</em><b>' + v.rmsd + " &#8491;</b></div>");
+  tiles.push('<div class="stat"><em>risky-critical</em><b>' + v.n_critical + "</b></div>");
+  SPECS.forEach(s => {
+    const m = v.metrics[s.key];
+    if (!m) return;
+    const shown = m.num !== null ? (Math.abs(m.num) < 10 ? m.num.toFixed(3) : m.num) : m.raw;
+    tiles.push('<div class="stat"><em>' + s.label + '</em><b style="' + tint(s, m.num) +
+      '" title="' + s.tip + '">' + shown + "</b></div>");
+  });
+  statsEl.innerHTML = tiles.join("");
+
+  // Expanded view: every variant, so scores can be compared across the run.
+  const cols = SPECS.filter(s => DATA.variants.some(x => x.metrics[s.key]));
+  tableEl.innerHTML = "<table><thead><tr><th>name</th><th>risky-crit</th>" +
+    cols.map(s => "<th>" + s.label + "</th>").join("") + "</tr></thead><tbody>" +
+    order.map(i => {
+      const x = DATA.variants[i];
+      return "<tr" + (i === current ? ' style="background:#eaf1fb"' : "") + "><td>" + x.name +
+        "</td><td>" + x.n_critical + "</td>" +
+        cols.map(s => {
+          const m = x.metrics[s.key];
+          if (!m) return "<td>-</td>";
+          const shown = m.num !== null ? (Math.abs(m.num) < 10 ? m.num.toFixed(3) : m.num) : m.raw;
+          return '<td style="' + tint(s, m.num) + '">' + shown + "</td>";
+        }).join("") + "</tr>";
+    }).join("") + "</tbody></table>";
+}
+
+/* ---- panel 2: structure ---- */
+// The viewer is created once and its models swapped. Re-creating it per click
+// left the previous models alive, so opaque copies of the candidate stacked up
+// and buried the translucent reference underneath.
+function getViewer() {
+  if (!viewer) {
+    viewer = $3Dmol.createViewer(document.getElementById("view"),
+                                 { backgroundColor: "white" });
+  }
+  return viewer;
+}
+
+function draw(v, keepView) {
+  const msg = document.getElementById("viewMsg");
+  const mode = overlayEl ? overlayEl.value : "off";
+  const showRef = DATA.parental_pdb && mode !== "off";
+  const showCand = mode !== "only";
+
+  if (!v.pdb && !showRef) {
+    msg.textContent = "No structure inlined for " + v.name + ".";
+    msg.style.display = "block";
+    if (viewer) { viewer.removeAllModels(); viewer.render(); }
+    return;
+  }
+  msg.style.display = "none";
+
+  const vw = getViewer();
+  vw.removeAllModels();
+
+  let mi = 0;
+  if (showRef) {
+    vw.addModel(DATA.parental_pdb, "pdb");
+    // Reference and candidate sit at ~0.4 A RMSD, i.e. almost the same
+    // coordinates - a pale ghost is invisible under an opaque cartoon. A
+    // contrasting slate colour makes it read wherever the two diverge, and the
+    // trace mode drops it to a thin backbone so the candidate stays legible.
+    vw.setStyle({ model: 0 }, mode === "ghost"
+      ? { cartoon: { color: "#4A6FA5", style: "trace", thickness: 0.25, opacity: 0.95 } }
+      : { cartoon: { color: "#4A6FA5", opacity: showCand ? 0.55 : 1.0 } });
+
+    // The reference side chain at every risky position, in gray - the same trick
+    // case_substitutions.pml uses, so you can see what the mutation replaced
+    // rather than only what it became.
+    v.subs.filter(s => s.cat !== "other").forEach(s => {
+      vw.addStyle({ model: 0, chain: s.chain, resi: s.imgt },
+        { stick: { color: "#7d7a72", radius: 0.30 } });
+    });
+    mi = 1;
+  }
+
+  if (showCand && v.pdb) {
+    vw.addModel(v.pdb, "pdb");
+    vw.setStyle({ model: mi }, { cartoon: { color: "#d8d3c4" } });
+    vw.setStyle({ model: mi, resi: CDR }, { cartoon: { color: "#378ADD" } });
+    v.subs.forEach(s => {
+      vw.addStyle({ model: mi, chain: s.chain, resi: s.imgt },
+        { stick: { color: COLORS[s.cat], radius: s.cat === "other" ? 0.12 : 0.28 } });
+    });
+  }
+
+  candModelIdx = (showCand && v.pdb) ? mi : (showRef ? 0 : null);
+  // keepView is set when redrawing to apply a residue pick - re-zooming there
+  // would throw away the orientation the user just set by hand.
+  if (!keepView) vw.zoomTo();
+  vw.render();
+}
+
+/* ---- alignment letter -> structure residue ---- */
+function focusResidue(chain, imgt, labelText) {
+  if (current === null) return;
+  // Redraw first so the previous pick's stick and label are cleared rather than
+  // layered on top of each other - keeping the current camera.
+  draw(DATA.variants[current], true);
+  const vw = getViewer();
+  const sel = { chain: chain, resi: imgt };
+  if (candModelIdx !== null) sel.model = candModelIdx;
+  vw.addStyle(sel, { stick: { color: "#111111", radius: 0.36 } });
+  vw.addResLabels(sel, {
+    fontSize: 11, fontColor: "white",
+    backgroundColor: "black", backgroundOpacity: 0.75,
+  });
+  // Deliberately no zoomTo: clicking through the alignment should not keep
+  // yanking the camera around. The label and stick mark the position in place,
+  // and whatever orientation you set by hand is preserved.
+  vw.render();
+  document.getElementById("structName").textContent =
+    DATA.variants[current].name + "  -  " + labelText;
+}
+
+alnEl.addEventListener("click", e => {
+  const el = e.target.closest("i[data-ch]");
+  if (!el || el.textContent === "-") return;       // gaps have no residue
+  alnEl.querySelectorAll("i.pick").forEach(x => x.classList.remove("pick"));
+  // Mark the whole column so the same position is obvious in every row.
+  alnEl.querySelectorAll('i[data-ch="' + el.dataset.ch + '"][data-imgt="' +
+    el.dataset.imgt + '"][data-ins="' + el.dataset.ins + '"]')
+    .forEach(x => x.classList.add("pick"));
+  focusResidue(el.dataset.ch, parseInt(el.dataset.imgt, 10),
+               el.dataset.ch + el.dataset.imgt + el.dataset.ins + " " + el.textContent);
+});
+
+/* ---- panel 3: alignment ---- */
+function alnRow(name, seq, refSeq, catAt, selected) {
+  let out = '<div class="rowline' + (selected ? " sel" : "") + '"><span class="lbl">' +
+            name.slice(0, 15) + "</span>";
+  for (let k = 0; k < seq.length; k++) {
+    const col = ALN.columns[k], ch = seq[k];
+    const differs = refSeq && ch !== refSeq[k] && ch !== "-" && refSeq[k] !== "-";
+    // The IMGT position on each letter is the same key the structure selects on,
+    // so a click here maps straight onto a residue with no lookup table.
+    const at = ' data-ch="' + col.chain + '" data-imgt="' + col.imgt +
+               '" data-ins="' + col.ins + '" title="' + col.label + " " + ch + '"';
+    if (differs) {
+      const cat = catAt ? catAt[col.label] : null;
+      const bg = cat ? COLORS[cat] : "#9b978c";
+      out += '<i class="diff"' + at + ' style="background:' + bg + '">' + ch + "</i>";
+    } else {
+      out += '<i class="' + (col.cdr ? "c" : "") + '"' + at + ">" + ch + "</i>";
+    }
+  }
+  return out + "</div>";
+}
+
+function alignment(v) {
+  if (!ALN) { alnEl.innerHTML = '<div class="none">No structures - alignment unavailable.</div>'; return; }
+  const refName = DATA.parental_name;
+  const ref = ALN.rows[refName];
+  if (!ref) { alnEl.innerHTML = '<div class="none">No parental sequence.</div>'; return; }
+
+  // Ruler: chain letter at each boundary, IMGT number every 10 positions.
+  let ruler = '<div class="rowline ruler"><span class="lbl">IMGT</span>';
+  ALN.columns.forEach((c, k) => {
+    const mark = (c.imgt % 10 === 0 && c.ins === "") ? String(c.imgt).slice(-2, -1) || "|" : "";
+    ruler += "<i>" + (k === 0 || c.chain !== ALN.columns[k - 1].chain ? c.chain : (mark || "&middot;")) + "</i>";
+  });
+  ruler += "</div>";
+
+  const catAt = {};
+  v.subs.forEach(s => { catAt[s.chain + s.imgt + s.ins] = s.cat; });
+
+  let html = ruler + alnRow(refName + " (ref)", ref, null, null, false);
+  if (ALN.rows[v.name]) html += alnRow(v.name, ALN.rows[v.name], ref, catAt, true);
+
+  // When expanded, show every other candidate too.
+  if (panelsEl.dataset.exp === "align") {
+    order.forEach(i => {
+      const x = DATA.variants[i];
+      if (x.name === v.name || x.name === refName || !ALN.rows[x.name]) return;
+      const c = {}; x.subs.forEach(s => { c[s.chain + s.imgt + s.ins] = s.cat; });
+      html += alnRow(x.name, ALN.rows[x.name], ref, c, false);
+    });
+  }
+  alnEl.innerHTML = html;
+}
+
+/* ---- panel expand ---- */
+function togglePanel(id) {
+  const open = panelsEl.dataset.exp === id;
+  [...panelsEl.children].forEach(p => p.classList.toggle("open", !open && p.dataset.id === id));
+  if (open) delete panelsEl.dataset.exp; else panelsEl.dataset.exp = id;
+  [...panelsEl.querySelectorAll(".exp")].forEach(e => {
+    e.textContent = panelsEl.dataset.exp ? "click to restore" : "click to expand";
+  });
+  // 3Dmol sizes its canvas to the container, so it must be told the box changed.
+  if (viewer) { viewer.resize(); viewer.render(); }
+  if (current !== null) alignment(DATA.variants[current]);
+}
+[...panelsEl.querySelectorAll(".phead")].forEach(h => {
+  h.onclick = () => togglePanel(h.parentElement.dataset.id);
+});
+
+function select(i) {
+  current = i;
+  const v = DATA.variants[i];
+  highlight();
+  document.getElementById("scoresName").textContent = v.name;
+  document.getElementById("structName").textContent =
+    v.name + (v.rmsd != null ? "  -  " + v.rmsd + " A to parental" : "");
+  document.getElementById("alnName").textContent = v.name + " vs " + (DATA.parental_name || "ref");
+  scores(v);
+  draw(v);
+  alignment(v);
+}
+
+document.getElementById("sort").onchange = () => { buildList(); if (current !== null) scores(DATA.variants[current]); };
+if (overlayEl) overlayEl.onchange = () => { if (current !== null) draw(DATA.variants[current]); };
+
+buildList();
+if (order.length) select(order[0]);
+</script>
+</body>
+</html>

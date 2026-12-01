@@ -1,0 +1,93 @@
+---
+name: ab-visualize
+description: >-
+  Build a self-contained HTML report for an ABagent run: the candidate table
+  with humanness, TAP, liability and mutation columns, the substitutions marked
+  by structural risk, and a 3D viewer showing each candidate superposed on the
+  parental. Use when the user asks to see, visualise, plot or review candidates,
+  wants a report to send someone, asks "show me the structures" or "which
+  mutations are risky", or at the end of a selection run. Also use to look back
+  at an older run in outputs/ — it discovers runs by schema, so it works on runs
+  made before this skill existed. Read-only: it renders what a run produced and
+  changes nothing.
+---
+
+# Visualise a run
+
+Produces one `report.html` that opens anywhere — offline, emailed, or archived
+beside the run. 3Dmol.js, the PDB coordinates and the risk calls are all
+inlined; there is no server, no CDN and no PyMOL.
+
+**Before the first tool call in this skill**, load the paths:
+
+```bash
+. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+```
+
+If that file is missing, ABagent has not been set up on this machine: say so
+and point at `/abai-setup` rather than guessing a path.
+
+## Render
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abviz "$RUN_DIR" -o report.html
+```
+
+The argument is a run directory **or** a single results CSV. Nothing keys off
+filenames: a CSV counts as a variant table when it has a `name` column plus
+`VH`/`VL`, and the structure directory is whichever sibling holds the most PDBs
+matching those variants. That is why it works on old runs whose layouts differ.
+
+Useful flags, all optional:
+
+| Flag | When |
+|---|---|
+| `--list` | several tables in one run; shows them with variant and PDB counts |
+| `--roles roles.json` | point at a specific roles file from `ab-diversity-select` |
+| `--parental ref.pdb` | superpose onto a particular reference structure |
+| `--ref NAME` | name the reference variant, when it is not in `config.py` |
+| `--max-structures N` | default 40; above that, coordinates are dropped for the least risky and the page says so |
+
+## Read the output before reporting it
+
+The command prints what it could and could not do. Pass those on — they change
+how much the report is worth:
+
+- **`roles: none found`** → the risk colouring is off. The page still shows
+  candidates and structures, but nothing distinguishes a substitution at the
+  VH–VL interface from one on the surface. If `ab-diversity-select` ran
+  structurally, point `--roles` at its `roles.json` and render again.
+- **`no parental row found`** → differences have no baseline. Supply `--ref`.
+- **`N/M variants have no PDB`** → those rows appear in the table but cannot be
+  inspected in 3D. Say how many.
+- **several tables found** → it rendered the one with the most structures. If
+  that is not the one the user means, re-run against the CSV directly.
+
+## Tell the user what to look at
+
+Give them the path, then two or three sentences of substance — not a
+description of the page. What is worth saying:
+
+- Which candidates carry substitutions at the **VH–VL interface** or inside
+  **CDRs**, since those are the ones that risk binding.
+- Where humanness was bought with a large mutation count, visible as a high
+  CNN score beside a high mutation column.
+- Any candidate whose predicted model error is high enough that its structure
+  should not be over-read.
+
+Do not narrate the table. The user can sort it themselves.
+
+## Automatic use
+
+`ab-diversity-select` calls this at the end of a selection, so a run produces a
+report without being asked. Elsewhere, offer it rather than assuming: a user
+who asked a sequence question does not necessarily want a 3 MB file.
+
+## Why the structures are superposed
+
+ABodyBuilder2 folds every sequence independently, so two predicted Fvs come out
+in unrelated coordinate frames and overlaying them raw shows nothing but that
+fact. Each candidate is rigid-body fitted onto the parental on **framework CA
+atoms only** — including the CDRs would let a genuinely different loop drag the
+alignment and smear the difference across the whole domain. The reported RMSD is
+therefore how well the scaffolds agree, not how similar the loops are.

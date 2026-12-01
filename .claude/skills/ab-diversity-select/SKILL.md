@@ -201,6 +201,26 @@ A blanket *"PPC is clinical-acceptable"* is not sufficient. The justification mu
 
 When the user requests N candidates, return exactly N (ranked best-first). When no specific count is requested, provide at least 5 diverse candidates, ranked with rationale. Write the results CSV per the reference's Output Format.
 
+## Build the report (always, before the hand-off)
+
+This is the last phase, so the run ends with something the user can actually
+look at and send on. Load **`ab-visualize`** and render:
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abviz "$RUN_DIR" -o report.html --roles roles.json
+```
+
+Pass `--roles roles.json` in structure-aware mode — without it the page loses
+the risk colouring, which is most of why it is worth looking at. Add
+`--ref <parental name>` when `config.py` did not name one.
+
+Report what the command says it could not do (missing PDBs, no parental row)
+rather than presenting the report as complete. Then give the path and two or
+three sentences on what is worth looking at — `ab-visualize` says which.
+
+Do this even under `phase_checkpoints=false`: it produces a file, it does not
+pause for anyone.
+
 ## Exit gate
 
 This is the final phase. Before reporting to the user, confirm and write to
@@ -213,6 +233,7 @@ This is the final phase. Before reporting to the user, confirm and write to
   "requested_count": M,
   "amber_flags_justified": true,
   "all_finals_meet_baseline": true,
+  "report": "report.html",
   "notes": "why this axis; how the N were chosen; any amber flag retained and its per-candidate reason"
 }
 ```
