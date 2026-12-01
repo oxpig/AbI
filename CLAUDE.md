@@ -10,15 +10,21 @@ this file:
 | Name | Meaning | Default |
 |---|---|---|
 | `$AbAI_HOME` | repository root (the directory holding `CLAUDE.md` and `claude_agent.py`) | `git rev-parse --show-toplevel`, else the current directory |
-| `$AbAI_PYTHON` | the project interpreter | `$AbAI_HOME/.venv/bin/python` |
+| `$AbAI_PYTHON` | the project interpreter | `.venv/bin/python` beside the code, or wherever `abai_setup.py` built it |
 | `$RUN_DIR` | this session's output directory | `$AbAI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
 
 Resolve the first two with:
 
 ```bash
 AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+AbAI_PYTHON="${AbAI_PYTHON:-$(python3 -c 'import json,os,sys;p=os.path.expanduser("~/.config/abai/config.json");sys.stdout.write(json.load(open(p)).get("python","") if os.path.isfile(p) else "")' 2>/dev/null)}"
 AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/.venv/bin/python}"
 ```
+
+The config lookup matters when ABagent is installed as a Claude Code plugin:
+the environment is then built under `${CLAUDE_PLUGIN_DATA}` rather than beside
+the code, because the plugin's own directory is replaced on every update.
+`abai_setup.py` records the interpreter it built, so nothing has to guess.
 
 **Shell state does not persist between Bash calls — only the working directory
 does.** So each command block below re-establishes what it needs. To use a

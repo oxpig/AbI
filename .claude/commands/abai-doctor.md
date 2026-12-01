@@ -6,7 +6,7 @@ Diagnose this ABagent installation. Do NOT read `abagent_reference.md` or the
 phase skills — this is a maintenance task.
 
 ```bash
-cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && python3 abai_setup.py --check
+ABAI_ROOT="${CLAUDE_PLUGIN_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; ABAI_ENV="${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/venv}"; cd "$ABAI_ROOT" && python3 abai_setup.py --check ${ABAI_ENV:+--env-dir "$ABAI_ENV"}
 ```
 
 This changes nothing: it reports the environment, every asset, runs the smoke

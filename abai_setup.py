@@ -26,8 +26,20 @@ import sys
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent
-VENV = HOME / ".venv"
+
+# Where the environment is built. It defaults to .venv beside the code, but
+# must be settable: installed as a Claude Code plugin, the code lives in a
+# cache directory that is REPLACED on every plugin update, so an environment
+# built there would be orphaned the first time the plugin updates. The command
+# passes ${CLAUDE_PLUGIN_DATA}, which survives updates.
+VENV = Path(os.environ.get("ABAI_VENV") or (HOME / ".venv"))
 VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _set_env_dir(path):
+    global VENV, VENV_PY
+    VENV = Path(path).expanduser().resolve()
+    VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 def say(message=""):
     print(message, flush=True)
@@ -87,7 +99,7 @@ def report_detection(found):
     say(f"  gpu         {found['gpu'] or 'none detected'}")
     containers = [n for n in ("docker", "apptainer") if found[n]]
     say(f"  containers  {', '.join(containers) if containers else 'none'}")
-    say(f"  environment {'.venv present' if found['venv'] else 'not built yet'}")
+    say(f"  environment {VENV if found['venv'] else 'not built yet'}")
 
 
 def choose_extra(found, forced=None):
@@ -122,7 +134,8 @@ def sync_environment(found, extra):
     elif extra == "gpu" and not found["gpu"]:
         say("  WARNING: no GPU detected, but --extra gpu was requested.")
     say("  This downloads several GB the first time.")
-    done = run([found["uv"], "sync", "--extra", extra])
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(VENV))
+    done = run([found["uv"], "sync", "--extra", extra], env=env)
     if done.returncode != 0:
         say("  uv sync failed. Nothing else can run until it succeeds.")
         return False
@@ -150,6 +163,7 @@ def ensure_config():
                      "storage every node can see. Environment variables win "
                      "over anything here."),
         "cache_root": str(cache),
+        "python": str(VENV_PY),
         "assets": {},
     }, indent=2) + "\n")
     say(f"  config written: {path}")
@@ -317,10 +331,15 @@ def main(argv=None):
                         help="report only; install and download nothing")
     parser.add_argument("--extra", choices=["gpu", "cpu"],
                         help="force an environment instead of detecting")
+    parser.add_argument("--env-dir",
+                        help="where to build the environment "
+                             "(default: .venv beside this file)")
     parser.add_argument("--oas-tier", default="small",
                         choices=["tiny", "small", "full", "none"],
                         help="which OAS database to fetch (default: small)")
     args = parser.parse_args(argv)
+    if args.env_dir:
+        _set_env_dir(args.env_dir)
 
     say("ABagent setup")
     say("=" * 13)
