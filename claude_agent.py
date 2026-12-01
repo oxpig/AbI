@@ -9,6 +9,9 @@ import sys
 import uuid
 from pathlib import Path
 
+import abai_config
+import abai_weights
+
 # Ensure the active venv's bin/ is on PATH so subprocess-based tools resolve.
 # ANARCI shells out to `hmmscan` (HMMER); when claude_agent is run via the
 # venv's python directly (not an activated venv), bin/ is otherwise absent
@@ -209,36 +212,86 @@ def _run_anarci_and_parse(sequence, assign_germline=False):
 # CONFIGURATION
 # =============================================================================
 
-TAP_SINGULARITY_IMAGE = "/opig-shared/datasets/SAbBox/singularity/sabbox.sif"
 HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "humatch_wrapper.py")
 MEMORY_FILE = "antibody_memory.json"
-LICHEN_WEIGHTS = os.environ.get(
-    "LICHEN_WEIGHTS",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "lichen_model_weights.pt"),
-)
 
+# Large assets — model weights, container images, OAS data — are not shipped
+# with the repository. abai_config resolves each one at call time from its
+# environment variable, the config file, or the cache; see abai_config.ASSETS
+# for the full list and where each comes from.
+#
 # Hu-mAb (Marks et al., 2021) ships inside the SAbBox container (same image as
 # TAP) but its trained Random-Forest models are NOT baked in — the container
-# resolves them from <humab pkg>/dat, which is empty. We keep the .pkl models on
-# disk and bind-mount them into that path at run time. Directory must contain
-# hv1-7.pkl, kv1-6.pkl, lv1-10.pkl and kappa_lambda_classifier_100.pkl.
-HUMAB_MODELS_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "sabbox_local", "data", "humab_models"
-)
+# resolves them from <humab pkg>/dat, which is empty. The .pkl models live on
+# disk and are bind-mounted into that path at run time. That directory must
+# hold hv1-7.pkl, kv1-6.pkl, lv1-10.pkl and kappa_lambda_classifier_100.pkl.
 HUMAB_DAT_IN_CONTAINER = "/sabdab-sabpred/code/lib/python/humab/dat"
-
-# OAS / KA-Search data is not shipped (260 MB - 63 GB). Env vars win; otherwise the
-# shared OPIG mirrors. See "Required data and model weights" in README.md.
-KASEARCH_DB = os.environ.get(
-    "KASEARCH_DB", "/opig-shared/datasets/kasearch/oasdb_tiny_20230111"
-)
-OAS_UNPAIRED_PATH = os.environ.get(
-    "OAS_UNPAIRED_PATH", "/opig-shared/datasets/oas/unpaired/"
-)
 
 # Must be distinct from None: local_oas_path=None explicitly means "use the live
 # OAS web service", so None cannot double as "the caller said nothing".
 _DEFAULT = object()
+
+
+
+def execute_check_availability() -> dict:
+    """Which optional tools can actually run on this machine.
+
+    Two tools need assets with no public source (the SAbBox image and the
+    Hu-mAb Random-Forest models), and two need datasets the user may not have
+    fetched. A phase that depends on one of them should ask here ONCE at its
+    start rather than discovering the gap halfway through a campaign, because
+    the answer changes what the phase is allowed to conclude -- see the
+    degraded humanness gate in the ab-opt-humanize skill.
+
+    Returns {tool: {"available": bool, "reason": str}}.
+    """
+    import shutil as _shutil
+
+    def missing(*asset_names):
+        return [n for n in asset_names if abai_config.locate(n) is None]
+
+    singularity = _shutil.which("singularity") or _shutil.which("apptainer")
+    report = {}
+
+    for tool, assets in (("run_tap", ("sabbox_image",)),
+                         ("run_humab", ("sabbox_image", "humab_models"))):
+        absent = missing(*assets)
+        if not singularity:
+            report[tool] = {"available": False,
+                            "reason": "singularity/apptainer is not installed"}
+        elif absent:
+            report[tool] = {
+                "available": False,
+                "reason": f"missing {', '.join(absent)} (OPIG-internal, no public source)",
+            }
+        else:
+            report[tool] = {"available": True, "reason": ""}
+
+    for tool, asset, hint in (
+        ("run_kasearch", "kasearch_db",
+         "run `python -m abai_config fetch kasearch_db --tier small`"),
+        ("run_lichen", "lichen_weights",
+         "run `python -m abai_config fetch lichen_weights`"),
+    ):
+        if abai_config.locate(asset) is None:
+            report[tool] = {"available": False, "reason": f"missing {asset}; {hint}"}
+        else:
+            report[tool] = {"available": True, "reason": ""}
+
+    report["success"] = True
+    return report
+
+
+def _ensure_weights(*names):
+    """Preflight for tools whose packages download their own weights.
+
+    Re-links from the cache when `uv sync` wiped site-packages (instant,
+    offline) and otherwise fails immediately with a message naming the fetch
+    command. Without this the failure is a multi-minute connection timeout
+    inside an already-queued job.
+    """
+    absent = abai_weights.ensure(names)
+    return abai_weights.absent_result(absent) if absent else None
 
 
 # =============================================================================
@@ -558,6 +611,10 @@ def _parse_mean_bfactor(pdb_file: str) -> float:
 def execute_predict_structure(heavy: str = None, light: str = None, output_name: str = None,
                                antibodies: list = None) -> dict:
     """Execute ABodyBuilder2 to predict antibody structure. Supports single or batch mode."""
+
+    _w = _ensure_weights("abodybuilder2")
+    if _w:
+        return _w
 
     # Batch mode: list of antibodies (uses Python API for efficiency)
     if antibodies:
@@ -1182,8 +1239,10 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
     except Exception as e:
         return {"success": False, "error": f"Singularity check failed: {e}"}
 
-    if not os.path.exists(TAP_SINGULARITY_IMAGE):
-        return {"success": False, "error": f"TAP Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
+    try:
+        sabbox_image = abai_config.require("sabbox_image")
+    except abai_config.MissingAsset as exc:
+        return abai_config.missing_asset_result(exc)
 
     batch_mode = antibodies is not None
     if batch_mode:
@@ -1224,7 +1283,7 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
             timeout = 300
 
         result = subprocess.run(
-            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + tap_args,
+            ["singularity", "exec", "--nv", "--containall"] + bind_args + [sabbox_image] + tap_args,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -1405,12 +1464,11 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
     except Exception as e:
         return {"success": False, "error": f"Singularity check failed: {e}"}
 
-    if not os.path.exists(TAP_SINGULARITY_IMAGE):
-        return {"success": False, "error": f"SAbBox Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
-    if not os.path.isdir(HUMAB_MODELS_DIR):
-        return {"success": False, "error": f"Hu-mAb models directory not found at {HUMAB_MODELS_DIR}"}
-    if not os.path.exists(os.path.join(HUMAB_MODELS_DIR, "hv1.pkl")):
-        return {"success": False, "error": f"Hu-mAb RF models (e.g. hv1.pkl) missing in {HUMAB_MODELS_DIR}"}
+    try:
+        sabbox_image = abai_config.require("sabbox_image")
+        humab_models_dir = abai_config.require("humab_models")
+    except abai_config.MissingAsset as exc:
+        return abai_config.missing_asset_result(exc)
 
     # Sanitise the run name so it can't escape the output dir.
     safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name) or "humab"
@@ -1421,7 +1479,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         output_path.mkdir(exist_ok=True, parents=True)
 
         bind_args = [
-            "--bind", f"{os.path.abspath(HUMAB_MODELS_DIR)}:{HUMAB_DAT_IN_CONTAINER}:ro",
+            "--bind", f"{os.path.abspath(humab_models_dir)}:{HUMAB_DAT_IN_CONTAINER}:ro",
             "--bind", f"{output_path.absolute()}:/output",
         ]
 
@@ -1442,7 +1500,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
             timeout = 180
             result = subprocess.run(
                 ["singularity", "exec", "--nv", "--containall"] + bind_args
-                + [TAP_SINGULARITY_IMAGE, "python", "/output/_humab_score_direct.py"],
+                + [sabbox_image, "python", "/output/_humab_score_direct.py"],
                 capture_output=True, text=True, timeout=timeout, env=sing_env,
             )
             if result.returncode != 0:
@@ -1485,7 +1543,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         timeout = 1800
 
         result = subprocess.run(
-            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + humab_args,
+            ["singularity", "exec", "--nv", "--containall"] + bind_args + [sabbox_image] + humab_args,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -1564,6 +1622,10 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
         from datetime import datetime
         output_dir = f"antifold_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        _w = _ensure_weights("antifold")
+        if _w:
+            return _w
 
         seed = random.randrange(1, 2 ** 31 - 1) if seed is None else int(seed)
 
@@ -1679,6 +1741,9 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
         import torch as _torch
         if device is None:
             device = 'cuda' if _torch.cuda.is_available() else 'cpu'
+        _w = _ensure_weights("ablang1-" + ("heavy" if chain_type.lower() == "heavy" else "light"))
+        if _w:
+            return _w
         model = ablang.pretrained(chain_type.lower(), device=device)
         model.freeze()
 
@@ -1814,6 +1879,9 @@ def execute_ablang2_score(heavy: str = None, light: str = None, mask_positions_h
         except Exception:
             _device = 'cpu'
 
+        _w = _ensure_weights("ablang2-paired")
+        if _w:
+            return _w
         model = ablang2.pretrained(model_to_use='ablang2-paired', random_init=False, ncpu=1, device=_device)
 
         has_masks = bool(mask_positions_heavy) or bool(mask_positions_light)
@@ -1969,11 +2037,11 @@ def _load_lichen(cpu: bool = False, ncpu: int = -1):
 
     from lichen import LICHEN
 
-    if not os.path.exists(LICHEN_WEIGHTS):
-        return None, {"success": False,
-                      "error": f"LICHEN model weights not found at {LICHEN_WEIGHTS}. "
-                               "Download from Zenodo: doi:10.5281/zenodo.15917096"}
-    return LICHEN(LICHEN_WEIGHTS, cpu=cpu, ncpu=ncpu), None
+    try:
+        weights = abai_config.require("lichen_weights")
+    except abai_config.MissingAsset as exc:
+        return None, abai_config.missing_asset_result(exc)
+    return LICHEN(weights, cpu=cpu, ncpu=ncpu), None
 
 
 def _lichen_sequences(result):
@@ -2690,7 +2758,26 @@ def execute_run_itsflexible(
             "resi_end": int(resi_end),
         }]).to_csv(input_csv, index=True)
 
-        classify(infile=input_csv, outfile=output_csv, predictor=predictor, accelerator="auto")
+        # PyTorch 2.6 flipped torch.load's `weights_only` default to True, and
+        # ITsFlexible's checkpoint stores a pytorch_lightning EarlyStopping
+        # object that the restricted unpickler refuses to rebuild. That
+        # checkpoint ships inside the ITsFlexible package at the commit pinned
+        # in pyproject.toml, so it is exactly as trusted as the code loading
+        # it. Restore the pre-2.6 behaviour for the duration of this call only.
+        import torch
+        _torch_load = torch.load
+
+        def _load_allowing_full_pickle(*args, **kwargs):
+            # Forced, not setdefault: pytorch_lightning passes weights_only
+            # explicitly, so a default would never be consulted.
+            kwargs["weights_only"] = False
+            return _torch_load(*args, **kwargs)
+
+        torch.load = _load_allowing_full_pickle
+        try:
+            classify(infile=input_csv, outfile=output_csv, predictor=predictor, accelerator="auto")
+        finally:
+            torch.load = _torch_load
 
         df = pd.read_csv(output_csv, index_col=0)
         score = float(df["preds"].iloc[0])
@@ -2805,10 +2892,11 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
                          n_jobs: int = None) -> dict:
     """Search OAS database for similar antibody sequences using KA-Search.
 
-    Defaults come from $KASEARCH_DB / $OAS_UNPAIRED_PATH, else the shared OPIG
-    mirrors:
-      database        — pre-aligned OAS slice (tiny by default; swap to
-                        oasdb_small_20230111 or oasdb_20230111 for wider search)
+    Both paths are resolved by abai_config (environment variable, then the
+    config file, then the cache):
+      database        — pre-aligned OAS slice. The tiers differ in coverage,
+                        not just size: tiny holds human heavy chains only, so
+                        species= is inert against it and chain="Light" fails.
       local_oas_path  — per-study OAS CSVs used by get_meta(); pointing at the
                         shared mirror avoids HTTP 404s when studies have been
                         retired on the live OAS server. Pass None to fall back
@@ -2819,26 +2907,27 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
     try:
         from kasearch import EasySearch
 
-        if database is _DEFAULT:
-            database = KASEARCH_DB
-        if local_oas_path is _DEFAULT:
-            local_oas_path = OAS_UNPAIRED_PATH
+        try:
+            # _DEFAULT means the caller said nothing, so resolve it. An
+            # explicit local_oas_path=None means "use the live OAS web
+            # service" and must survive untouched.
+            if database is _DEFAULT:
+                database = abai_config.require("kasearch_db")
+            if local_oas_path is _DEFAULT:
+                # Optional: without a local mirror, KA-Search queries the live
+                # OAS web service. That works, but returns 404s for studies
+                # that have since been retired, so a mirror is preferred when
+                # one is configured.
+                local_oas_path = abai_config.locate("oas_unpaired")
+        except abai_config.MissingAsset as exc:
+            return abai_config.missing_asset_result(exc)
 
         if not os.path.exists(database):
             return {"success": False,
-                    "error": f"KA-Search database not found at {database}. Set $KASEARCH_DB to a "
-                             "pre-aligned OAS directory, or download one (they differ in coverage, "
-                             "not just size): tiny 260MB "
-                             "https://zenodo.org/record/7562025/files/OAS-aligned-tiny.tar | small "
-                             "2.8GB https://zenodo.org/record/7562025/files/OAS-aligned-small.tar | "
-                             "full 63GB http://opig.stats.ox.ac.uk/webapps/ngsdb/"
-                             "kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar"}
+                    "error": f"KA-Search database not found at {database}."}
         if local_oas_path is not None and not os.path.exists(local_oas_path):
             return {"success": False,
-                    "error": f"OAS study metadata not found at {local_oas_path}. Set "
-                             "$OAS_UNPAIRED_PATH to a local mirror of "
-                             "http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/, or pass "
-                             "local_oas_path=None to query the live OAS web service instead."}
+                    "error": f"OAS study metadata not found at {local_oas_path}."}
 
         if regions is None:
             regions = ["whole"]

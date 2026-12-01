@@ -6,55 +6,144 @@ antibody engineering tools — for **optimization** (humanization + developabili
 it in natural language; it runs the tools, interprets the results, and (for
 optimization) walks a gated, user-checkpointed pipeline.
 
-> **Scope:** this is a research project wired to the OPIG cluster. Tool paths,
-> the venv, and the shared datasets are absolute paths under `/scratch/.../ABagent`
-> and `/opig-shared/...`. It runs as-is on that cluster; elsewhere the tools and
-> datasets won't be present.
+## Start here — you do not need to know how to code
 
-`CLAUDE.md` = agent behavior. `abagent_reference.md` = tools + Core Principles + the
-optimization spine. `.claude/skills/` = per-phase and standalone procedures.
+ABagent runs inside the **Claude Code app**. You type what you want in ordinary
+English; it runs the scientific tools for you.
 
-## Environment setup
+**1. Open the Claude Code app and pick a folder.** Any folder will do — your
+Documents folder is fine. ABagent will keep its results there. You are not
+expected to put anything in it yourself.
 
-```bash
-bash setup_env.sh            # creates conda env "abagent"
-conda activate abagent
+**2. Type these three lines, one at a time**, into the message box, pressing
+Enter after each and waiting for it to finish:
+
+```
+/plugin marketplace add oxpig/AbAI
 ```
 
-Or manually: `conda env create -f environment.yml`, `conda activate abagent`, then
-`bash install_extras.sh` (installs antifold, biopandas, and ITsFlexible with
-`--no-deps` — required because their pins conflict with the rest of the stack).
+```
+/plugin install abai@oxpig
+```
 
-> **Note:** `run_tap` and `run_humab` need the OPIG-internal SAbBox Singularity image
-> (`/opig-shared/datasets/SAbBox/singularity/sabbox.sif`); without it these two tools
-> won't run. Every other tool works from the conda env alone.
+```
+/abai:setup
+```
 
-### Required data and model weights
+The third one does the real work: it looks at your computer, installs the right
+version of everything, downloads the scientific models, tests them, and tells
+you what your machine can do. **It takes a while and downloads several GB** —
+leave it running. You only ever do this once.
 
-Model weights and OAS data are **not** in this repo — they are large and have their
-own upstream homes. Each is a one-time download.
+**3. Then just ask.** For example, paste an antibody sequence and type:
 
-| Asset | Needed by | Get it from | Point the code at it |
-|---|---|---|---|
-| LICHEN weights (98 MB) | `run_lichen` | Zenodo [`doi:10.5281/zenodo.15917096`](https://doi.org/10.5281/zenodo.15917096) | save as `models/lichen_model_weights.pt`, or set `LICHEN_WEIGHTS=/path/to/model_weights.pt` |
-| Pre-aligned OAS database | `run_kasearch` | one of the tiers below | `KASEARCH_DB=/path/to/oasdb_dir` |
-| OAS study metadata CSVs | `run_kasearch` | <http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/> | `OAS_UNPAIRED_PATH=/path/to/unpaired/`, or pass `local_oas_path=None` to query the live OAS service |
+> What is this antibody?
 
-KA-Search database tiers differ in **coverage**, not just size — tiny holds human
-heavy chains only, so `species=` is inert and `chain="Light"` fails against it:
+or
 
-- tiny, 10M seqs, 260 MB — <https://zenodo.org/record/7562025/files/OAS-aligned-tiny.tar>
-- small, 86M seqs, 2.8 GB — <https://zenodo.org/record/7562025/files/OAS-aligned-small.tar>
-- full, 2.4B seqs, 63 GB — <http://opig.stats.ox.ac.uk/webapps/ngsdb/kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar>
+> Humanize this antibody and give me 5 diverse candidates.
 
-Inside OPIG both variables can be left unset: they fall back to the shared mirrors.
+If something looks wrong later, type `/abai:doctor` and it will tell you what
+is broken and how to fix it.
 
-**Downloaded automatically on first use — nothing to do:** ABodyBuilder2 weights
-(from Zenodo) and AntiFold weights (541 MB, from `opig.stats.ox.ac.uk`, into
-`<site-packages>/models/model.pt`).
+### What you need
 
-**Bundled inside the pip packages — nothing to do:** AbLang, AbLang2, Humatch,
-Paragraph and ITsFlexible all ship their own weights.
+Only the Claude Code app and an internet connection. You do **not** need a
+GitHub account, git, conda, or any knowledge of the command line. If your
+computer is missing something setup needs, it says so in plain language.
+
+One exception worth knowing: Python must be present. macOS and Linux have it
+already. On Windows you may be asked to install it once.
+
+---
+
+## For developers
+
+`CLAUDE.md` = agent behavior. `abagent_reference.md` = tools + Core Principles +
+the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
+
+### Install from a clone
+
+If you would rather have the files yourself, or you want to change them:
+
+```bash
+git clone https://github.com/oxpig/AbAI.git && cd AbAI
+```
+
+Then `/abai-setup` inside Claude Code, or without Claude Code at all:
+
+```bash
+python3 abai_setup.py
+```
+
+Setup detects the machine, builds the GPU or the CPU environment accordingly,
+downloads every model weight and dataset that has a public source, verifies the
+result by running real tools, and prints what this machine can and cannot do.
+
+The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
+1.5 GB of model weights, and 2.8 GB for the OAS database. Useful flags:
+
+| Flag | Why |
+|---|---|
+| `--check` | report only, change nothing. Also `/abai-doctor` |
+| `--extra cpu` | force the CPU environment on a machine that has a GPU |
+| `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `small`) |
+| `--env-dir PATH` | build the environment somewhere other than `.venv` |
+
+### What setup cannot get for you
+
+Two assets are OPIG-internal and have no public source:
+
+| Asset | Blocks | Effect elsewhere |
+|---|---|---|
+| SAbBox Singularity image | `run_tap` | no developability assessment until TAP's open-source release |
+| Hu-mAb Random-Forest models | `run_humab` | none by default — humanness uses Humatch, and Hu-mAb is opt-in |
+
+Inside OPIG, point at the shared copies in `~/.config/abai/config.json` and both
+work:
+
+```json
+{
+  "assets": {
+    "sabbox_image": "/opig-shared/datasets/SAbBox/singularity/sabbox.sif",
+    "humab_models": "/path/to/humab_models"
+  }
+}
+```
+
+Environment variables (`SABBOX_IMAGE`, `HUMAB_MODELS`, `KASEARCH_DB`,
+`LICHEN_WEIGHTS`, `OAS_UNPAIRED_PATH`) override anything in that file.
+
+### Where things are kept
+
+Model weights live in `~/.cache/abai`, never inside the environment, so
+rebuilding the environment costs no re-download. `python -m abai_weights status`
+shows what is cached and `relink` repairs an environment that was rebuilt —
+offline and instantly.
+
+> **On a cluster:** run setup on a **login node**, not inside a job. AntiFold and
+> AbLang download from `opig.stats.ox.ac.uk`, which is IPv4-only, and compute
+> nodes often have no IPv4 route. Set `cache_root` in the config to shared
+> storage so the job can see what the login node downloaded — `$XDG_CACHE_HOME`
+> often points at node-local scratch.
+
+### OAS database tiers
+
+The tiers differ in **coverage**, not just size. `tiny` holds human heavy chains
+only, so `species=` is inert and `chain="Light"` fails outright against it:
+
+- tiny, 10M seqs, 260 MB
+- small, 86M seqs, 2.8 GB — the default, and the floor for honest results
+- full, 2.4B seqs, 63 GB
+
+### Verified on
+
+| Platform | Status |
+|---|---|
+| Linux + NVIDIA | verified: setup 5/5, every tool 7/7 |
+| Linux CPU-only | verified: every tool 7/7 |
+| macOS (Apple silicon) | **untested.** No GPU is possible there; some compiled wheels may not have arm64 builds |
+| Windows | untested |
 
 ## The optimization pipeline
 
@@ -129,17 +218,20 @@ Full signatures, VRAM/runtime, and usage notes are in `abagent_reference.md`.
 
 ### Calling a tool directly
 
-Tool backends are Python functions in `claude_agent.py`. Point `$ABAGENT_ROOT` at
-your checkout, then call from a run directory:
+Tool backends are Python functions in `claude_agent.py`. Point `$AbAI_HOME` at
+your checkout and `$AbAI_PYTHON` at the interpreter setup built, then call from a
+run directory:
 
 ```bash
-export ABAGENT_ROOT=/path/to/ABagent
+AbAI_HOME=/path/to/ABagent
+AbAI_PYTHON=$AbAI_HOME/.venv/bin/python
 
-cd $RUN_DIR && PYTHONPATH=$ABAGENT_ROOT \
-  $ABAGENT_ROOT/venv/bin/python -c \
+cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
   "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 ```
 
+`execute_check_availability()` reports which tools can run on this machine and
+why not, without running any of them.
 
 ## Layout
 
