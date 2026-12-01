@@ -13,18 +13,17 @@ this file:
 | `$AbAI_PYTHON` | the project interpreter | `.venv/bin/python` beside the code, or wherever `abai_setup.py` built it |
 | `$RUN_DIR` | this session's output directory | `$AbAI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
 
-Resolve the first two with:
+Resolve the first two by sourcing what `abai_setup.py` wrote — it is the only
+thing that reliably knows where the code and the interpreter are, and the same
+line works whether ABagent was cloned or installed as a plugin:
 
 ```bash
-AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-AbAI_PYTHON="${AbAI_PYTHON:-$(python3 -c 'import json,os,sys;p=os.path.expanduser("~/.config/abai/config.json");sys.stdout.write(json.load(open(p)).get("python","") if os.path.isfile(p) else "")' 2>/dev/null)}"
-AbAI_PYTHON="${AbAI_PYTHON:-$AbAI_HOME/.venv/bin/python}"
+. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
 ```
 
-The config lookup matters when ABagent is installed as a Claude Code plugin:
-the environment is then built under `${CLAUDE_PLUGIN_DATA}` rather than beside
-the code, because the plugin's own directory is replaced on every update.
-`abai_setup.py` records the interpreter it built, so nothing has to guess.
+If that file does not exist, ABagent has not been set up here. Say so and point
+at `/abai-setup`; do not guess a path. For a checkout you are developing in,
+set the two variables yourself and they win.
 
 **Shell state does not persist between Bash calls — only the working directory
 does.** So each command block below re-establishes what it needs. To use a

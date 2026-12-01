@@ -1,6 +1,6 @@
 # config for structural_pipeline.py.  Copy into the run dir AS config.py, edit, then:
-#   AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-#   PYTHONPATH="$AbAI_HOME" "${AbAI_PYTHON:-$AbAI_HOME/venv/bin/python}" \
+#   . ~/.config/abai/env.sh
+#   PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" \
 #       "$AbAI_HOME/.claude/skills/ab-diversity-select/structural_pipeline.py"
 
 CSV         = "results_case_N.csv"          # one antibody per row; needs name, VH, VL, CNN_*, ABB_confidence, mutations_from_original
