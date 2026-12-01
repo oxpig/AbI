@@ -144,30 +144,49 @@ def sync_environment(found, extra):
 
 
 def ensure_config():
-    """Write a config file if there is none, so the cache is somewhere sane."""
+    """Record where the code and the interpreter are, and write env.sh.
+
+    Nothing else can work this out reliably. A session started in the user's
+    own folder has no idea where ABagent lives -- especially when it is
+    installed as a plugin, where the code sits in a cache directory nobody
+    would guess. This file is the only vantage point that always knows: it IS
+    the code. So it writes both paths down, and every skill sources them.
+    """
     ok, out = capture([str(VENV_PY), "-c",
                        "import abai_config as c; print(c.config_path())"])
-    if not ok:
-        return
-    path = Path(out)
-    if path.exists():
-        say(f"  config: {path}")
-        return
-
-    # $XDG_CACHE_HOME often points at node-local scratch on a cluster, which a
-    # compute node cannot see. Default to the home directory instead.
-    cache = Path.home() / ".cache" / "abai"
+    path = Path(out) if ok and out else (Path.home() / ".config/abai/config.json")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
-        "_comment": ("ABagent paths for this machine. cache_root must be on "
-                     "storage every node can see. Environment variables win "
-                     "over anything here."),
-        "cache_root": str(cache),
-        "python": str(VENV_PY),
-        "assets": {},
-    }, indent=2) + "\n")
-    say(f"  config written: {path}")
-    say(f"  cache:          {cache}")
+
+    config = {}
+    if path.exists():
+        try:
+            config = json.loads(path.read_text())
+        except Exception:
+            say(f"  could not parse {path}; leaving it alone")
+            config = None
+
+    if config is not None:
+        config.setdefault("_comment",
+                          "ABagent paths for this machine. cache_root must be "
+                          "on storage every node can see. Environment "
+                          "variables win over anything here.")
+        # $XDG_CACHE_HOME often points at node-local scratch on a cluster,
+        # which a compute node cannot see.
+        config.setdefault("cache_root", str(Path.home() / ".cache" / "abai"))
+        config.setdefault("assets", {})
+        config["home"] = str(HOME)          # always refreshed: it can move
+        config["python"] = str(VENV_PY)
+        path.write_text(json.dumps(config, indent=2) + "\n")
+        say(f"  config: {path}")
+
+    env_sh = path.parent / "env.sh"
+    env_sh.write_text(
+        "# Written by abai_setup.py. Sourced by ABagent's skills so a session\n"
+        "# started in any folder can find the code and the interpreter.\n"
+        f'export AbAI_HOME="{HOME}"\n'
+        f'export AbAI_PYTHON="{VENV_PY}"\n'
+    )
+    say(f"  env:    {env_sh}")
 
 
 def fetch_assets(oas_tier):

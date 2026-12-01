@@ -12,6 +12,19 @@ description: >-
 
 # Antibody similarity search (KA-Search over OAS)
 
+**Before the first tool call in this skill**, load the paths — a session
+started in the user's own folder does not otherwise know where ABagent lives,
+and this is the only line that works for both a cloned repository and a plugin
+install:
+
+```bash
+. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+```
+
+If that file is missing, ABagent has not been set up on this machine: say so
+and point at `/abai-setup` rather than guessing a path.
+
+
 **What KA-Search does: finds the closest known antibodies to a query and tells you
 how similar they are.** It searches Observed Antibody Space (OAS) and returns the
 sequences most similar to your query by **sequence identity** over a chosen region.
