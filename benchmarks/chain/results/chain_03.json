@@ -1,0 +1,94 @@
+{
+  "case_id": "chain_03",
+  "answer": "No known human antibody could be identified as binding the same epitope: the only searchable human repertoire here (OAS, 10M heavy chains) contains unannotated bulk/naive B-cell reads from healthy donors with no recorded specificity, so no hit has a known epitope at all. The closest human relatives are one IGHV4-30-2*01 repertoire sequence at 0.9344 whole-VH identity that also clusters with the query's CDR conformations at 1.25 A, and three sequences at 12/14 (0.857) CDR-H3 identity. That is sequence/structure convergence, not evidence of a shared epitope.",
+  "reasoning": "Epitope cannot be measured with the available tools (no antigen, no complex, no docking), so I built the accepted proxy chain: confirm the domains and extract the binding loops, find where the paratope actually is, search human repertoires for loop convergence, then test whether any hit shares the query's predicted loop conformations. anarci_number validated both chains and produced the CDR-H3 string and the IGHV4-30-2*01/IGHJ5*02 germline calls; scalop turned the same numbered CDRs into canonical forms, the fingerprint a same-epitope binder must match. predict_structure gave a confident model (0.372 A) that paragraph converted into a paratope, and that paratope was 19/23 heavy-chain residues - which is what justified running KA-Search on the heavy chain alone and later pairing hit VHs with the query VL. KA-Search's CDR3-region hits supplied both the identity ceiling and, critically, the metadata (Unsorted-B-Cells, Disease None, IgM) that answers the question negatively. Its hit VH sequences then became predict_structure inputs, whose PDBs became SPACE2 inputs, so the identity ranking was independently re-tested as a conformational one. ANARCI's j_gene call (IGHJ5*02, identity 1.0) was reused at the end to deflate the CDR3 identity numbers, since every hit shares that J and therefore the NWFDP tail. A separate whole-region rerun was needed because the combined two-region call returned only one region's hits; it independently put the same hit10 sequence on top.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm both chains are antibody V-domains and extract the CDRs and germline calls that key the whole chain.",
+      "key_output": "H: is_antibody true, chain_type H, IGHV4-30-2*01 (0.949), IGHJ5*02 (1.000), CDR-H3 ARGYYGTNNNWFDP, quality GOOD. L: chain_type L, IGLV1-40*01 (0.936), IGLJ2*01, CDR-L3 QSSDSSLSVV."
+    },
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "Get the canonical-form fingerprint of the loops, the structural class a same-epitope binder should share.",
+      "key_output": "H1-15-B, H2-9-A, L1-14-C, L2-8-A, L3-10-B (no canonical class for CDR-H3)."
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Model the query Fv so the paratope could be predicted from structure, and later model the hits for clustering.",
+      "key_output": "query_fv.pdb, mean_bfactor (mean per-residue RMSPE) 0.372 A; batch run produced 7 hit PDBs."
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "Locate the actual antigen-contacting residues, to decide whether a heavy-chain-only search was defensible.",
+      "key_output": "23 of 77 residues at p>=0.734; 19 heavy (CDR-H3 Y108-N113 at 0.82-0.97), 4 light (CDR-L1 A35/G36/Y37/D38)."
+    },
+    {
+      "tool": "execute_run_kasearch",
+      "purpose": "Search 10M human heavy chains for CDR-H3 convergence, and read each hit's provenance metadata.",
+      "key_output": "Best CDR-H3 identity 0.857 (12/14): IGHV4-38-2*01 ARQYYGGNNNWFDP, IGHV1-69*12 ARGDYGGNNNWFDP, IGHV1-69*02 ARGMYGTNNWFDP. All 20 hits human, Unsorted-B-Cells, Disease None, 19/20 IGHJ5*02. Whole-region rerun: best identity 0.9344, all 20 hits IGHV4-30-2*01 + IGHJ5*02."
+    },
+    {
+      "tool": "execute_run_space2",
+      "purpose": "Test whether any hit actually shares the query's predicted CDR loop conformations, rather than only its sequence.",
+      "key_output": "8 structures -> 6 clusters at cutoff 1.25 A; query, hit10 (IGHV4-30-2) and hit16 (IGHV4-31) share CDR-length signature 15_9_14_14_8_10 and all three fall in the query's RMSD cluster. Relaxed cross-length run failed."
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_run_scalop",
+      "execute_predict_structure",
+      "execute_run_paragraph",
+      "execute_run_kasearch",
+      "execute_predict_structure",
+      "execute_run_space2"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_run_scalop",
+        "value": "Both chains confirmed as numberable V-domains (quality GOOD), so the VH/VL string was valid input for canonical-form assignment."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_run_kasearch",
+        "value": "chain_type 'H' -> chain='Heavy'; CDR-H3 ARGYYGTNNNWFDP as the CDR3-region query."
+      },
+      {
+        "from": "execute_predict_structure",
+        "to": "execute_run_paragraph",
+        "value": "query_fv.pdb (mean RMSPE 0.372 A) as the structure to predict the paratope from."
+      },
+      {
+        "from": "execute_run_paragraph",
+        "to": "execute_run_kasearch",
+        "value": "19 of 23 paratope residues on the heavy chain -> searching heavy chains only was defensible, and pairing hit VHs with the query VL costs little."
+      },
+      {
+        "from": "execute_run_kasearch",
+        "to": "execute_predict_structure",
+        "value": "7 hit VH sequences (sequence_alignment_aa), e.g. hit10 IGHV4-30-2*01 CDR3 ARGYYSTTSNWFDP, each paired with the query VL for batch modelling."
+      },
+      {
+        "from": "execute_predict_structure",
+        "to": "execute_run_space2",
+        "value": "7 hit PDBs plus query_fv.pdb (8 IMGT-numbered structures) as the clustering input."
+      },
+      {
+        "from": "execute_run_kasearch (cdr3)",
+        "to": "execute_run_kasearch (whole)",
+        "value": "hit10 ARGYYSTTSNWFDP came back top of the whole-region search at 0.9344 identity, making it the closest human relative by both criteria and by SPACE2."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "interpretation of execute_run_kasearch",
+        "value": "j_gene IGHJ5*02 at identity 1.000 vs every hit's IGHJ5*02 j_call -> the shared NWFDP CDR3 tail is germline-encoded, so 0.857 CDR3 identity overstates somatic convergence."
+      }
+    ],
+    "verdict": "No known same-epitope human antibody found: the 20 closest human sequences are unannotated healthy-donor repertoire reads (best 0.9344 whole-VH, 0.857 CDR-H3 identity; two share the query's loop conformations within 1.25 A), none with any recorded specificity.",
+    "not_supported": "Nothing here supports a shared-epitope claim: no antigen, complex or docking was involved, and OAS carries no specificity or epitope labels, so even a perfect sequence match would not establish a common target. CDR-H3 identity is partly germline (shared IGHJ5*02 tail) and whole-VH identity is framework-dominated (all hits are IGHV4-30-2 siblings). The SPACE2 RMSD is optimistic because every hit was modelled with the query's own VL, making 3 of 6 CDR loops identical by construction; the hits' cognate light chains are unknown. The five hits whose CDR lengths differ from the query were never structurally compared, because run_space2 rejected both documented relaxed length_tolerance forms. Results are from the human-heavy-only 10M database, not the 2.4B one.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

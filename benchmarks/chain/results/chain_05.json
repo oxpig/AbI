@@ -1,0 +1,94 @@
+{
+  "case_id": "chain_05",
+  "answer": "TAP flags one metric, PSH (amber), and it is amber on the LOW side - TAP's log prints 100.740400 as AMBER against 113.838000 as GREEN, so CDR-vicinity surface hydrophobicity is unusually low rather than patchy. After a 19-residue Ser-ablation scan and a 6-replicate noise control, no CDR residue's removal significantly lowers PSH, so none can be called the dominant contributor; the nine residues with effects above the 12.567 noise threshold all raise PSH when substituted. Three of those nine are predicted paratope residues: CDR-H3 Y107 (0.954), CDR-H3 F109 (0.984) and CDR-L2 Y56 (0.937).",
+  "reasoning": "ANARCI first, because naming CDR residues by eye would not be tool-derived: it gave the IMGT positions used to place every probe. TAP on the parental returned PSH amber with Patch_Hydrophob_CDR=100.7404 and, critically, no per-residue breakdown anywhere in its output directory - so the 'which residues' half of the question could not be read off that result. The ablation supplies it: mutate_sequence turns each of the 19 hydrophobic/aromatic CDR residues into a single X->Ser probe at the ANARCI positions, and a TAP batch scores all 19 plus the parental, making each residue's contribution a measured drop in the same metric rather than an inference. That batch re-scored the identical parental at 107.4763 against the single run's 100.7404, which forced a replicate control: six byte-identical parentals spanned 95.51-110.59 (sd 5.8173) and the flag itself flipped amber x5 / red x1. That sd sets a 2-sd threshold of 12.567 on any single-run delta and also corrects the reference point to the replicate mean 99.3619 - against which zero probes significantly lower PSH and nine significantly raise it. In parallel, predict_structure produced the model Paragraph needs, and Paragraph's 22 binding residues were intersected with those nine significant positions to answer the paratope half. The flag direction was taken from TAP's own log rather than assumed, which reversed the interpretation from a hydrophobic-patch liability to a low-hydrophobicity outlier.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate both chains and get IMGT numbering, so CDR membership and probe positions came from a tool rather than manual counting.",
+      "key_output": "Heavy = chain_type H (IGHV1-46*01), light = chain_type K (IGKV1D-7-1*01), both sequence_quality GOOD; IMGT positions for the 19 F/W/Y/L/I/M residues inside the CDRs."
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "The primary question: which developability metrics flag.",
+      "key_output": "Flags L=green, PSH=amber, PPC=green, PNC=green, SFvCSP=green; Patch_Hydrophob_CDR=100.7404. TAP log shows 100.740400 AMBER vs 113.838000 GREEN, establishing the flag is low-side."
+    },
+    {
+      "tool": "execute_mutate_sequence",
+      "purpose": "Build one single X->Ser probe per hydrophobic/aromatic CDR residue at the ANARCI IMGT positions, as analytical probes only.",
+      "key_output": "19 of 19 probes built, 0 failed (12 heavy, 7 light)."
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Score all 19 probes plus the parental in one batch so each residue's effect on PSH is a measured value.",
+      "key_output": "Per-probe Patch_Hydrophob_CDR, from 95.7343 (L39S) to 125.8178 (M115S); parental re-scored at 107.4763."
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Noise control after the parental re-scored 6.74 units away from its own earlier value: six byte-identical parentals.",
+      "key_output": "95.5105, 95.736, 95.8947, 97.9752, 100.4649, 110.5898; mean 99.3619, sd 5.8173, range 15.0793; PSH flag amber x5 and red x1 on identical input."
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Produce the Fv model Paragraph requires as input.",
+      "key_output": "chain05_parental.pdb, mean_bfactor 0.281 A (confident model)."
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "Predict the paratope to test whether the residues driving the metric are binding residues.",
+      "key_output": "22 binding residues of 67 at threshold 0.734, including H107 TYR 0.9538, H109 PHE 0.9842, L56 TYR 0.9366."
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_run_tap",
+      "execute_mutate_sequence",
+      "execute_run_tap",
+      "execute_run_tap",
+      "execute_predict_structure",
+      "execute_run_paragraph"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_mutate_sequence",
+        "value": "IMGT positions of the 19 hydrophobic/aromatic CDR residues (H: Y28, F30, Y37, W38, M39, I56, Y64, I66, Y107, F109, M115, Y117; L: I29, F38, L39, Y55, Y56, L67, L114), each becoming one X->Ser probe."
+      },
+      {
+        "from": "execute_run_tap",
+        "to": "execute_mutate_sequence",
+        "value": "PSH=amber with Patch_Hydrophob_CDR=100.7404 and no per-residue breakdown - this is what made an ablation necessary - plus the North CDR spans TAP itself used, which bounded which residues were probed."
+      },
+      {
+        "from": "execute_mutate_sequence",
+        "to": "execute_run_tap",
+        "value": "19 mutant VH/VL pairs (the mutated chain paired with the unchanged partner) submitted as one batch alongside the parental."
+      },
+      {
+        "from": "execute_run_tap",
+        "to": "execute_run_tap",
+        "value": "The batch's parental value 107.4763 vs the single run's 100.7404 - a 6.74-unit gap on identical input - which triggered the 6x replicate control."
+      },
+      {
+        "from": "execute_run_tap",
+        "to": "final attribution",
+        "value": "Replicate sd 5.8173 and mean 99.3619: the mean replaced the biased 107.4763 reference, and the sd set the 2-sd significance threshold of 12.567, leaving 0 residues significantly lowering PSH and 9 significantly raising it."
+      },
+      {
+        "from": "execute_predict_structure",
+        "to": "execute_run_paragraph",
+        "value": "chain05_parental.pdb (mean_bfactor 0.281) as the structure Paragraph scored."
+      },
+      {
+        "from": "execute_run_paragraph",
+        "to": "final attribution",
+        "value": "The 22 predicted binding residues, intersected with the 9 significant ablation positions, yielding H-CDR3 Y107 (0.9538), H-CDR3 F109 (0.9842) and L-CDR2 Y56 (0.9366)."
+      }
+    ],
+    "verdict": "PSH is the only flag and it is amber low-side; no CDR residue significantly lowers PSH when removed, and of the nine residues whose substitution significantly raises it, three - CDR-H3 Y107, CDR-H3 F109 and CDR-L2 Y56 - fall in the predicted paratope.",
+    "not_supported": "It does not support naming any residue the dominant cause of the PSH flag: after noise correction no residue significantly lowers PSH, and the nine significant effects run in the opposite direction. It does not establish that the Ser substitutions would raise PSH in reality, since each probe was modelled and scored once and its delta conflates the substitution with ABodyBuilder2 re-modelling. It does not establish contact with any antigen - Paragraph predicts from an unbound model with no antigen - so paratope membership is a prediction, not evidence of binding. It says nothing about the four green metrics beyond that they were green in runs whose PSH flag was itself unstable (amber x5, red x1 on identical input), and nothing about whether any of these residues should be changed.",
+    "ran_ok": true
+  },
+  "confidence": "low"
+}

@@ -1,0 +1,50 @@
+{
+  "case_id": "chain_10",
+  "answer": "Essentially zero: ANARCI assigns this heavy chain to human germline IGHV1-46*01 at identity 1.0 (and IGHJ3*02 at 1.0), so the V-region framework and germline-encoded CDR-H1/H2 match the human germline exactly. Humatch (CNN_H 0.995) and Hu-mAb (hv1 score 1.0 vs threshold 0.725, margin +0.275) independently agree it is human and both call the same hv1 family. The only non-germline part is CDR-H3, which is V(D)J-junction derived and has no germline counterpart to measure against.",
+  "reasoning": "The question asks for a distance to germline, so the primary measurement had to come from a germline-assigning tool: anarci_number returned both the closest germline (IGHV1-46*01) and the identity against it (1.0). That result drove the rest of the chain in two ways. First, its V-gene family (IGHV1 -> hv1) told me which per-gene score to read in the two downstream tools, both of which report per-V-gene numbers rather than a single value. Second, an identity of exactly 1.0 is the kind of result worth corroborating, so I used two humanness models trained differently from ANARCI's HMM alignment: humatch_classify (CNN) and run_humab (per-V-gene random forest). Both returned near-ceiling scores AND independently selected hv1, so the germline call is agreed on by three methods rather than asserted by one. Hu-mAb additionally scored the other six heavy families below their own thresholds, which rules out an ambiguous family assignment. Humatch's single mode refused a lone heavy chain, so I re-ran it through csv batch mode rather than fabricating a light chain to satisfy the API.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm the input is a VH and get the closest human germline plus the identity against it - the distance measurement itself.",
+      "key_output": "germlines.v_gene = ('human', 'IGHV1-46*01') at identity 1.0; j_gene = IGHJ3*02 at identity 1.0; chain_type H, species human, sequence_quality GOOD"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Independent CNN humanness read, and an independent V-gene call to check ANARCI's germline assignment against.",
+      "key_output": "cnn_h = 0.995, v_gene_h = 'hv1' (matches ANARCI's IGHV1-46 family)"
+    },
+    {
+      "tool": "execute_run_humab",
+      "purpose": "Third, differently-trained axis (per-V-gene random forest) giving a score relative to that gene's own human threshold, i.e. a margin rather than a bare score.",
+      "key_output": "best_vgene 'hv1', best_score 1.0, best_threshold 0.725, best_margin +0.275, is_human true; all six other heavy families below their thresholds"
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_humatch_classify",
+      "execute_run_humab"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_humatch_classify",
+        "value": "The germline V-gene call IGHV1-46*01 (family IGHV1 -> 'hv1'), carried over as the expected family; Humatch's own v_gene_h came back 'hv1', so the two agree."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_run_humab",
+        "value": "The same IGHV1 -> 'hv1' family, used to know which of Hu-mAb's seven per-V-gene scores is the relevant one; Hu-mAb's best_vgene was independently 'hv1' at score 1.0."
+      },
+      {
+        "from": "execute_humatch_classify",
+        "to": "execute_run_humab",
+        "value": "CNN_H 0.995 as the first humanness read, which Hu-mAb then corroborated on an orthogonal random-forest model (1.0 against a 0.725 threshold, margin +0.275) rather than repeating the same method."
+      }
+    ],
+    "verdict": "Zero distance over the V region - a 100% identity match (ANARCI identity 1.0) to human germline IGHV1-46*01, with IGHJ3*02 also at 1.0; only the non-germline-encoded CDR-H3 lies outside that measurement.",
+    "not_supported": "Does not cover CDR-H3, which is V(D)J-junction derived and excluded from V-gene identity - a germline-identical framework says nothing about how unusual that CDR-H3 is. Does not establish low immunogenicity (no immunogenicity tool was run; germline framework identity reduces anti-framework risk only). Heavy chain only, so cnn_l = 0.0 and cnn_p = 0.0 are artifacts of the absent light chain and no paired-humanness claim holds. ANARCI's species field is an HMM best-match indication, not a species finding. Nothing here addresses binding, expression, stability, developability or liabilities - no structure, TAP or liability tool was run.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

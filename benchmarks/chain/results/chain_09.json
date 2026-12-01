@@ -1,0 +1,61 @@
+{
+  "case_id": "chain_09",
+  "answer": "The masked residue at sequence position 63 is serine (S), called independently by two antibody language models that agreed: AbLang v1 at p=0.9882 and AbLang2 at p=0.8538, with alanine a distant second in both. The framework is intact: position 63 lies in FR3 outside all three CDRs, and the restored chain numbers completely as a human heavy chain (128/128 positions, ANARCI sequence_quality GOOD, IGHV3-48*01 / IGHJ5*02). The only difference between the masked input and the restored chain is position 63.",
+  "reasoning": "ANARCI first, to establish that the input is a heavy variable domain at all and to get the CDR boundaries as a pre-restore baseline; its chain_type='H' is what set chain_type='heavy' for the restore call, and its CDR spans are what later let me say position 63 is framework rather than CDR. AbLang v1 did the restore because the reference designates it for missing/truncated residues (germline-biased single-chain model). AbLang2 in restore mode then re-called the same single position as an independent second model, chosen because it is the only path that returns top-5 likelihoods, so agreement could be quantified instead of trusting one argmax. Finally ANARCI was re-run on the restored sequence and diffed against the masked baseline: that is the actual framework-intact evidence, since it shows complete numbering, GOOD quality, an unchanged germline assignment, CDRs recovered, and exactly one differing position.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate the input is an antibody heavy chain and get the germline/CDR baseline before restoring, so the post-restore comparison has something to compare against.",
+      "key_output": "is_antibody=true, chain_type='H', species='human', IGHV3-48*01 at 0.8673 V-gene identity, CDR2='TSRNSGI'"
+    },
+    {
+      "tool": "execute_ablang_restore",
+      "purpose": "Primary restore of the single masked position; the reference designates AbLang v1 for restoring missing/truncated residues.",
+      "key_output": "position 63 restored_to='S' at probability 0.9882 (next best A at 0.0049); positions_restored=1"
+    },
+    {
+      "tool": "execute_ablang2_score",
+      "purpose": "Independent second-model cross-check of the same position, run in restore mode because it is the only call that returns top-5 residue likelihoods.",
+      "key_output": "position 63 top prediction S at 0.8538, then A 0.0886, F 0.0189, P 0.0135, T 0.0123 - same call as AbLang v1"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm the restored chain still numbers as an intact framework and that nothing but position 63 changed.",
+      "key_output": "numbered_positions=128/128, sequence_quality='GOOD', CDR2 at sequence positions 51-58 (so 63 is FR3), IGHV3-48*01 at 0.9082, e-value 3.9e-56; diff vs masked input = position 63 only"
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_ablang_restore",
+      "execute_ablang2_score",
+      "execute_anarci_number"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_ablang_restore",
+        "value": "chain_type='H' (Heavy) from ANARCI set chain_type='heavy' on the restore call, so the germline-biased heavy model was used rather than a light-chain one."
+      },
+      {
+        "from": "execute_ablang_restore",
+        "to": "execute_ablang2_score",
+        "value": "The single masked site, sequence position 63, and its argmax S at p=0.9882, became mask_positions_heavy=[63] for an independent re-call of that exact position."
+      },
+      {
+        "from": "execute_ablang2_score",
+        "to": "execute_anarci_number",
+        "value": "The agreed restored heavy sequence - S at position 63, byte-identical from both models - was the sequence re-numbered to test framework integrity."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_anarci_number",
+        "value": "The masked-chain baseline (IGHV3-48*01 at 0.8673 identity, CDR2='TSRNSGI', 128 numbered positions) was the reference the restored-chain run was compared against (0.9082, 'TSRNSGII', 128)."
+      }
+    ],
+    "verdict": "Position 63 is S (AbLang 0.9882, AbLang2 0.8538, models agree); it sits in FR3, and the restored chain numbers completely as human IGHV3-48*01 / IGHJ5*02 with ANARCI quality GOOD, so the framework is intact.",
+    "not_supported": "It does not establish that S was the ORIGINAL residue - both models return the most likely residue, and S is the IGHV3-48 framework consensus, so a germline-biased model would favour it even if the parental position had been engineered. It says nothing about developability, stability, expression or binding: no TAP, liability, or structure tool was run, and the CDR-H3 cysteine pair and NSS sequon visible in this chain were not assessed. The germline-identity rise 0.8673 -> 0.9082 is not attributable to position 63 alone, since ANARCI's CDR2 boundary also shifted (TSRNSGI -> TSRNSGII), meaning the mask had been perturbing the alignment. AbLang2 ran on the heavy chain alone, not in its intended paired VH/VL mode.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

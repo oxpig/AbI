@@ -1,0 +1,42 @@
+{
+  "case_id": "explain_03",
+  "answer": "TAP flags this Fv amber on PPC (patches of positive charge in the CDR vicinity, Patch_Pos_Charge_CDR = 1.3802) and green on the other four metrics: CDR length (total 48, H3 = 9), PSH (128.1319), PNC (0.2282) and SFvCSP (9.6). The amber comes from the arginine run in heavy CDR-H3 (ARRRRNFDY), and TAP's own region split puts essentially all CDR charge on the heavy side (linear CDR charge 43.76 heavy vs 2.162 light). It is one localised charge-patch concern in an otherwise unflagged developability profile, not a failing antibody.",
+  "reasoning": "I read the Flags dict first: only PPC is non-green, so exactly one of the five TAP axes is out of range and the explanation has to be about positive charge near the CDRs rather than hydrophobicity, loop length or charge asymmetry. I then took the value behind that flag (Patch_Pos_Charge_CDR = 1.3802) and asked which chain carries it, using the region-level charge fields TAP returns: Linear_Charge_HCDR = 43.76 against Linear_Charge_LCDR = 2.162, i.e. the heavy CDRs account for ~95% of CDR charge, and Proportion Charged Heavy Fv Residues = 0.56 against 0.2267 for the light. The CDR-H3 definition in the same output, ARRRRNFDY (RRRNFDY under Chothia/Kabat), supplies the obvious cause: four consecutive arginines in the most solvent-exposed loop. Two further fields explain why this is amber rather than red: the salt-bridge list contains H106: ARG - H116: ASP, so one CDR-H3 arginine is predicted to be paired with the loop's own aspartate, and SFvCSP = 9.6 (Net Heavy Fv Charge 3.0 x Net Light Fv Charge 3.2) is comfortably positive, meaning there is no whole-Fv charge-asymmetry problem on top of the local patch. PSH green (128.1319) rules out the patch being compounded by a hydrophobic surface. I did not run ANARCI or the liability scan (both offered and deselected by the user), so every position and region name above is taken from TAP's own returned CDR definitions and salt-bridge list rather than from separate numbering.",
+  "tools_used": [
+    {
+      "tool": "execute_run_tap",
+      "purpose": "The task is the TAP result itself: get the five Therapeutic Antibody Profiler metrics with their green/amber/red flags, plus the underlying charge and hydrophobicity fields needed to say which metric is out of range and why.",
+      "key_output": "Flags = {L: green, PSH: green, PPC: amber, PNC: green, SFvCSP: green}; Patch_Pos_Charge_CDR = 1.3802; Linear_Charge_HCDR = 43.76 vs Linear_Charge_LCDR = 2.162; CDR-H3 (IMGT) = ARRRRNFDY; salt bridge H106: ARG - H116: ASP; SFvCSP = 9.6"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_tap",
+    "key_values": {
+      "Flag_L": "green",
+      "Flag_PSH": "green",
+      "Flag_PPC": "amber",
+      "Flag_PNC": "green",
+      "Flag_SFvCSP": "green",
+      "Total CDR Length": "48",
+      "H3 Length": "9",
+      "Patch_Hydrophob_CDR (PSH)": "128.1319",
+      "Patch_Pos_Charge_CDR (PPC)": "1.3802",
+      "Patch_Neg_Charge_CDR (PNC)": "0.2282",
+      "SFvCSP": "9.6",
+      "Net Heavy Fv Charge": "3.0",
+      "Net Light Fv Charge": "3.2",
+      "Linear_Charge_HCDR": "43.76",
+      "Linear_Charge_LCDR": "2.162",
+      "Proportion Charged CDR Residues": "0.4091",
+      "Proportion Charged Heavy Fv Residues": "0.56",
+      "Proportion Charged Light Fv Residues": "0.2267",
+      "Number of Predicted Salt Bridges": "10",
+      "CDR-H3 (IMGT)": "ARRRRNFDY"
+    },
+    "driver": "The four-arginine run in heavy CDR-H3 (ARRRRNFDY) creates a positive-charge patch in the CDR vicinity, pushing PPC to amber while the other four metrics stay green.",
+    "where": "Heavy CDR-H3, ARRRRNFDY under IMGT (RRRNFDY under Chothia/Kabat) - the consecutive Arg residues; TAP's salt-bridge list places H106: ARG inside this loop, paired with H116: ASP.",
+    "not_supported": "Amber is a borderline call against clinical-stage therapeutics, not a failure or a reject. PSH/PPC/PNC/SFvCSP are computed on an ABodyBuilder2 predicted model, not an experimental structure, and PPC depends on CDR-H3 side-chain placement - the least reliable part of such a model - so the precision of 1.3802 overstates the certainty. TAP returns no per-residue decomposition of PPC, so assigning the patch to specific arginines is inferred from the region-level charge split plus the returned CDR definition, not measured per residue. The output says nothing about affinity, expression, measured aggregation, polyreactivity or clearance, and no liability scan was run (user deselected it), so deamidation/oxidation/glycosylation motifs are uncharacterised.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

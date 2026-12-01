@@ -1,0 +1,41 @@
+{
+  "case_id": "explain_13",
+  "answer": "LICHEN generated all 10 light chains and ranked them by perplexity from 1.29 to 2.06, but that score reflects how typical each light is to the model rather than how well it pairs with this heavy - this project's own calibration found the scorer unable to separate cognate from cross-paired lights (1.984 vs 1.997, identical medians). The set is also narrower than 10 implies: every output is kappa, eight share one of two framework-1 variants, and the two best-scoring lights differ at only 3 positions, so the top of the ranking is a single solution rather than two independent ones.",
+  "reasoning": "I validated the heavy with ANARCI first (human VH, IGHV4-30-2*07 at 0.939 identity, quality GOOD) so the generation had a sound input. I then ran LICHEN fully unconstrained (no germline_seed, no cdrs, no filtering) so that whatever spread appeared in V-gene family and light length would be the model's own rather than something I imposed - that makes the narrowness of the result interpretable. LICHEN's generator returns bare sequences with no score attached, so the only quantitative handle available was execute_lichen_score. I read its perplexity rather than its log_likelihood because log_likelihood is a sum over the light and the outputs span 106-113 aa, making it non-comparable across candidates. Crucially, I read the perplexity spread against the scorer's documented behaviour: it does not discriminate cognate from cross-paired pairings, so I treated it as a model-confidence / germline-typicality signal and explicitly refused to read it as a binding or pairing-quality ranking. I then looked at the returned sequences themselves for structure - all 10 end in a kappa J motif, only 4 distinct framework-1 variants appear across 10 outputs, and the top two candidates differ at 3 positions - which is what shows the ranking's head is not two independent solutions.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Pre-flight validation of the input heavy chain before generating anything against it",
+      "key_output": "is_antibody=true, chain_type=H, species=human, IGHV4-30-2*07 at 0.939 identity, IGHJ3*02, sequence_quality=GOOD"
+    },
+    {
+      "tool": "execute_run_lichen",
+      "purpose": "Generate the 10 light chains for the supplied heavy (the project's default light-chain generator), unconstrained so the diversity of the output would be informative",
+      "key_output": "n_generated = 10 of 10 requested, lengths 106-113 aa, returned as plain sequence strings with no score attached"
+    },
+    {
+      "tool": "execute_lichen_score",
+      "purpose": "Put a number on the 10 VH/VL pairs - the only quality signal available, since the generator returns unscored sequences and the run was scoped to LICHEN tools only",
+      "key_output": "perplexity 1.29 (L01, best) to 2.06 (L02, worst); log_likelihood -27.04 to -77.27"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_lichen",
+    "key_values": {
+      "n_generated": "10 of 10 requested",
+      "perplexity_best": "1.29 (L01)",
+      "perplexity_worst": "2.06 (L02)",
+      "log_likelihood_range": "-27.04 to -77.27",
+      "light_lengths": "106-113 aa",
+      "exact_duplicates": "0",
+      "distinct_framework1_variants": "4 across 10 outputs",
+      "top_two_separation": "L01 vs L06 differ at 3 positions",
+      "heavy_v_gene": "IGHV4-30-2*07 at 0.939 identity (ANARCI)"
+    },
+    "driver": "LICHEN's perplexity scores germline typicality and model confidence, so the ranking rewards conventional kappa frameworks rather than measuring fitness for this particular heavy.",
+    "where": "The ranking head is concentrated on one solution - L01 and L06 differ at only 3 positions and share a framework-1 variant; all 10 outputs are kappa and 8 of 10 sit on one of just two framework-1 variants, with only L07 (113 aa) and L03 standing apart.",
+    "not_supported": "Nothing here supports a claim about antigen binding, cognate pairing, humanness, developability or liabilities. Perplexity is documented in this project as failing to separate cognate from cross-paired lights, so it must not be read as a pairing or binding score; log_likelihood is a length-dependent sum and is not comparable across the 106-113 aa spread. Humatch (CNN_L/CNN_P), TAP, liability scanning and structure prediction were not run - the user scoped the run to LICHEN - so the 10 candidates are unscreened on every axis except LICHEN's own confidence. The kappa call and framework grouping are read off the raw sequences, not from a numbering tool.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,22 @@
+{
+  "case_id": "operate_01",
+  "answer": "ANARCI numbered the sequence successfully as a complete antibody heavy chain (chain_type=\"H\", is_antibody=true, is_tcr=false), with all 121 residues numbered across IMGT positions 1-128 and sequence_quality=\"GOOD\". Its closest germlines are IGHV3-30*01 at 84.7% identity and IGHJ2*01 at 85.7%, with CDR1 GFTFSNYT, CDR2 ISHDGRNR and CDR3 ARDGPDRPMGDLDY. The 84.7% V identity is well below a directly germline-derived human V region, so this reads as a diverged or engineered IGHV3-30.",
+  "reasoning": "execute_anarci_number exposes only two arguments, sequence and chain_name, and neither is a scientific knob: there is no scheme, species, or threshold parameter, and chain_name is a free-text label that does not affect numbering. I passed chain_name=\"operate_01_H\" because the sequence reads as a heavy chain by inspection (WVRRAPGKGLEWVA, WGRGTLVTVSS), but deliberately took chain_type from the tool rather than treating my label as the verdict. I used anarci_number rather than anarcii_number because the user asked for it, and it is also the right choice here: the reference directs you to anarci_number when species or germline is needed, and ANARCII assigns neither. I had planned to report a failure rather than silently fall back to ANARCII if the sequence came back INCOMPLETE, but sequence_quality was GOOD and all 121 residues numbered, so no fallback was needed.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number the supplied variable-domain sequence and obtain its chain type, germline assignment, CDRs and completeness verdict - the whole of what the user asked for.",
+      "key_output": "is_antibody=true, chain_type=\"H\" (Heavy), species=\"human\", sequence_quality=\"GOOD\", 121/121 positions numbered over IMGT 1-128, evalue=1.8e-55, bitscore=177.7, v_gene=IGHV3-30*01 (identity 0.8469), j_gene=IGHJ2*01 (identity 0.8571), CDR1=GFTFSNYT, CDR2=ISHDGRNR, CDR3=ARDGPDRPMGDLDY"
+    }
+  ],
+  "findings": {
+    "tool_purpose": "ANARCI aligns a query sequence against germline HMMs to assign a standard numbering scheme (IMGT here) to an antibody variable domain, which is what makes residue positions comparable across different antibodies. As wrapped in this project it also reports chain type, the best-matching germline V and J genes with identities, the CDR sequences, and a completeness/quality verdict.",
+    "parameters": {
+      "sequence": "the supplied 121-residue variable-domain sequence (QVQLVESGGG...WGRGTLVTVSS)",
+      "chain_name": "operate_01_H"
+    },
+    "key_output": "Complete human-type heavy chain: chain_type=\"H\", sequence_quality=\"GOOD\", all 121 residues numbered over IMGT 1-128, closest germlines IGHV3-30*01 (84.7% identity) and IGHJ2*01 (85.7%), CDR3=ARDGPDRPMGDLDY.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

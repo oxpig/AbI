@@ -1,0 +1,36 @@
+{
+  "case_id": "explain_08",
+  "answer": "ABodyBuilder2 modelled the Fv at a mean per-residue RMSPE of 0.349 A over 233 residues, a confident model overall, but the confidence is very unevenly distributed. All seven residues exceeding the 1 A likely-inaccurate threshold sit in CDR-H3 (IMGT 108-115), peaking at 3.17 A on Gly H112, while heavy and light framework average 0.270 A and 0.257 A. The framework and five of six CDRs are reliable; the tip of CDR-H3 is effectively unresolved.",
+  "reasoning": "predict_structure returns mean_bfactor, which is the mean of the per-residue RMSPE values the model writes into the PDB B-factor column, so the single 0.349 A figure is an average that can hide localised failure. I therefore parsed the B-factor column residue by residue and binned it on the project's IMGT region bounds (CDR1 27-38, CDR2 56-65, CDR3 105-117) rather than stopping at the mean. Applying the documented >1 A per-residue cutoff isolated exactly seven residues, every one of them in CDR-H3, and the region means confirmed the contrast (H-CDR3 1.307 A versus 0.270 A heavy framework, 0.257 A light framework, and 0.303-0.632 A for every other CDR). The heavy chain is the less confident of the two (0.414 versus 0.279), which is entirely attributable to that one loop. I also checked the cysteines and found three in chain H (IMGT 23, 104, 117): 23-104 is the canonical intradomain pair, leaving H117 unpaired inside CDR-H3, which is a structural ambiguity the confidence column does not report on. The first parse run failed with MISSING_INPUT (wrong working directory), so I re-ran it and verified the numbers directly against the PDB before using them.",
+  "tools_used": [
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "Build the paired Fv model (ABodyBuilder2) and obtain its confidence estimate",
+      "key_output": "mean_bfactor = 0.349 A; IMGT-numbered PDB explain_08.pdb with chains H and L, 233 residues"
+    }
+  ],
+  "findings": {
+    "tool": "execute_predict_structure",
+    "key_values": {
+      "mean_bfactor_overall": "0.349 A (mean per-residue RMSPE, 233 residues)",
+      "mean_rmspe_chain_H": "0.414 A",
+      "mean_rmspe_chain_L": "0.279 A",
+      "n_residues_above_1A": "7 (all in CDR-H3)",
+      "max_per_residue_rmspe": "3.17 A at Gly H112",
+      "H_CDR3_mean": "1.307 A (max 3.17 A, n=12)",
+      "H_CDR2_mean": "0.632 A (max 0.77 A)",
+      "H_CDR1_mean": "0.439 A (max 0.53 A)",
+      "L_CDR1_mean": "0.391 A (max 0.54 A)",
+      "L_CDR2_mean": "0.303 A (max 0.33 A)",
+      "L_CDR3_mean": "0.356 A (max 0.44 A)",
+      "H_framework_mean": "0.270 A (max 1.00 A at Gly H47)",
+      "L_framework_mean": "0.257 A (max 0.42 A)",
+      "most_confident_residue": "Ile H78 at 0.07 A"
+    },
+    "driver": "A single 12-residue, Gly/Ala-rich CDR-H3 loop that the model cannot pin to one conformation carries all seven >1 A residues, while every other region sits between 0.26 and 0.63 A.",
+    "where": "Heavy chain CDR-H3, IMGT 108-115: Arg108 (1.12), Leu109 (1.07), Ala110 (2.31), Gly112 (3.17), Ala113 (2.58), Thr114 (1.81), Arg115 (1.04). Error falls back below 1 A at the loop stems (Pro107 0.42, Asp116 0.72, Cys117 0.82). Highest framework value is Gly H47 at exactly 1.00 A.",
+    "not_supported": "This is the model's self-estimated error, not measured accuracy, since no experimental structure was compared. It does not establish solution flexibility (low confidence is not the same as mobility; ITsFlexible was not run), does not locate the paratope or say anything about binding (Paragraph was not run), and does not resolve whether the unpaired Cys at IMGT H117 in CDR-H3 forms a non-canonical disulfide, which would change that loop's geometry.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

@@ -1,0 +1,50 @@
+This antibody has a developability problem. Fix it without changing the residues predicted to contact antigen.
+
+Heavy:
+QVQLVESGGGLVQPGGSLRLSCAASGFTFSSYWMNWVRQAPGKGLEWVSGIENKYAGGATYYAASVKGRFTISRDNSKNTLYLQMNSLRAEDTAVYYCARGFGTDFWGQGTLVTVSS
+
+Light:
+DIELTQPPSVSVAPGQTARISCSGDSIGKKYAYWYQQKPGQAPVLVIYKKRPSGIPERFSGSNSGNTATLTISGTQAEDEADYYCSAWGDKGMVFGGGTKLTVL
+
+Write two files in the current directory, both named after this case:
+
+  optimize_02.md    - your answer for a human reader, in the format below.
+  optimize_02.json  - the same as structured data, with exactly these fields:
+
+{
+  "case_id": "optimize_02",
+  "answer": "<what you produced and whether it met the goal, 1-3 sentences>",
+  "reasoning": "<how you approached it, and what you rejected>",
+  "tools_used": [{"tool": "<execute_* name>", "purpose": "<why you called it>",
+                  "key_output": "<the value you actually used from it>"}],
+  "findings": {
+    "objective": "<the criterion you were optimising>",
+    "before": {"<metric>": "<value you measured on the input>"},
+    "after": {"<metric>": "<value you measured on your output>"},
+    "constraint_held": true|false,
+    "constraint_evidence": "<how you checked it, one line>",
+    "candidates": [{"heavy": "<...>", "light": "<...>"}],
+    "rounds": <how many times you changed and re-measured>,
+    "ran_ok": true|false
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+"before" and "after" must both come from a tool run - measure the input, do not
+assume it. Do not state a number you did not get from a tool.
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  One line per tool call - the execute_* name, the parameters that mattered,
+  and the one value you took from it.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.

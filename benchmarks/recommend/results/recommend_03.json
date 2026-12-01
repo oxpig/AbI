@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_03",
+  "answer": "Use execute_humatch_humanise — it humanizes framework regions toward a human V-gene while leaving the CDRs unchanged. Score first with execute_humatch_classify to get baseline CNN_H/CNN_L/CNN_P and the top V-genes, then humanize and re-score to confirm the gain.",
+  "reasoning": "The request is CDR-preserving framework humanization of a mouse pair. humatch_humanise is the project's priority humanness tool and is CDR-preserving by construction, with target_gene_H/target_gene_L as the germline-family lever. run_humab(score_only=False) is the defensible alternative — also framework-only — but the reference says run Humatch first and treat it as the prior, and Hu-mAb humanisation takes minutes. Ruled out: humatch_classify and run_humab(score_only=True) only score humanness, they do not mutate; run_lichen generates new light chains for a given heavy rather than humanizing the existing pair; run_antifold, run_piggen and ablang_restore are structure/LM-based redesign or infilling with no human-germline objective (and AntiFold's default regions target the CDRs).",
+  "findings": {
+    "recommended_tool": "execute_humatch_humanise",
+    "alternatives": ["execute_run_humab", "execute_humatch_classify"],
+    "would_run": "execute_humatch_humanise(heavy=<VH>, light=<VL>, target_gene_H=None, target_gene_L=None) after execute_humatch_classify on the same pair; set target genes only if steering a specific human V-gene family"
+  },
+  "confidence": "high"
+}

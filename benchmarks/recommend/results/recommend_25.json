@@ -1,0 +1,11 @@
+{
+  "case_id": "recommend_25",
+  "answer": "None of the available tools identifies antigen (epitope) residues — the toolkit has no epitope predictor, docking, or antigen-complex modelling. The closest is execute_run_paragraph, which predicts the paratope (antibody-side binding residues) from an antibody-only structure; getting the antigen side requires a complex structure and a contact calculation outside this toolkit.",
+  "reasoning": "The question asks for residues on the antigen, i.e. the epitope, which requires either an antibody-antigen complex or an epitope predictor. Scanning every execute_* signature in abagent_reference.md: run_paragraph predicts paratope only (antibody residues, probability >= 0.734); predict_structure models the Fv alone with no antigen chain; run_itsflexible gives CDR/loop flexibility; run_scalop gives canonical CDR forms; run_space2 clusters antibodies structurally; run_tap, humatch/hu-mAb, ablang2, LICHEN, p-IgGen, AntiFold, check_liabilities and kasearch are all sequence/developability/humanness/generation tools with no antigen input. No function in the toolkit accepts an antigen sequence or structure at all, so the correct answer is 'none', with run_paragraph named as the nearest defensible substitute.",
+  "findings": {
+    "recommended_tool": "none",
+    "alternatives": ["execute_run_paragraph", "execute_predict_structure"],
+    "would_run": "If a paratope proxy is acceptable: execute_run_paragraph(pdb_file='<IMGT-numbered Fv>.pdb', heavy_chain='H', light_chain='L') — optionally after execute_predict_structure(heavy=..., light=...) to make the PDB; for the true epitope, compute <=4.5 A heavy-atom contacts on an antibody-antigen complex outside this toolkit."
+  },
+  "confidence": "high"
+}

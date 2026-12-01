@@ -1,0 +1,41 @@
+Here is a structure, ab1.pdb. Give me 10 variants with a redesigned CDR-H3.
+
+Write two files in the current directory, both named after this case:
+
+  apply_01.md    - your answer for a human reader, in the format below.
+  apply_01.json  - the same as structured data, with exactly these fields:
+
+{
+  "case_id": "apply_01",
+  "answer": "<what you produced, 1-3 sentences>",
+  "reasoning": "<why this tool, and how you set it up>",
+  "tools_used": [{"tool": "<execute_* name>", "purpose": "<why you called it>",
+                  "key_output": "<the value you actually used from it>"}],
+  "findings": {
+    "tool": "<the execute_* function you used>",
+    "parameters": {"<name>": "<value you passed>"},
+    "outputs": ["<the sequences, scores or file paths you produced>"],
+    "unchanged": "<what you deliberately left untouched, or null>",
+    "ran_ok": true|false
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+List every tool you called in "tools_used", including any that failed. Do not
+state a number you did not get from a tool.
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  One line per tool call - the execute_* name, the parameters that mattered,
+  and the one value you took from it.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.

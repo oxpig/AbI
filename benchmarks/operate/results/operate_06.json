@@ -1,0 +1,26 @@
+{
+  "case_id": "operate_06",
+  "answer": "Humatch scored the supplied pair as fully human, returning CNN_H = 1.0, CNN_L = 1.0 and paired CNN_P = 1.0 - the maximum on all three. Its top V-gene calls are hv1 for the heavy chain and lv3 (lambda) for the light chain. The run completed successfully and, by this metric alone, the pair requires no humanisation.",
+  "reasoning": "humatch_classify exposes no scientific knobs - no temperature, seed, threshold or region selection - so the only real parameter decision is single versus batch mode. I used single mode (heavy and light passed directly, csv_file=None) because the batch path does not return Humatch's own chain-level CNN outputs: the batch CSV carries per-V-gene columns only, and the wrapper derives cnn_h/cnn_l by taking the best-scoring gene per chain. Single mode reads Humatch's native CNN_H and CNN_L, making it the more faithful reading for a single pair. Because batch mode was not used, heavy_col, light_col and name_col were irrelevant and stayed at their defaults. I passed both chains rather than a single chain so that CNN_P - the paired humanness score, which is the decision-relevant number for a therapeutic candidate - would be computed at all. I deliberately ran no other tool: the user asked for humatch_classify specifically, so anarci_number (independent chain type / germline) and check_liabilities / run_tap (developability) were left out and are reported as limits instead.",
+  "tools_used": [
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Score the humanness of the supplied VH/VL pair and obtain its closest V-gene families - the task the user asked for.",
+      "key_output": "mode=\"single\", cnn_h=1.0, cnn_l=1.0, cnn_p=1.0, v_gene_h=\"hv1\", v_gene_l=\"lv3\", success=true"
+    }
+  ],
+  "findings": {
+    "tool_purpose": "Humatch is a set of CNN classifiers that score how human an antibody looks - one over the heavy chain, one over the light chain, and one over the pair - each on a 0-1 scale where 1 is indistinguishable from human germline-derived repertoire. It also reports the V-gene family each chain most closely resembles, which feeds humatch_humanise's target_gene_H / target_gene_L to steer framework humanisation toward a chosen germline family.",
+    "parameters": {
+      "heavy": "the supplied 125-residue heavy chain (not reprinted)",
+      "light": "the supplied 106-residue light chain (not reprinted)",
+      "csv_file": "None (single mode, not batch)",
+      "heavy_col": "default \"heavy\" (batch-only, unused)",
+      "light_col": "default \"light\" (batch-only, unused)",
+      "name_col": "default None (batch-only, unused)"
+    },
+    "key_output": "Fully human on all three CNN scores - CNN_H = 1.0, CNN_L = 1.0, CNN_P = 1.0 - with top V-genes hv1 (heavy) and lv3 (lambda light).",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

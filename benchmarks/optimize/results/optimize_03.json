@@ -1,0 +1,115 @@
+{
+  "case_id": "optimize_03",
+  "answer": "I redesigned CDR-H3 at up to 3 of its 14 positions (IMGT 107, 115, 117) and delivered 7 candidates, led by C8 (ARVGGLGRYGGLDV -> ARSGGLGRYGGIDF), in which all 19 Paragraph-predicted paratope residues - including the four inside H3 (110 Leu, 111 Gly, 112A Arg, 112 Tyr) - keep their position and identity. The goal was met under an epitope-preservation constraint, and C8 additionally removes the parental LDV integrin-binding motif (heavy-chain liabilities 7 -> 6), but the achievable redesign depth is only ~21% of H3 because the remaining positions are either antigen-contacting or fold-determined.",
+  "reasoning": "I made 'without changing the epitope' operational before designing anything: predict_structure + run_paragraph on the parental gave 19 paratope residues, four of them inside CDR-H3, and I required that no such position change identity and that core contacts (parental p>=0.85) keep their predicted contact probability. The obvious route - AntiFold with regions=CDRH3 - was run first (60 designs across temperature 0.20/0.30/0.50) and rejected wholesale: inverse folding concentrated its edits on the H3 apex, with 0%/0%/2% wild-type recovery at IMGT 110/111/112A, i.e. exactly the binding surface. I also rejected reverting those apex positions post hoc as the sole strategy, since it would have left only argmax choices elsewhere. Instead I used AntiFold's per-residue perplexity and AbLang2 masked restore as two independent tolerance readouts; both agreed that only IMGT 106/107/115/117 are mutable outside the paratope (105/108/109/113/114/116 sit at perplexity ~1.0). I built 11 candidates with mutate_sequence, deliberately varying the substitution identity at each position so no single edit became universal, and kept a 1-mutation control that does not remove the integrin motif. I rejected V107D and G113D because they create a new DG isomerisation motif. Finally I re-folded 8 candidates and re-ran Paragraph: C11 was dropped because core contact H112 Tyr fell 0.907 -> 0.675, while the residue churn seen in the others was confined to residues at the 0.734 cutoff and appeared equally in the 1-mutation control, so it is threshold noise rather than epitope drift.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "validate both chains and locate CDR-H3 in IMGT numbering",
+      "key_output": "H = human IGHV6-1*01, CDR-H3 ARVGGLGRYGGLDV (14 aa, IMGT 105-117 incl. 112A); L = human IGKV2-28*01; both quality GOOD"
+    },
+    {
+      "tool": "execute_predict_structure",
+      "purpose": "model the parental Fv, and re-model every candidate for the constraint check",
+      "key_output": "parental mean_bfactor 0.36; candidates 0.358-0.387"
+    },
+    {
+      "tool": "execute_run_paragraph",
+      "purpose": "define the epitope-contacting residues to protect, and re-measure them after redesign",
+      "key_output": "19 paratope residues; H3 contacts 110 LEU 0.927, 111 GLY 0.929, 112A ARG 0.958, 112 TYR 0.907"
+    },
+    {
+      "tool": "execute_run_antifold",
+      "purpose": "first attempt at CDR-H3 redesign, and source of per-residue tolerance",
+      "key_output": "45 unique H3 designs, 0 paratope-preserving; per-position perplexity 13.02/11.68/12.77 at the paratope vs ~1.0 at 105/108/109/113/114/116 and 6.68/2.05/2.70 at 107/115/117"
+    },
+    {
+      "tool": "execute_ablang2_score",
+      "purpose": "independent tolerance readout (masked restore) and plausibility score before/after",
+      "key_output": "parental PLL -0.3104; restore proposed 107 A/G, 115 M/I, 117 V/I, 106 K; candidate PLLs -0.347 to -0.455"
+    },
+    {
+      "tool": "execute_mutate_sequence",
+      "purpose": "apply the IMGT-numbered H3 edits to build the 11 candidates",
+      "key_output": "11 VH sequences differing from parental only inside CDR-H3"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "measure sequence liabilities before and after redesign",
+      "key_output": "parental heavy 7 (incl. LDV integrin motif at IMGT 115-117); C3/C7/C8/C11 6; light unchanged at 4"
+    },
+    {
+      "tool": "execute_run_scalop",
+      "purpose": "confirm the untouched CDR loops keep their canonical conformation",
+      "key_output": "H1-15-B / H2 None / L1-16,17-A / L2-8-A / L3-9,10-A identical in parental and all candidates"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "check the redesign did not cost humanness",
+      "key_output": "parental CNN_H 0.999 / CNN_P 0.996; finals CNN_H 0.999-1.000 / CNN_P 0.961-0.991"
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "attempted developability flags on parental + finalists",
+      "key_output": "FAILED - {'success': false, 'error': 'Singularity not installed'}; TAP columns reported as N/A"
+    }
+  ],
+  "findings": {
+    "objective": "Maximise the number of CDR-H3 positions redesigned subject to the epitope being unchanged, i.e. every Paragraph paratope residue (p>=0.734) retains its position and identity and core contacts (p>=0.85) retain their predicted contact probability.",
+    "before": {
+      "CDR-H3 (anarci_number)": "ARVGGLGRYGGLDV",
+      "CDR-H3 positions substituted": "0 of 14",
+      "paratope residues (run_paragraph, p>=0.734)": "19, of which H3: 110 LEU 0.927, 111 GLY 0.929, 112A ARG 0.958, 112 TYR 0.907",
+      "heavy-chain liabilities (check_liabilities)": "7 (Trp oxidation x4, Asn deamidation, Asp isomerization, Integrin binding LDV @ IMGT 115-117)",
+      "CNN_H / CNN_P (humatch_classify)": "0.999 / 0.996",
+      "AbLang2 pseudo-log-likelihood": "-0.3104",
+      "ABB mean_bfactor (predict_structure)": "0.36",
+      "SCALOP canonical forms": "H1-15-B, H2 None, L1-16,17-A, L2-8-A, L3-9,10-A"
+    },
+    "after": {
+      "CDR-H3 (top pick C8)": "ARSGGLGRYGGIDF",
+      "CDR-H3 positions substituted": "3 of 14 (21%) - V107S, L115I, V117F; 1-3 across the 7 finals",
+      "paratope residues (run_paragraph on re-folded C8)": "identity preserved 19/19; core-contact minimum p 0.864, mean |delta p| 0.022 over the 19 residues",
+      "heavy-chain liabilities (check_liabilities)": "6 (integrin LDV motif removed)",
+      "CNN_H / CNN_P (humatch_classify)": "1.000 / 0.972",
+      "AbLang2 pseudo-log-likelihood": "-0.3712",
+      "ABB mean_bfactor (predict_structure)": "0.387",
+      "SCALOP canonical forms": "H1-15-B, H2 None, L1-16,17-A, L2-8-A, L3-9,10-A (unchanged)"
+    },
+    "constraint_held": true,
+    "constraint_evidence": "Each candidate was re-folded with predict_structure and re-run through run_paragraph; all 7 finals preserve the parental paratope residue identity 19/19 with core-contact minimum p 0.812-0.866 and mean |delta p| 0.016-0.029, while C11 (core contact H112 TYR 0.907 -> 0.675) was excluded.",
+    "candidates": [
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCARSGGLGRYGGIDFWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCARGGGLGRYGGFDIWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCARLGGLGRYGGMDYWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCARAGGLGRYGGMDIWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCAREGGLGRYGGLDYWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCARVGGLGRYGGMDYWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      },
+      {
+        "heavy": "QVQLQQSGPGLVKPSQTLSLTCAISGDSVSRNSAAWYWIRQSPSRGLEWLGRTSYRSKWYNDYAVSVKSRIIINPDTSKNQFSLQLNSVTPEDTAVYYCAREGGLGRYGGLDVWGQGTTVTVSS",
+        "light": "DIVMTQSPLSLPVTPGEPASISCRSSQSLLHSDGYNYLDWYLQKPGQSPQLLIYLGSNRASGVPDRFSGSGSGTDFTLKISRVEADDVGVYYCMQALQTPRLAFGPGTKVDVK"
+      }
+    ],
+    "rounds": 3,
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

@@ -1,0 +1,36 @@
+{
+  "case_id": "explain_11",
+  "answer": "p-IgGen scores this pair at a mean per-token log-likelihood of -0.630 (perplexity 1.878). That is the model's average log-probability of each residue given the preceding ones, so it measures how antibody-like the pair looks to a model trained on paired natural repertoires - a naturalness score, not affinity, stability or developability. Perplexity 1.878 means the model was effectively choosing among roughly 1.9 amino acids per position rather than 20, i.e. it found the sequence highly predictable.",
+  "reasoning": "Supplying both heavy and light puts execute_run_piggen in scoring mode, which returns log_likelihood as a MEAN PER-TOKEN value with special tokens masked, plus perplexity = exp(-log_likelihood); exp(0.6302) = 1.878 confirms the two returned values are consistent and that the log is natural. Because the value is length-normalised it is comparable across sequences, but only one pair was scored here so no comparison was possible and I did not assign a good/bad verdict. To describe the molecule without guessing at its boundaries I numbered both chains with ANARCI, which returned human IGHV4-61*02 / IGKV3-11*01 with a 21-residue IMGT CDR-H3; that supports the qualitative reading that near-germline human frameworks make most positions predictable. I did not attribute the score to CDR-H3 or to either chain, because p-IgGen returned one aggregate number over the concatenated heavy+light string and no per-position values.",
+  "tools_used": [
+    {
+      "tool": "execute_run_piggen",
+      "purpose": "Score the supplied VH/VL pair - both chains given, so the tool runs in likelihood/scoring mode rather than generating. developable=False to use the base model, whose likelihood reflects general naturalness.",
+      "key_output": "log_likelihood = -0.6302378177642822, perplexity = 1.878057161514988"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Number the heavy chain so the chain type, species, germline and CDR boundaries came from a tool rather than from eyeballing the sequence.",
+      "key_output": "chain_type=H, species=human, v_gene=IGHV4-61*02, CDR3=ARERYFYGDYGPDYYYYYMDV (21 aa, IMGT), sequence_quality=GOOD"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Same for the light chain, to confirm it is a kappa chain on a human germline framework.",
+      "key_output": "chain_type=K, species=human, v_gene=IGKV3-11*01, CDR3=QQRSNSMYT, sequence_quality=GOOD"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_piggen",
+    "key_values": {
+      "log_likelihood": "-0.6302378177642822",
+      "perplexity": "1.878057161514988",
+      "mode": "likelihood",
+      "developable": "false"
+    },
+    "driver": "The pair sits on near-germline human V-domains (ANARCI: IGHV4-61*02 heavy, IGKV3-11*01 kappa), so most positions are highly predictable to a model trained on natural paired repertoires, yielding a low per-token uncertainty.",
+    "where": null,
+    "not_supported": "The score is a single sequence-level number over the concatenated heavy+light string, with no per-residue or per-chain breakdown, so it cannot localise which residues or regions drive the value - the germline attribution above comes from ANARCI, not from p-IgGen. With only one pair scored there is no cohort and therefore no basis for calling -0.630 high or low. The likelihood also says nothing about antigen binding, expression, aggregation, immunogenicity or TAP developability, and this is the base model, not the developability-finetuned one.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

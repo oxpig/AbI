@@ -1,0 +1,25 @@
+{
+  "case_id": "operate_18",
+  "answer": "SPACE2 placed the five antibodies in 5 clusters, each a singleton, at the default 1.25 A cutoff. This is driven entirely by CDR-length pre-grouping rather than by structural comparison: all five have distinct six-CDR length fingerprints (CDR-H3 lengths 5, 12, 14, 16 and 19 alone separate them), so under the default same_length_only setting no pair was ever compared by RMSD and the cutoff never applied.",
+  "reasoning": "The task was to run the tool, so I used its published default regime rather than tuning parameters toward a preferred outcome, and the user explicitly approved that over an offered relax-tolerance variant. cutoff=1.25 A is SPACE2's standard agglomerative threshold. d_metric='rmsd' is the default and is self-consistent with the defaults, since rmsd accepts a length tolerance of at most 1 and any genuine cross-length comparison would require d_metric='dtw'. length_tolerance='same_length_only' is the default and is the knob that actually decided this result, so I left it at default and reported its effect explicitly instead of silently relaxing it to manufacture non-singleton clusters. n_jobs=-1 affects parallelism only, not the result. Before the call I confirmed the inputs met SPACE2's requirements (chain IDs H/L, heavy-chain residue numbers topping out at 128, consistent with IMGT numbering).",
+  "tools_used": [
+    {
+      "tool": "execute_run_space2",
+      "purpose": "Cluster the five supplied antibody structures by CDR structural similarity, as requested.",
+      "key_output": "n_antibodies=5, n_clusters=5 (all singletons); cluster_by_length fingerprints 13-10-5-16-8-8 (ab1), 13-10-12-14-8-11 (ab2), 13-10-14-11-8-10 (ab3), 15-9-16-17-8-9 (ab4), 13-10-19-11-8-9 (ab5), all distinct."
+    }
+  ],
+  "findings": {
+    "tool_purpose": "SPACE2 clusters antibodies by the structural similarity of their CDR loops: it first bins structures by their six CDR lengths, then within each bin superposes the CDRs and agglomeratively clusters them on pairwise RMSD against a distance cutoff. It requires at least two IMGT-numbered PDBs with chain IDs H and L, and is used to find which candidates share a CDR conformation and which are structurally distinct.",
+    "parameters": {
+      "pdb_files": "[ab1.pdb, ab2.pdb, ab3.pdb, ab4.pdb, ab5.pdb]",
+      "cutoff": "1.25",
+      "d_metric": "rmsd",
+      "length_tolerance": "same_length_only",
+      "n_jobs": "-1"
+    },
+    "key_output": "5 antibodies resolved into 5 clusters, every cluster a singleton; each structure's cluster_by_rmsd label is its own filename, and each has a unique cluster_by_length fingerprint, so the separation came from CDR-length binning and no RMSD comparison was performed between any pair.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}

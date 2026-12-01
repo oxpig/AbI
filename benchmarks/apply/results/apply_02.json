@@ -1,0 +1,57 @@
+{
+  "case_id": "apply_02",
+  "answer": "Generated 10 distinct light chains for the supplied heavy chain using LICHEN, which conditions the light on the given heavy. All 10 validate as human kappa V-domains (ANARCI, quality GOOD) with 10 distinct CDR-L3s across four germlines (IGKV3-15*01 x6, IGKV4-1*01 x2, IGKV1-5*03 x1, IGKV1-39*01 x1). The heavy chain was left unmodified.",
+  "reasoning": "LICHEN is the project's default light-chain generator and the only available tool that designs a light conditioned on a specific heavy, so it beats p-IgGen here. I validated the heavy with ANARCI first (complete human VH, IGHV3-48*03/IGHJ2*01, quality GOOD) so nothing needed restoring. I left germline_seed=None and cdrs=None so the model, not I, chose the framework family and light CDRs, and set filtering=None because LICHEN's Humatch filter scores the light alone without ever seeing the heavy and is ~5x slower. The first call returned 10 sequences but only 9 unique, so I ran an identical second call and took the first sequence not already in the pool to reach 10 distinct, then re-annotated all 10 with ANARCI to report chain type and germline.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Validate the supplied heavy is a complete antibody VH before generating anything against it",
+      "key_output": "is_antibody=True, chain_type=H, IGHV3-48*03/IGHJ2*01, 128 aa, sequence_quality=GOOD"
+    },
+    {
+      "tool": "execute_run_lichen",
+      "purpose": "Generate light chains conditioned on the given heavy (first call, n=10)",
+      "key_output": "n_generated=10 but only 9 unique sequences; heavy_input returned byte-identical to input"
+    },
+    {
+      "tool": "execute_run_lichen",
+      "purpose": "Top-up call with identical settings to reach 10 distinct lights after the duplicate",
+      "key_output": "10 further sequences, all unique; 1 of them was new to the pool and was kept"
+    },
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Annotate each generated light with chain type, germline and CDRs",
+      "key_output": "10/10 chain_type=K, quality GOOD, 10 distinct CDR-L3s, V-genes IGKV3-15*01 x6 / IGKV4-1*01 x2 / IGKV1-5*03 x1 / IGKV1-39*01 x1"
+    }
+  ],
+  "findings": {
+    "tool": "execute_run_lichen",
+    "parameters": {
+      "heavy": "the supplied heavy chain, passed verbatim",
+      "n": "10 (run twice)",
+      "germline_seed": "None",
+      "cdrs": "None",
+      "filtering": "None",
+      "numbering_scheme": "IMGT"
+    },
+    "outputs": [
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPRRTFGQGTKVEIK",
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPSITFGQGTRLEIK",
+      "DIVMTQSPDSLAVSLGERATINCKSSQSVLYSSNNKNYLAWYQQKPGQPPKLLIYWASTRESGVPDRFSGSGSGTDFTLTISSLQAEDVAVYYCQQYYSTPQTFGQGTKVEIK",
+      "DIQMTQSPSTLSASVGDRVTITCRASQSISSWLAWYQQKPGKAPKLLIYKASSLESGVPSRFSGSGSGTEFTLTISSLQPDDFATYYCQQYNSYSTFGGGTKVEIK",
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPRTFGQGTKVEIK",
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPRATFGGGTKVEIK",
+      "DIVMTQSPDSLAVSLGERATINCKSSQSVLYSSNNKNYLAWYQQKPGQPPKLLIYWASTRESGVPDRFSGSGSGTDFTLTISSLQAEDVAVYYCQQYYSTPTTFGQGTRLEIK",
+      "DIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQSYSTPRTFGQGTKLEIK",
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPRRATFGQGTKVEIK",
+      "EIVMTQSPATLSVSPGERATLSCRASQSVSSNLAWYQQKPGQAPRLLIYGASTRATGIPARFSGSGSGTEFTLTISSLQSEDFAVYYCQQYNNWPRRYTFGQGTKLEIK",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_02_2026-09-24_1627/results_apply_02.csv",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_02_2026-09-24_1627/lights_annotated.csv",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_02_2026-09-24_1627/lichen_raw_output.json",
+      "/scratch/fast/ziv/AbAI/outputs/claude_code/apply_02_2026-09-24_1627/lichen_topup_raw.txt"
+    ],
+    "unchanged": "The heavy chain was never modified - LICHEN conditions on it and echoed it back byte-identical. Light CDRs and V-gene family were left unconstrained (cdrs=None, germline_seed=None), and no humanness, TAP or liability edits were applied to any generated light.",
+    "ran_ok": true
+  },
+  "confidence": "medium"
+}

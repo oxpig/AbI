@@ -1,0 +1,72 @@
+{
+  "case_id": "chain_04",
+  "answer": "Humatch humanised the pair with 22 framework-only substitutions (9 VH, 13 VL), raising CNN_P from 0.0 to 0.963 (CNN_H 0.008->0.961, CNN_L 0.0->0.997). Developability did not regress: TAP is green on all five metrics for both parental and humanised, and liabilities fell from 7/3 to 6/3 (VH/VL). Two TAP metrics moved toward the unfavourable end of their ranges while staying green, PSH 118.75->136.16 and SFvCSP 6.0->3.0.",
+  "reasoning": "The question has two halves that must be answered against the same baseline, so the chain establishes the baseline before changing anything. anarci_number came first because humanisation is only justified if the input is a real variable domain and is in fact non-human: it returned is_antibody=true with H and K types and mouse IGHV9-3-1*01 / IGKV6-32*01 as closest germlines, and its CDR strings became the reference for checking that later edits stayed in framework. humatch_classify then quantified the deficit (CNN_P 0.0) so that the post-humanisation score would have something to be measured against rather than being reported as a bare number. humatch_humanise consumed that same validated pair and produced the humanised chains plus CNN_P 0.963. Both developability tools then consumed the humanise output specifically, read from its saved JSON rather than retyped: check_liabilities scored the humanised chains so their counts could be differenced against the parental counts from the same tool, and run_tap scored parental and humanised together in one batch so the five flags were produced under identical settings and the comparison could not be confounded by run-to-run settings drift. The before/after pairing is what licenses the word \"not broken\" - a single humanised TAP result would only show it is green, not that it did not get worse.",
+  "tools_used": [
+    {
+      "tool": "execute_anarci_number",
+      "purpose": "Confirm both inputs are antibody variable domains, get chain types and closest germlines to establish that humanisation was warranted, and capture the parental CDRs as a framework-only reference.",
+      "key_output": "is_antibody=true for both; chain_type H and K; v_gene mouse IGHV9-3-1*01 (0.969) and mouse IGKV6-32*01 (0.967); CDRs H=[GYTFTNYG, INTYTGEP, ARIGDSSPSDY], L=[QSVSND, YAS, QQDYTSPWT]"
+    },
+    {
+      "tool": "execute_humatch_classify",
+      "purpose": "Establish the pre-humanisation humanness baseline so the post score is interpretable as a change.",
+      "key_output": "cnn_h=0.008, cnn_l=0.0, cnn_p=0.0; top V-genes hv7 and kv4"
+    },
+    {
+      "tool": "execute_humatch_humanise",
+      "purpose": "Perform the humanisation itself, framework-only, with the target V-gene left unset so Humatch selects the family.",
+      "key_output": "humanised VH and VL sequences; cnn_h=0.961, cnn_l=0.997, cnn_p=0.963, edits=22"
+    },
+    {
+      "tool": "execute_check_liabilities",
+      "purpose": "Compare sequence-liability motif counts before and after, one half of the did-I-break-it check.",
+      "key_output": "parental H=7, L=3 vs humanised H=6, L=3; the removed motif is Trp oxidation at IMGT 52; CDR-resident NT (57-58) and DS (109-110) unchanged"
+    },
+    {
+      "tool": "execute_run_tap",
+      "purpose": "Score the five structure-based developability metrics on parental and humanised in one batch, the other half of the did-I-break-it check.",
+      "key_output": "all five green for both; L 45/45, PSH 118.7487/136.1641, PPC 0.0/0.0, PNC 0.2591/0.2833, SFvCSP 6.0/3.0"
+    }
+  ],
+  "findings": {
+    "chain": [
+      "execute_anarci_number",
+      "execute_humatch_classify",
+      "execute_humatch_humanise",
+      "execute_check_liabilities",
+      "execute_run_tap"
+    ],
+    "handoffs": [
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_humatch_classify",
+        "value": "The two validated chains, confirmed as chain_type H and K (a genuine paired VH/VK), with mouse IGHV9-3-1*01 and mouse IGKV6-32*01 as closest germlines - the reason to score humanness at all."
+      },
+      {
+        "from": "execute_humatch_classify",
+        "to": "execute_humatch_humanise",
+        "value": "The baseline cnn_p=0.0 (cnn_h=0.008, cnn_l=0.0). This is the number the humanised 0.963 is a delta against; without it the 0.963 is unanchored."
+      },
+      {
+        "from": "execute_humatch_humanise",
+        "to": "execute_check_liabilities",
+        "value": "The humanised VH and VL sequences, read from humatch_humanise.json rather than retyped, scored for liabilities and differenced against the parental counts (7/3) from the same tool, giving 6/3."
+      },
+      {
+        "from": "execute_humatch_humanise",
+        "to": "execute_run_tap",
+        "value": "The same two humanised sequences, submitted in one batch alongside the parental pair with ncores=4, so PSH 118.7487 vs 136.1641 and SFvCSP 6.0 vs 3.0 are a like-for-like comparison."
+      },
+      {
+        "from": "execute_anarci_number",
+        "to": "execute_humatch_humanise",
+        "value": "The six parental CDR strings, used to confirm by string comparison that all six appear verbatim in the humanised chains, i.e. the 22 edits are framework-only. This check is my own comparison, not a second ANARCI run."
+      }
+    ],
+    "verdict": "Humanised framework-only to CNN_P 0.963 from 0.0 with 22 edits, and developability held: TAP all-green before and after, liabilities 10 to 9, with PSH up and SFvCSP down inside green as the only caution.",
+    "not_supported": "Nothing here measures antigen binding, affinity, expression or clinical immunogenicity, so the humanisation cannot be called binding-safe. Humanness rests on Humatch alone (Hu-mAb was deselected), and CDR preservation rests on a string match of ANARCI-derived parental CDRs rather than a fresh numbering of the humanised chains (that re-check was deselected). TAP scored an ABodyBuilder2 model and no model-confidence value was obtained, so the five flags inherit unquantified model error. The removed Trp-52 liability sits at a Vernier position, an unmeasured route to CDR perturbation. A single all-green TAP comparison also does not rule out a regression too small to change a flag colour, which is exactly what the PSH and SFvCSP shifts are.",
+    "ran_ok": true
+  },
+  "confidence": "high"
+}
