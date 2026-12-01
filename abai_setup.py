@@ -334,18 +334,16 @@ def capabilities(found, smoke):
         ("developability (TAP)",
          "yes" if (VENV / "bin" / "TAP").exists() else
          "missing; rebuild the environment"),
-        ("humanness (Hu-mAb, optional)",
-         "yes" if have.get("humab_models") else "needs the Hu-mAb models (OPIG only)"),
     ]
+    # Hu-mAb is an optional second opinion that needs an OPIG-internal asset.
+    # Outside the group it can never be had, so a row saying so is noise that
+    # makes a healthy install read as incomplete. Shown only when it works.
+    if have.get("humab_models"):
+        rows.append(("humanness (Hu-mAb, optional)", "yes"))
     width = max(len(name) for name, _ in rows)
     for name, verdict in rows:
         say(f"  {name.ljust(width)}   {verdict}")
 
-    if not have.get("humab_models"):
-        say()
-        say("  Note: Humatch is the humanness tool, and it is installed. Hu-mAb")
-        say("  is an optional second opinion on explicit request only, so its")
-        say("  absence changes nothing about the normal workflow.")
     if not gpu_live and found["gpu"]:
         say()
         say("  Note: a GPU is present but torch cannot use it. Rebuild with")

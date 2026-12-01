@@ -101,7 +101,7 @@ ASSETS = {
         env="SABBOX_IMAGE",
         cache="images/sabbox.sif",
         kind="file",
-        what="the SAbBox Singularity image (run_tap, run_humab)",
+        what="the SAbBox Singularity image (run_humab)",
         hint=("this image is OPIG-internal; point $SABBOX_IMAGE at a copy, or "
               "use a build of AbAI where TAP runs natively"),
     ),
@@ -424,12 +424,18 @@ def status() -> dict:
     return report
 
 
-def _print_status():
+def _print_status(show_all=False):
     print(f"config: {config_path()}  (exists: {config_path().is_file()})")
     print(f"cache:  {cache_root()}")
     print()
     for name, info in status().items():
         asset = ASSETS[name]
+        # An asset with no sources cannot be fetched: it is OPIG-internal and
+        # nobody outside the group can obtain it. Listing it as MISSING makes a
+        # healthy install read as half-broken, and there is nothing to act on,
+        # so it is shown only when it is actually there -- or under --all.
+        if not info["found"] and not asset.sources and not show_all:
+            continue
         if info["found"]:
             mark = "OK      "
         elif asset.optional:
@@ -455,10 +461,13 @@ def main(argv=None):
     parser.add_argument("--tier", help="which tier to fetch, where it applies")
     parser.add_argument("--force", action="store_true",
                         help="re-download even if already present")
+    parser.add_argument("--all", action="store_true",
+                        help="also list assets that cannot be fetched "
+                             "outside OPIG")
     args = parser.parse_args(argv)
 
     if args.action == "status":
-        _print_status()
+        _print_status(show_all=args.all)
         return 0
 
     names = args.names or [n for n, a in ASSETS.items()

@@ -11,7 +11,12 @@ fetches every asset it can, verifies by running real tools, and prints a
 capability matrix:
 
 ```bash
-ABAI_ROOT="${CLAUDE_PLUGIN_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; ABAI_ENV="${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/venv}"; cd "$ABAI_ROOT" && python3 abai_setup.py ${ABAI_ENV:+--env-dir "$ABAI_ENV"} $ARGUMENTS
+ABAI_ROOT='${CLAUDE_PLUGIN_ROOT}'; ABAI_DATA='${CLAUDE_PLUGIN_DATA}'
+case "$ABAI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABAI_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)";; esac
+case "$ABAI_DATA" in *CLAUDE_PLUGIN_DATA*) ABAI_DATA="";; esac
+[ -f "$ABAI_ROOT/abai_setup.py" ] || ABAI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abai/*/ 2>/dev/null | sort -V | tail -1)
+[ -n "$ABAI_ROOT" ] && [ -f "$ABAI_ROOT/abai_setup.py" ] || { echo "AbAI: cannot find the code. Reinstall with /plugin install abai@oxpig."; exit 1; }
+cd "$ABAI_ROOT" && python3 abai_setup.py ${ABAI_DATA:+--env-dir "$ABAI_DATA/venv"} $ARGUMENTS
 ```
 
 That line serves both ways of having AbAI, with no edit:
