@@ -47,7 +47,7 @@ leave it running. You only ever do this once.
 
 or
 
-> Can you check the score and humanize this antibody?
+> How human is this antibody? Humanize it if it needs it.
 
 If something looks wrong later, type `/abai:doctor` and it will tell you what
 is broken and how to fix it.
