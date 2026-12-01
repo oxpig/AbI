@@ -1,7 +1,7 @@
 {
   "name": "abai",
   "displayName": "ABagent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Antibody engineering in plain language: humanize a sequence, check developability, predict structure, find similar antibodies. Run /abai:setup once to install everything.",
   "author": {
     "name": "OPIG",
