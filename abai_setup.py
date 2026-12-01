@@ -180,11 +180,30 @@ def ensure_config():
         say(f"  config: {path}")
 
     env_sh = path.parent / "env.sh"
+    # AbAI_HOME is recorded, not derived, because a session started in the
+    # user's own folder cannot work it out. But a plugin install puts the code
+    # in a version-numbered directory, and a plugin update moves it and cleans
+    # the old one up -- so the recorded path can go stale overnight. Check it,
+    # and recover from the plugin cache before giving up. The interpreter is
+    # safe: it lives under CLAUDE_PLUGIN_DATA, which updates do not move.
     env_sh.write_text(
-        "# Written by abai_setup.py. Sourced by ABagent's skills so a session\n"
+        "# Written by abai_setup.py. Sourced by AbAI's skills so a session\n"
         "# started in any folder can find the code and the interpreter.\n"
         f'export AbAI_HOME="{HOME}"\n'
         f'export AbAI_PYTHON="{VENV_PY}"\n'
+        "\n"
+        'if [ ! -f "$AbAI_HOME/claude_agent.py" ]; then\n'
+        "    # A plugin update replaced the version directory this pointed at.\n"
+        '    _abai_found=$(ls -d "$HOME"/.claude/plugins/cache/*/abai/*/ 2>/dev/null \\\n'
+        "        | sort -V | tail -1)\n"
+        '    if [ -n "$_abai_found" ] && [ -f "$_abai_found/claude_agent.py" ]; then\n'
+        '        export AbAI_HOME="${_abai_found%/}"\n'
+        "    else\n"
+        '        echo "AbAI: the code is not at $AbAI_HOME any more." >&2\n'
+        '        echo "AbAI: run /abai:setup (or python3 abai_setup.py) again." >&2\n'
+        "    fi\n"
+        "    unset _abai_found\n"
+        "fi\n"
     )
     say(f"  env:    {env_sh}")
 
