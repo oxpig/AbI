@@ -1,6 +1,6 @@
-# ABagent — OPIG Antibody Engineering Assistant
+# AbAI — OPIG Antibody Engineering Assistant
 
-ABagent is a [Claude Code](https://claude.com/claude-code) agent that drives OPIG's
+AbAI is a [Claude Code](https://claude.com/claude-code) agent that drives OPIG's
 antibody engineering tools — for **optimization** (humanization + developability),
 **characterization**, **structure analysis**, and **similarity search**. You talk to
 it in natural language; it runs the tools, interprets the results, and (for
@@ -9,16 +9,16 @@ optimization) walks a gated, user-checkpointed pipeline.
 > **Access, while this is in testing.** The repository is private for now, so
 > you need to have been given access to it and to have git signed in to GitHub
 > (an SSH key, or `gh auth login`). Claude Code uses that sign-in to fetch
-> ABagent for you. Once the repository is public, nothing below changes and the
+> AbAI for you. Once the repository is public, nothing below changes and the
 > sign-in stops being needed.
 
 ## Start here — you do not need to know how to code
 
-ABagent runs inside the **Claude Code app**. You type what you want in ordinary
+AbAI runs inside the **Claude Code app**. You type what you want in ordinary
 English; it runs the scientific tools for you.
 
 **1. Open the Claude Code app and pick a folder.** Any folder will do — your
-Documents folder is fine. ABagent will keep its results there. You are not
+Documents folder is fine. AbAI will keep its results there. You are not
 expected to put anything in it yourself.
 
 **2. Type these three lines, one at a time**, into the message box, pressing
@@ -57,7 +57,7 @@ is broken and how to fix it.
 The Claude Code app, an internet connection, and — while the repository is
 private — a GitHub account with access to it, signed in to git. You do **not**
 need conda, CUDA, or any knowledge of the command line, and you never run `git`
-yourself: Claude Code fetches ABagent for you.
+yourself: Claude Code fetches AbAI for you.
 
 Python must be present. macOS and Linux have it already; on Windows you may be
 asked to install it once.
@@ -156,7 +156,7 @@ only, so `species=` is inert and `chain="Light"` fails outright against it:
 
 ## The optimization pipeline
 
-When you ask ABagent to optimize or humanize an antibody, it walks a fixed, gated
+When you ask AbAI to optimize or humanize an antibody, it walks a fixed, gated
 pipeline — **one phase at a time, pausing for your approval between phases**:
 
 - **Phase 0 — Intake** — asks what you want: objective, how many candidates, how
