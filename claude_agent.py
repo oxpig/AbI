@@ -2865,7 +2865,11 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
             if database is _DEFAULT:
                 database = abai_config.require("kasearch_db")
             if local_oas_path is _DEFAULT:
-                local_oas_path = abai_config.require("oas_unpaired")
+                # Optional: without a local mirror, KA-Search queries the live
+                # OAS web service. That works, but returns 404s for studies
+                # that have since been retired, so a mirror is preferred when
+                # one is configured.
+                local_oas_path = abai_config.locate("oas_unpaired")
         except abai_config.MissingAsset as exc:
             return abai_config.missing_asset_result(exc)
 
