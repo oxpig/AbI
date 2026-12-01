@@ -1,4 +1,4 @@
-"""Discovery and parsing of ABagent run directories.
+"""Discovery and parsing of AbAI run directories.
 
 Run layouts under outputs/ are not uniform: nesting depth varies, result CSVs
 carry a dozen different suffixes, and structure directories go by at least eight

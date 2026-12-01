@@ -13,7 +13,7 @@ description: >-
 # Antibody structure analysis (predict + interpret)
 
 **Before the first tool call in this skill**, load the paths — a session
-started in the user's own folder does not otherwise know where ABagent lives,
+started in the user's own folder does not otherwise know where AbAI lives,
 and this is the only line that works for both a cloned repository and a plugin
 install:
 
@@ -21,7 +21,7 @@ install:
 . ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
 ```
 
-If that file is missing, ABagent has not been set up on this machine: say so
+If that file is missing, AbAI has not been set up on this machine: say so
 and point at `/abai-setup` rather than guessing a path.
 
 

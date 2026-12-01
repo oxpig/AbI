@@ -1,7 +1,7 @@
 ---
 name: ab-visualize
 description: >-
-  Build a self-contained HTML report for an ABagent run: the candidate table
+  Build a self-contained HTML report for an AbAI run: the candidate table
   with humanness, TAP, liability and mutation columns, the substitutions marked
   by structural risk, and a 3D viewer showing each candidate superposed on the
   parental. Use when the user asks to see, visualise, plot or review candidates,
@@ -24,7 +24,7 @@ inlined; there is no server, no CDN and no PyMOL.
 . ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
 ```
 
-If that file is missing, ABagent has not been set up on this machine: say so
+If that file is missing, AbAI has not been set up on this machine: say so
 and point at `/abai-setup` rather than guessing a path.
 
 ## Render

@@ -1,4 +1,4 @@
-"""One-command setup for ABagent.
+"""One-command setup for AbAI.
 
 Detects the machine, installs the right environment, fetches every asset that
 can be fetched, verifies the result by running real tools, and prints what
@@ -116,7 +116,7 @@ def ensure_uv(found):
     if found["uv"]:
         return True
     head("Installing uv")
-    say("  uv is the package manager ABagent installs with.")
+    say("  uv is the package manager AbAI installs with.")
     done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
     if done.returncode != 0:
         say("  Could not install uv automatically. Install it yourself with:")
@@ -147,7 +147,7 @@ def ensure_config():
     """Record where the code and the interpreter are, and write env.sh.
 
     Nothing else can work this out reliably. A session started in the user's
-    own folder has no idea where ABagent lives -- especially when it is
+    own folder has no idea where AbAI lives -- especially when it is
     installed as a plugin, where the code sits in a cache directory nobody
     would guess. This file is the only vantage point that always knows: it IS
     the code. So it writes both paths down, and every skill sources them.
@@ -167,7 +167,7 @@ def ensure_config():
 
     if config is not None:
         config.setdefault("_comment",
-                          "ABagent paths for this machine. cache_root must be "
+                          "AbAI paths for this machine. cache_root must be "
                           "on storage every node can see. Environment "
                           "variables win over anything here.")
         # $XDG_CACHE_HOME often points at node-local scratch on a cluster,
@@ -329,9 +329,12 @@ def capabilities(found, smoke):
          speed if have.get("lichen_weights") else "needs the LICHEN weights"),
         ("OAS search (KA-Search)",
          "yes" if have.get("kasearch_db") else "needs the OAS database"),
+        # TAP is an ordinary dependency since it was open-sourced, so it needs
+        # no container and no OPIG-internal asset -- only its own executable.
         ("developability (TAP)",
-         "yes" if have.get("sabbox_image") else "needs the SAbBox image (OPIG only)"),
-        ("humanness (Hu-mAb)",
+         "yes" if (VENV / "bin" / "TAP").exists() else
+         "missing; rebuild the environment"),
+        ("humanness (Hu-mAb, optional)",
          "yes" if have.get("humab_models") else "needs the Hu-mAb models (OPIG only)"),
     ]
     width = max(len(name) for name, _ in rows)
@@ -340,9 +343,9 @@ def capabilities(found, smoke):
 
     if not have.get("humab_models"):
         say()
-        say("  Note: without Hu-mAb, humanization scores humanness with Humatch")
-        say("  alone. The two-tool agreement gate cannot be evaluated, and the")
-        say("  workflow records that it was skipped.")
+        say("  Note: Humatch is the humanness tool, and it is installed. Hu-mAb")
+        say("  is an optional second opinion on explicit request only, so its")
+        say("  absence changes nothing about the normal workflow.")
     if not gpu_live and found["gpu"]:
         say()
         say("  Note: a GPU is present but torch cannot use it. Rebuild with")
@@ -379,8 +382,8 @@ def main(argv=None):
     if args.env_dir:
         _set_env_dir(args.env_dir)
 
-    say("ABagent setup")
-    say("=" * 13)
+    say("AbAI setup")
+    say("=" * len("AbAI setup"))
 
     found = detect()
     report_detection(found)

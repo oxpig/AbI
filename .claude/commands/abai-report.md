@@ -4,8 +4,8 @@ argument-hint: "[run directory, or a CSV of candidates]"
 ---
 
 Build an HTML report for antibody candidates and show the user what is in it.
-Do NOT read `abagent_reference.md` or the optimization phase skills — this is a
-reporting task and works on any candidate table, whether or not ABagent
+Do NOT read `abai_reference.md` or the optimization phase skills — this is a
+reporting task and works on any candidate table, whether or not AbAI
 produced it.
 
 Load the `ab-visualize` skill and follow it. In short:
@@ -21,7 +21,7 @@ PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report $ARGUMENTS -o report.html
   with variant and structure counts, and let them pick
 - a CSV of their own candidates, from anywhere. It needs a `name` column plus
   `VH` and/or `VL`; every other column is optional and the report simply shows
-  what it finds. The sequences do not have to have come from ABagent
+  what it finds. The sequences do not have to have come from AbAI
 
 **A single sequence is the wrong input.** There is nothing to compare and the
 file would be several MB for one row — answer in chat instead, or point at

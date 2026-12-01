@@ -1,9 +1,9 @@
 ---
-description: Install and verify ABagent on this machine
+description: Install and verify AbAI on this machine
 argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier tiny|small|full|none]"
 ---
 
-Set up ABagent for this user. Do NOT read `abagent_reference.md` or the phase
+Set up AbAI for this user. Do NOT read `abai_reference.md` or the phase
 skills — this is an installation task, not an antibody task.
 
 Run the setup engine, which detects the machine, builds the right environment,
@@ -14,7 +14,7 @@ capability matrix:
 ABAI_ROOT="${CLAUDE_PLUGIN_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; ABAI_ENV="${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/venv}"; cd "$ABAI_ROOT" && python3 abai_setup.py ${ABAI_ENV:+--env-dir "$ABAI_ENV"} $ARGUMENTS
 ```
 
-That line serves both ways of having ABagent, with no edit:
+That line serves both ways of having AbAI, with no edit:
 
 - **Cloned repository** — `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` are
   not set, so it falls back to the git root and builds `.venv` there.
@@ -49,7 +49,7 @@ opened the app. So:
 - Say what happened in ordinary words. "Everything installed and works" beats
   any version number.
 - Never leave them holding a term they did not ask for. If a GPU matters,
-  explain it as "your computer has a graphics card ABagent can use, so
+  explain it as "your computer has a graphics card AbAI can use, so
   structure prediction takes seconds instead of minutes" — not as `cuda=True`.
 - If something failed, tell them what to do next in one sentence. Do not paste
   a stack trace unless they ask; say what broke and what you will try.

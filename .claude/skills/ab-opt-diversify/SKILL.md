@@ -16,7 +16,7 @@ description: >-
 
 # Step 5 — Diversify
 
-Fourth phase of the gated optimization workflow (spine in `abagent_reference.md`).
+Fourth phase of the gated optimization workflow (spine in `abai_reference.md`).
 Runs after `ab-opt-developability-fix`; feeds `ab-diversity-select` for the final
 pick. Governed by Core Principles #1 (CDR Conservation), #4 (Generated Residues
 Are Not Final), and #5 (No Universal Fix).

@@ -56,7 +56,7 @@ is broken and how to fix it.
 
 ## For developers
 
-`CLAUDE.md` = agent behavior. `abagent_reference.md` = tools + Core Principles +
+`CLAUDE.md` = agent behavior. `abai_reference.md` = tools + Core Principles +
 the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 
 ### Install from a clone
@@ -210,7 +210,7 @@ GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap
 `run_humab` runs inside the OPIG-internal SAbBox singularity container.
 `run_tap` was open-sourced on 2026-12-01 and now runs natively, everywhere.
 
-Full signatures, VRAM/runtime, and usage notes are in `abagent_reference.md`.
+Full signatures, VRAM/runtime, and usage notes are in `abai_reference.md`.
 
 ### Calling a tool directly
 
@@ -219,7 +219,7 @@ your checkout and `$AbAI_PYTHON` at the interpreter setup built, then call from 
 run directory:
 
 ```bash
-AbAI_HOME=/path/to/ABagent
+AbAI_HOME=/path/to/AbAI
 AbAI_PYTHON=$AbAI_HOME/.venv/bin/python
 
 cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
@@ -232,7 +232,7 @@ why not, without running any of them.
 ## Layout
 
 ```
-abagent_reference.md     tool catalog + Core Principles + the spine (always loaded)
+abai_reference.md     tool catalog + Core Principles + the spine (always loaded)
 CLAUDE.md                agent behavior: orchestrator / operators / critic / checkpoints
 claude_agent.py          tool backends (execute_* functions)
 humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)

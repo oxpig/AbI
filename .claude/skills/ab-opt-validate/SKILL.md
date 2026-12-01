@@ -13,7 +13,7 @@ description: >-
 
 # Step 1 — Validate input
 
-First gate of the gated optimization workflow (spine in `abagent_reference.md`).
+First gate of the gated optimization workflow (spine in `abai_reference.md`).
 Nothing downstream runs until both chains are confirmed to be antibody variable
 domains. Governed by Core Principle #3 (Validate Everything).
 

@@ -62,3 +62,9 @@ benchmarks/gpu_concurrency/
 # ---- OS / editor cruft ----
 .DS_Store
 *.swp
+
+# ---- Local working files: never committed ----
+space2_clusters_*.csv
+*.bak_*
+testset_with_issues.csv
+abagent_reference_cot.md

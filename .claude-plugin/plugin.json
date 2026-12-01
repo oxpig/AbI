@@ -21,12 +21,12 @@
   "commands": {
     "setup": {
       "source": "./.claude/commands/abai-setup.md",
-      "description": "Install ABagent on this computer and check that it works",
+      "description": "Install AbAI on this computer and check that it works",
       "argumentHint": "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full]"
     },
     "doctor": {
       "source": "./.claude/commands/abai-doctor.md",
-      "description": "Check an ABagent install and say what is broken"
+      "description": "Check an AbAI install and say what is broken"
     },
     "report": {
       "source": "./.claude/commands/abai-report.md",

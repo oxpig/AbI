@@ -15,7 +15,7 @@ description: >-
 
 # Steps 3-4 — Assess developability & fix issues
 
-Third phase of the gated optimization workflow (spine in `abagent_reference.md`).
+Third phase of the gated optimization workflow (spine in `abai_reference.md`).
 Runs after `ab-opt-humanize`, before `ab-opt-diversify`. Governed by Core
 Principles #1 (CDR Conservation), #2 (One Fix at a Time), #4 (Generated Residues
 Are Not Final), and #5 (No Universal Fix).

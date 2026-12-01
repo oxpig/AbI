@@ -1,4 +1,4 @@
-"""Asset resolution for ABagent.
+"""Asset resolution for AbAI.
 
 Model weights, container images and OAS datasets are too large to ship in the
 repository, so every one of them is resolved at call time instead of being
@@ -103,7 +103,7 @@ ASSETS = {
         kind="file",
         what="the SAbBox Singularity image (run_tap, run_humab)",
         hint=("this image is OPIG-internal; point $SABBOX_IMAGE at a copy, or "
-              "use a build of ABagent where TAP runs natively"),
+              "use a build of AbAI where TAP runs natively"),
     ),
     "kasearch_db": _Asset(
         name="kasearch_db",
@@ -191,11 +191,11 @@ def load_config() -> dict:
             data = json.load(handle)
     except (json.JSONDecodeError, OSError) as exc:
         raise MissingAsset(
-            f"The ABagent config file at {path} could not be read: {exc}"
+            f"The AbAI config file at {path} could not be read: {exc}"
         ) from exc
     if not isinstance(data, dict):
         raise MissingAsset(
-            f"The ABagent config file at {path} must hold a JSON object."
+            f"The AbAI config file at {path} must hold a JSON object."
         )
     return data
 
@@ -224,7 +224,7 @@ def _candidates(asset: _Asset):
     if configured:
         yield Path(configured).expanduser(), str(config_path())
 
-    yield cache_root() / asset.cache, "the ABagent cache"
+    yield cache_root() / asset.cache, "the AbAI cache"
 
 
 def locate(name: str) -> Optional[str]:
@@ -447,7 +447,7 @@ def _print_status():
 
 def main(argv=None):
     import argparse
-    parser = argparse.ArgumentParser(description="ABagent asset resolution")
+    parser = argparse.ArgumentParser(description="AbAI asset resolution")
     parser.add_argument("action", choices=["status", "fetch"], nargs="?",
                         default="status")
     parser.add_argument("names", nargs="*",

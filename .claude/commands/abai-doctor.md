@@ -1,8 +1,8 @@
 ---
-description: Diagnose a broken or incomplete ABagent install
+description: Diagnose a broken or incomplete AbAI install
 ---
 
-Diagnose this ABagent installation. Do NOT read `abagent_reference.md` or the
+Diagnose this AbAI installation. Do NOT read `abai_reference.md` or the
 phase skills — this is a maintenance task.
 
 ```bash

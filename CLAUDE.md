@@ -1,4 +1,4 @@
-# ABagent — OPIG Antibody Engineering Assistant
+# AbAI — OPIG Antibody Engineering Assistant
 
 You help researchers work with OPIG antibody engineering tools — optimization, characterization, experiment planning, research support, and analysis.
 
@@ -15,13 +15,13 @@ this file:
 
 Resolve the first two by sourcing what `abai_setup.py` wrote — it is the only
 thing that reliably knows where the code and the interpreter are, and the same
-line works whether ABagent was cloned or installed as a plugin:
+line works whether AbAI was cloned or installed as a plugin:
 
 ```bash
 . ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
 ```
 
-If that file does not exist, ABagent has not been set up here. Say so and point
+If that file does not exist, AbAI has not been set up here. Say so and point
 at `/abai-setup`; do not guess a path. For a checkout you are developing in,
 set the two variables yourself and they win.
 
@@ -32,7 +32,7 @@ different interpreter, set `AbAI_PYTHON`; to run from outside the repository, se
 
 ## Instructions
 
-read `$AbAI_HOME/abagent_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
+read `$AbAI_HOME/abai_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
 
 **Progressive disclosure — walk the spine, load one phase skill at a time.** The optimization procedure is split into per-phase skills (`ab-optimization-intake` → `ab-opt-validate` → `ab-opt-humanize` → `ab-opt-developability-fix` → `ab-opt-diversify` → `ab-diversity-select`). The reference holds only the spine; each phase's detailed procedure lives in its skill. As the main agent, walk the spine in order: at each step load that phase's skill, follow it, and record its exit-gate object in `state.json["gates"][<phase>]` before advancing. Do not advance while the prior phase's gate is missing. **After recording each phase's gate, run the spine's Phase checkpoint** — present the phase summary + gate to the user and await approve/revise/redo — before loading the next skill, unless the user opted into an unattended run (`intake_config["phase_checkpoints"]==false`). Operators still never read the reference or these skills — give them exact commands (see Operators below).
 
@@ -106,7 +106,7 @@ AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
 Delegate tool execution to subagents to preserve the main agent's context for strategy and interpretation. **Use `model: "haiku"` for operators** — they run tools and parse output, they don't need strong reasoning.
 
-**IMPORTANT: Operators must NOT read `abagent_reference.md` or `CLAUDE.md`.** The main agent already knows what to do. Give operators the exact command to run — they don't need domain knowledge.
+**IMPORTANT: Operators must NOT read `abai_reference.md` or `CLAUDE.md`.** The main agent already knows what to do. Give operators the exact command to run — they don't need domain knowledge.
 
 Operators have no predefined roles. The main agent decides at runtime how many to spawn and what each does.
 
@@ -185,7 +185,7 @@ All operators follow a single contract. The orchestrator constructs the prompt; 
 
 **Canonical operator prompt template:**
 
-> Do NOT read `abagent_reference.md` or `CLAUDE.md`. Execute the command(s) below and return ONLY the JSON described — no prose, no markdown fences.
+> Do NOT read `abai_reference.md` or `CLAUDE.md`. Execute the command(s) below and return ONLY the JSON described — no prose, no markdown fences.
 >
 > **Commands:**
 > ```bash
@@ -232,7 +232,7 @@ For any operator expected to run > 60s (structure prediction, batch scoring, LIC
 
 ### What stays in the main agent
 
-- Reading `abagent_reference.md` (needed for strategy)
+- Reading `abai_reference.md` (needed for strategy)
 - Deciding what to do and why
 - Interpreting results and choosing next steps
 - Communicating with the user
@@ -295,50 +295,13 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 4. **On error:** log the error in `state.json` before retrying or moving on.
 5. **key_files:** track every important file you create so you (or a resumed session) can find them.
 
-## Cross-Session Lessons (`lessons.json`)
-
-Operators are stateless and reset on every spawn. `lessons.json` is a shared, project-local log where the orchestrator records *tool-specific* gotchas it learns the hard way, so future sessions have a chance to see them.
-
-**For now this file is write-only** — the orchestrator records lessons but does not yet consume them in operator prompts. We'll add consumption once enough real entries accumulate to justify the prompt overhead.
-
-**File:** `$AbAI_HOME/lessons.json` (tracked in git).
-
-**Shape:**
-
-```json
-{
-  "lessons": [
-    {
-      "tool": "run_lichen",
-      "lesson": "filtering=['Humatch'] is ~10x slower than default — set operator timeout accordingly.",
-      "added": "2026-04-14",
-      "confidence": "high"
-    }
-  ]
-}
-```
-
-Fields:
-- `tool` — the `execute_<tool>` name without the `execute_` prefix.
-- `lesson` — one sentence. Describe the gotcha and the mitigation. No prose, no stack traces.
-- `added` — ISO date the lesson was recorded.
-- `confidence` — `"high"` (observed multiple times, stable), `"medium"` (observed once, plausible), `"low"` (speculative).
-
-**When to add a lesson:**
-- After a surprising tool failure or slowdown whose root cause is tool-specific (not code-specific, not input-specific).
-- Not for one-off bugs you already patched in `claude_agent.py`.
-- Not for workflow decisions (those belong in `abagent_reference.md`).
-- Not for project-specific context (campaign goals, targets — not a cross-session lesson).
-
-**Promotion path:** a lesson that's been `"high"` confidence and stable across ≥ 3 sessions belongs in `abagent_reference.md` alongside the tool signature. Remove it from `lessons.json` once promoted.
-
 ## Resource Management
 
-Each tool's VRAM usage and runtime are listed next to its signature in `abagent_reference.md`.
+Each tool's VRAM usage and runtime are listed next to its signature in `abai_reference.md`.
 
 1. **At session start**, run `nvidia-smi` and `nproc` to check available GPU memory, CPU cores, and what users/jobs are already holding resources.
 2. **CPU-only tools** (liabilities, ANARCI, SCALOP, mutate, SPACE2, KA-Search) use no GPU — run freely in parallel with anything.
-3. **GPU tools**: consult the VRAM figures in `abagent_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
+3. **GPU tools**: consult the VRAM figures in `abai_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
 4. **On CUDA OOM:** see the `OOM` row in the error taxonomy below for the fixed recovery procedure.
 
 ## Tool Failure Handling
@@ -354,7 +317,7 @@ On any operator `status="error"` or inline tool failure, classify into one of th
 | `MISSING_INPUT` | `FileNotFoundError`, `No such file or directory`, `Path ... does not exist` | 1. Check `state.json["key_files"]` for the expected artifact. 2. If the artifact was produced earlier in the run but the path drifted, rerun the producing step. 3. If it was never produced: a prior step was silently skipped — go back and run it. Do NOT fabricate inputs. |
 | `BAD_SEQUENCE` | `invalid amino acid`, `ANARCI: sequence not recognized`, `Failed to number`, `unknown residue` | 1. Log the offending sequence ID in `state.json["errors"]`. 2. Validate with the pre-flight check (ANARCI numbering, standard AAs, no ambiguity codes). 3. Either fix the input (if obvious — e.g., strip trailing `*`) or exclude that sequence from the batch and continue. Never silently coerce. |
 | `TOOL_BUG` | Python stack trace that doesn't match the classes above (e.g., `KeyError`, `AssertionError`, `IndexError` inside the tool itself) | 1. Save the full trace to `$RUN_DIR/errors/<tool>_<timestamp>.log`. 2. Do NOT retry blindly — the same inputs will fail the same way. 3. Tell the user: the tool itself is broken on this input. Ask whether to skip, patch, or abort. |
-| `ENV` | `ImportError`, `ModuleNotFoundError`, `libcuda.so`, container mount errors | 1. Verify the `abagent.sif` container / venv is the one used in prior successful runs. 2. Run `PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "import <module>"` to isolate. 3. Do not attempt to install packages — surface to the user. |
+| `ENV` | `ImportError`, `ModuleNotFoundError`, `libcuda.so`, container mount errors | 1. Verify `$AbAI_PYTHON` is the interpreter from a successful `/abai-setup` — run `python3 abai_setup.py --check`. 2. Run `PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "import <module>"` to isolate. 3. Do not attempt to install packages — surface to the user. |
 | `UNKNOWN` | none of the above match | Fall back to freeform diagnosis. Log under `TOOL_BUG` conventions. If the pattern repeats, promote it to a new class in this table. |
 
 ### Rules that apply to every class
