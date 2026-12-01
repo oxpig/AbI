@@ -19,7 +19,7 @@ expected to put anything in it yourself.
 Enter after each and waiting for it to finish:
 
 ```
-/plugin marketplace add YaelZiv/AbAI
+/plugin marketplace add oxpig/AbAI
 ```
 
 ```
@@ -67,7 +67,7 @@ the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 If you would rather have the files yourself, or you want to change them:
 
 ```bash
-git clone https://github.com/YaelZiv/AbAI.git && cd AbAI
+git clone https://github.com/oxpig/AbAI.git && cd AbAI
 ```
 
 Then `/abai-setup` inside Claude Code, or without Claude Code at all:
@@ -232,13 +232,6 @@ cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
 
 `execute_check_availability()` reports which tools can run on this machine and
 why not, without running any of them.
-
-## Testing
-
-- `tests/skill_check_prompts.md` — manual prompts to confirm each **skill** triggers
-  and runs correctly (with a verified example Fv).
-- `tests/baseline_benchmark_prompts.md` — the task benchmark set (characterization,
-  flexibility, OAS search, optimization).
 
 ## Layout
 
