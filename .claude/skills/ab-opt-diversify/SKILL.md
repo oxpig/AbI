@@ -14,6 +14,8 @@ description: >-
   pool to ab-diversity-select for final N selection.
 ---
 
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
 # Step 5 — Diversify
 
 Fourth phase of the gated optimization workflow (spine in `abai_reference.md`).

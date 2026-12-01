@@ -10,6 +10,8 @@ description: >-
   and interprets the identity hits. Self-contained standalone task.
 ---
 
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
 # Antibody similarity search (KA-Search over OAS)
 
 **Before the first tool call in this skill**, load the paths — a session
