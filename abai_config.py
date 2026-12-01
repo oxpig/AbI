@@ -116,10 +116,19 @@ ASSETS = {
 # ---------------------------------------------------------------------------
 
 def cache_root() -> Path:
-    """Directory holding downloaded assets."""
+    """Directory holding downloaded assets.
+
+    On a cluster this must be on shared storage: compute nodes have to see
+    what was downloaded on a login node. $XDG_CACHE_HOME often points at
+    node-local scratch (/var/tmp), which would be invisible from the job, so
+    the config file can override it with "cache_root".
+    """
     explicit = os.environ.get("ABAI_CACHE")
     if explicit:
         return Path(explicit).expanduser()
+    configured = load_config().get("cache_root")
+    if configured:
+        return Path(configured).expanduser()
     xdg = os.environ.get("XDG_CACHE_HOME")
     if xdg:
         return Path(xdg).expanduser() / "abai"

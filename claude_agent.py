@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 import abai_config
+import abai_weights
 
 # Ensure the active venv's bin/ is on PATH so subprocess-based tools resolve.
 # ANARCI shells out to `hmmscan` (HMMER); when claude_agent is run via the
@@ -229,6 +230,19 @@ HUMAB_DAT_IN_CONTAINER = "/sabdab-sabpred/code/lib/python/humab/dat"
 # Must be distinct from None: local_oas_path=None explicitly means "use the live
 # OAS web service", so None cannot double as "the caller said nothing".
 _DEFAULT = object()
+
+
+
+def _ensure_weights(*names):
+    """Preflight for tools whose packages download their own weights.
+
+    Re-links from the cache when `uv sync` wiped site-packages (instant,
+    offline) and otherwise fails immediately with a message naming the fetch
+    command. Without this the failure is a multi-minute connection timeout
+    inside an already-queued job.
+    """
+    absent = abai_weights.ensure(names)
+    return abai_weights.absent_result(absent) if absent else None
 
 
 # =============================================================================
@@ -548,6 +562,10 @@ def _parse_mean_bfactor(pdb_file: str) -> float:
 def execute_predict_structure(heavy: str = None, light: str = None, output_name: str = None,
                                antibodies: list = None) -> dict:
     """Execute ABodyBuilder2 to predict antibody structure. Supports single or batch mode."""
+
+    _w = _ensure_weights("abodybuilder2")
+    if _w:
+        return _w
 
     # Batch mode: list of antibodies (uses Python API for efficiency)
     if antibodies:
@@ -1556,6 +1574,10 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
         output_dir = f"antifold_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         Path(output_dir).mkdir(exist_ok=True, parents=True)
 
+        _w = _ensure_weights("antifold")
+        if _w:
+            return _w
+
         seed = random.randrange(1, 2 ** 31 - 1) if seed is None else int(seed)
 
         driver = os.path.join(output_dir, "_antifold_seeded.py")
@@ -1670,6 +1692,9 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
         import torch as _torch
         if device is None:
             device = 'cuda' if _torch.cuda.is_available() else 'cpu'
+        _w = _ensure_weights("ablang1-" + ("heavy" if chain_type.lower() == "heavy" else "light"))
+        if _w:
+            return _w
         model = ablang.pretrained(chain_type.lower(), device=device)
         model.freeze()
 
@@ -1805,6 +1830,9 @@ def execute_ablang2_score(heavy: str = None, light: str = None, mask_positions_h
         except Exception:
             _device = 'cpu'
 
+        _w = _ensure_weights("ablang2-paired")
+        if _w:
+            return _w
         model = ablang2.pretrained(model_to_use='ablang2-paired', random_init=False, ncpu=1, device=_device)
 
         has_masks = bool(mask_positions_heavy) or bool(mask_positions_light)
