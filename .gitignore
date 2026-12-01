@@ -1,7 +1,7 @@
 # ---- Environments / caches ----
 # pyproject.toml and uv.lock ARE tracked: the lockfile is the environment.
 venv/
-.venv/
+.venv*/
 .uv-cache/
 __pycache__/
 **/__pycache__/

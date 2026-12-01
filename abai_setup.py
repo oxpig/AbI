@@ -1,0 +1,360 @@
+"""One-command setup for ABagent.
+
+Detects the machine, installs the right environment, fetches every asset that
+can be fetched, verifies the result by running real tools, and prints what
+this machine can and cannot do.
+
+    python3 abai_setup.py              detect, install, fetch, verify
+    python3 abai_setup.py --check      report only; change nothing
+    python3 abai_setup.py --extra cpu  force the CPU environment
+    python3 abai_setup.py --oas-tier small
+
+Runs on any Python 3.8+, including before the project environment exists:
+it shells out to `uv` and then to the environment uv builds. Nothing here
+imports the project's dependencies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent
+VENV = HOME / ".venv"
+VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+def say(message=""):
+    print(message, flush=True)
+
+
+def head(title):
+    say()
+    say(title)
+    say("-" * len(title))
+
+
+def run(cmd, **kwargs):
+    """Run a command, streaming its output. Returns the CompletedProcess."""
+    return subprocess.run(cmd, cwd=str(HOME), **kwargs)
+
+
+def capture(cmd, timeout=60):
+    """Run a command and return (ok, stdout). Never raises."""
+    try:
+        done = subprocess.run(cmd, cwd=str(HOME), capture_output=True,
+                              text=True, timeout=timeout)
+        return done.returncode == 0, done.stdout.strip()
+    except Exception:
+        return False, ""
+
+
+# ---------------------------------------------------------------------------
+# Detection
+# ---------------------------------------------------------------------------
+
+def detect():
+    found = {
+        "os": platform.system(),
+        "arch": platform.machine(),
+        "python": platform.python_version(),
+        "uv": shutil.which("uv"),
+        "docker": shutil.which("docker"),
+        "apptainer": shutil.which("apptainer") or shutil.which("singularity"),
+        "venv": VENV_PY.exists(),
+    }
+
+    ok, out = capture(["nvidia-smi", "--query-gpu=name,memory.total",
+                       "--format=csv,noheader"], timeout=20)
+    found["gpu"] = out.splitlines()[0].strip() if ok and out else None
+
+    # A Mac never gets CUDA, whatever else is installed.
+    if found["os"] == "Darwin":
+        found["gpu"] = None
+    return found
+
+
+def report_detection(found):
+    head("This machine")
+    say(f"  os/arch     {found['os']} {found['arch']}")
+    say(f"  python      {found['python']}")
+    say(f"  uv          {found['uv'] or 'not installed'}")
+    say(f"  gpu         {found['gpu'] or 'none detected'}")
+    containers = [n for n in ("docker", "apptainer") if found[n]]
+    say(f"  containers  {', '.join(containers) if containers else 'none'}")
+    say(f"  environment {'.venv present' if found['venv'] else 'not built yet'}")
+
+
+def choose_extra(found, forced=None):
+    if forced:
+        return forced
+    return "gpu" if found["gpu"] else "cpu"
+
+
+# ---------------------------------------------------------------------------
+# Steps
+# ---------------------------------------------------------------------------
+
+def ensure_uv(found):
+    if found["uv"]:
+        return True
+    head("Installing uv")
+    say("  uv is the package manager ABagent installs with.")
+    done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
+    if done.returncode != 0:
+        say("  Could not install uv automatically. Install it yourself with:")
+        say("    curl -LsSf https://astral.sh/uv/install.sh | sh")
+        return False
+    found["uv"] = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    say(f"  installed: {found['uv']}")
+    return True
+
+
+def sync_environment(found, extra):
+    head(f"Building the {extra.upper()} environment")
+    if extra == "cpu" and found["gpu"]:
+        say("  (a GPU was detected, but --extra cpu was requested)")
+    elif extra == "gpu" and not found["gpu"]:
+        say("  WARNING: no GPU detected, but --extra gpu was requested.")
+    say("  This downloads several GB the first time.")
+    done = run([found["uv"], "sync", "--extra", extra])
+    if done.returncode != 0:
+        say("  uv sync failed. Nothing else can run until it succeeds.")
+        return False
+    say(f"  environment ready: {VENV}")
+    return True
+
+
+def ensure_config():
+    """Write a config file if there is none, so the cache is somewhere sane."""
+    ok, out = capture([str(VENV_PY), "-c",
+                       "import abai_config as c; print(c.config_path())"])
+    if not ok:
+        return
+    path = Path(out)
+    if path.exists():
+        say(f"  config: {path}")
+        return
+
+    # $XDG_CACHE_HOME often points at node-local scratch on a cluster, which a
+    # compute node cannot see. Default to the home directory instead.
+    cache = Path.home() / ".cache" / "abai"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "_comment": ("ABagent paths for this machine. cache_root must be on "
+                     "storage every node can see. Environment variables win "
+                     "over anything here."),
+        "cache_root": str(cache),
+        "assets": {},
+    }, indent=2) + "\n")
+    say(f"  config written: {path}")
+    say(f"  cache:          {cache}")
+
+
+def fetch_assets(oas_tier):
+    head("Fetching model weights and data")
+    say("  Packages that download their own weights put them inside the")
+    say("  environment, where `uv sync` would delete them. These are moved")
+    say("  into the cache and linked back, so a rebuild costs no download.")
+    run([str(VENV_PY), "-m", "abai_weights", "fetch"])
+
+    say()
+    say("  Datasets and the weights that are not bundled with any package:")
+    run([str(VENV_PY), "-m", "abai_config", "fetch", "lichen_weights"])
+    if oas_tier != "none":
+        run([str(VENV_PY), "-m", "abai_config", "fetch", "kasearch_db",
+             "--tier", oas_tier])
+    else:
+        say("  (skipping the OAS database; KA-Search will be unavailable)")
+
+
+SMOKE = r"""
+import json, sys
+results = {}
+
+def check(name, fn):
+    try:
+        results[name] = (True, fn())
+    except Exception as exc:
+        results[name] = (False, f"{type(exc).__name__}: {exc}")
+
+H = ("QVQLVQSGAEVKKPGASVKVSCKASGYTFTSYAMHWVRQAPGQRLEWMGWINAGNGNTKYSQKFQ"
+     "GRVTITRDTSASTAYMELSSLRSEDTAVYYCARDRGYTWFDYWGQGTLVTVSS")
+L = ("DIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGS"
+     "GSGTDFTLTISSLQPEDFATYYCQQSYSTPPTFGQGTKVEIK")
+
+def ok(r, what):
+    if not r.get("success"):
+        raise RuntimeError(str(r.get("error"))[:200])
+    return what
+
+def numbering():
+    from claude_agent import execute_anarci_number
+    r = execute_anarci_number(H)
+    return ok(r, f"chain {r.get('chain_type')}, species {r.get('species')}")
+
+def liabilities():
+    from claude_agent import execute_check_liabilities
+    r = execute_check_liabilities(H)
+    return ok(r, f"{len(r.get('liabilities', []))} motifs")
+
+def torch_device():
+    import torch
+    return f"torch {torch.__version__}, cuda={torch.cuda.is_available()}"
+
+def tf_device():
+    import os
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+    import tensorflow as tf
+    return f"tensorflow {tf.__version__}, gpus={len(tf.config.list_physical_devices('GPU'))}"
+
+def structure():
+    from claude_agent import execute_predict_structure
+    r = execute_predict_structure(heavy=H, light=L)
+    return ok(r, "structure predicted")
+
+check("numbering (ANARCI)", numbering)
+check("liabilities", liabilities)
+check("torch", torch_device)
+check("tensorflow", tf_device)
+check("structure prediction", structure)
+print("SMOKE" + json.dumps({k: list(v) for k, v in results.items()}))
+"""
+
+
+def smoke_test():
+    head("Verifying the install")
+    say("  Running real tools, not just imports.")
+    done = subprocess.run([str(VENV_PY), "-c", SMOKE], cwd=str(HOME),
+                          capture_output=True, text=True, timeout=1800)
+    results = {}
+    for line in done.stdout.splitlines():
+        if line.startswith("SMOKE"):
+            results = json.loads(line[len("SMOKE"):])
+    if not results:
+        say("  Could not run the smoke test:")
+        say("  " + (done.stderr.strip().splitlines() or ["no output"])[-1])
+        return {}
+    say()
+    for name, (passed, detail) in results.items():
+        say(f"  {'PASS' if passed else 'FAIL'}  {name}: {detail}")
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Capability matrix
+# ---------------------------------------------------------------------------
+
+def capabilities(found, smoke):
+    head("What this machine can do")
+
+    gpu_live = False
+    tf_gpu = False
+    if smoke:
+        passed, detail = smoke.get("torch", (False, ""))
+        gpu_live = passed and "cuda=True" in detail
+        passed, detail = smoke.get("tensorflow", (False, ""))
+        tf_gpu = passed and "gpus=0" not in detail
+
+    ok, assets = capture([str(VENV_PY), "-c",
+                          "import abai_config as c, json; "
+                          "print(json.dumps({k: bool(v['found']) "
+                          "for k, v in c.status().items()}))"])
+    have = json.loads(assets) if ok and assets else {}
+
+    speed = "full speed" if gpu_live else "works, minutes not seconds"
+    rows = [
+        ("characterization, liabilities, numbering, paratope, flexibility",
+         "yes, always"),
+        ("structure prediction, AntiFold, AbLang2, p-IgGen", speed),
+        ("humanness (Humatch)", "full speed" if tf_gpu else "works, on CPU"),
+        ("light-chain generation (LICHEN)",
+         speed if have.get("lichen_weights") else "needs the LICHEN weights"),
+        ("OAS search (KA-Search)",
+         "yes" if have.get("kasearch_db") else "needs the OAS database"),
+        ("developability (TAP)",
+         "yes" if have.get("sabbox_image") else "needs the SAbBox image (OPIG only)"),
+        ("humanness (Hu-mAb)",
+         "yes" if have.get("humab_models") else "needs the Hu-mAb models (OPIG only)"),
+    ]
+    width = max(len(name) for name, _ in rows)
+    for name, verdict in rows:
+        say(f"  {name.ljust(width)}   {verdict}")
+
+    if not have.get("humab_models"):
+        say()
+        say("  Note: without Hu-mAb, humanization scores humanness with Humatch")
+        say("  alone. The two-tool agreement gate cannot be evaluated, and the")
+        say("  workflow records that it was skipped.")
+    if not gpu_live and found["gpu"]:
+        say()
+        say("  Note: a GPU is present but torch cannot use it. Rebuild with")
+        say("  `python3 abai_setup.py --extra gpu`.")
+
+
+def next_steps(found, smoke):
+    head("Next")
+    failed = [n for n, (ok, _) in smoke.items() if not ok] if smoke else []
+    if failed:
+        say(f"  {len(failed)} check(s) failed: {', '.join(failed)}")
+        say("  Re-run with --check after fixing, or ask about the error.")
+    else:
+        say("  Setup is complete. Try asking:")
+        say('    "What is this antibody?"  (paste a VH/VL pair)')
+        say('    "Humanize this antibody and give me 5 diverse candidates."')
+    say()
+    say(f"  Re-check any time:  python3 abai_setup.py --check")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true",
+                        help="report only; install and download nothing")
+    parser.add_argument("--extra", choices=["gpu", "cpu"],
+                        help="force an environment instead of detecting")
+    parser.add_argument("--oas-tier", default="small",
+                        choices=["tiny", "small", "full", "none"],
+                        help="which OAS database to fetch (default: small)")
+    args = parser.parse_args(argv)
+
+    say("ABagent setup")
+    say("=" * 13)
+
+    found = detect()
+    report_detection(found)
+    extra = choose_extra(found, args.extra)
+
+    if args.check:
+        if not found["venv"]:
+            say()
+            say("No environment yet. Run `python3 abai_setup.py` to build it.")
+            return 1
+        head("Assets")
+        run([str(VENV_PY), "-m", "abai_weights", "status"])
+        run([str(VENV_PY), "-m", "abai_config", "status"])
+        smoke = smoke_test()
+        capabilities(found, smoke)
+        return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
+
+    if not ensure_uv(found):
+        return 1
+    if not sync_environment(found, extra):
+        return 1
+
+    head("Configuration")
+    ensure_config()
+
+    fetch_assets(args.oas_tier)
+    smoke = smoke_test()
+    capabilities(found, smoke)
+    next_steps(found, smoke)
+    return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

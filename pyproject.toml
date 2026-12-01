@@ -177,6 +177,7 @@ cpu = [
 [tool.uv]
 conflicts = [[{ extra = "gpu" }, { extra = "cpu" }]]
 
+
 # These three packages declare "==" pins that contradict the rest of the stack
 # and each other. Before uv, they were installed in a second --no-deps pass
 # (install_extras.sh), which a user could silently skip. Declaring the winning
@@ -198,10 +199,33 @@ override-dependencies = [
     # ITsFlexible pulls wandb==0.17.0, which caps protobuf below 5; TensorFlow
     # 2.20 needs 6.x. --no-deps hid this by never installing wandb's tree.
     "protobuf==6.33.5",
-    # antifold pins torch==2.3.1 and torch-geometric==2.4.0, which would
-    # drag the whole stack back to CUDA 12.1 and break TensorFlow's GPU.
-    "torch==2.7.1",
+    # antifold pins torch-geometric==2.4.0, which does not work with torch
+    # 2.7. Its torch==2.3.1 pin is handled by constraint-dependencies below,
+    # NOT here: an override erases the requirement's markers, which is what
+    # routes torch to the cu126 or cpu index per extra. Overriding it made
+    # `--extra cpu` install the CUDA build.
     "torch-geometric==2.6.1",
+]
+
+# antifold 0.3.1 pins torch==2.3.1 and torch-geometric==2.4.0, which would
+# hold the whole stack at CUDA 12.1 and leave TensorFlow unable to see the
+# GPU. Restating its metadata without those two pins is the precise fix.
+#
+# An override-dependencies entry would ALSO work on antifold, but overrides
+# are global and erase the requirement's markers - and those markers are what
+# route torch to the cu126 or the cpu index per extra. Overriding torch made
+# `--extra cpu` install the CUDA build. Do not reintroduce it.
+[[tool.uv.dependency-metadata]]
+name = "antifold"
+version = "0.3.1"
+requires-dist = [
+    "torch-geometric",
+    "torch",
+    "biopython",
+    "biotite==0.38",
+    "pygam==0.9.*",
+    "numpy==1.26.*",
+    "pandas==2.*",
 ]
 
 # PyTorch and the PyG companion wheels are not on PyPI in these builds.

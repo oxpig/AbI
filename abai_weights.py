@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.util  # not just `importlib`: the submodule needs importing
-import os
 import shutil
 import sys
 from pathlib import Path

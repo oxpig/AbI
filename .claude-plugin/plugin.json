@@ -1,0 +1,11 @@
+{
+  "name": "abai",
+  "displayName": "ABagent",
+  "version": "0.1.0",
+  "description": "OPIG antibody engineering assistant: humanization, developability, characterization, structure analysis and OAS search, driven in natural language.",
+  "author": { "name": "OPIG", "url": "https://opig.stats.ox.ac.uk" },
+  "repository": "https://github.com/oxpig/AbAI",
+  "keywords": ["antibody", "bioinformatics", "protein", "humanization", "opig"],
+  "skills": ["./.claude/skills/"],
+  "commands": ["./.claude/commands/"]
+}

@@ -25,10 +25,14 @@ overrides = [
     { name = "pyarrow", specifier = "==23.0.1" },
     { name = "pytorch-lightning", specifier = "==2.6.1" },
     { name = "scikit-learn", specifier = "==1.7.2" },
-    { name = "torch", specifier = "==2.7.1" },
     { name = "torch-geometric", specifier = "==2.6.1" },
     { name = "tqdm", specifier = "==4.67.3" },
 ]
+
+[[manifest.dependency-metadata]]
+name = "antifold"
+version = "0.3.1"
+requires-dist = ["torch-geometric", "torch", "biopython", "biotite==0.38", "pygam==0.9.*", "numpy==1.26.*", "pandas==2.*"]
 
 [[package]]
 name = "abagent"
@@ -178,13 +182,14 @@ dependencies = [
 [package.optional-dependencies]
 cpu = [
     { name = "tensorflow-cpu" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
     { name = "torch-scatter", version = "2.1.2", source = { registry = "https://data.pyg.org/whl/torch-2.7.1+cpu.html" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
     { name = "torch-scatter", version = "2.1.2+pt27cpu", source = { registry = "https://data.pyg.org/whl/torch-2.7.1+cpu.html" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
 ]
 gpu = [
     { name = "tensorflow", extra = ["and-cuda"], marker = "extra == 'extra-7-abagent-gpu'" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" } },
     { name = "torch-scatter", version = "2.1.2+pt27cu126", source = { registry = "https://data.pyg.org/whl/torch-2.7.1+cu126.html" } },
 ]
 
@@ -346,7 +351,10 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "requests" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a5/93/90be3815d37d11d1733da589d6773e8cce7958018c0df93fa1af20882200/ablang-0.3.1.tar.gz", hash = "sha256:17a9a13827c14189cb0d86c97ed18af53608b46d78a6d310dae3b5f46eb3c6d1", size = 23536, upload-time = "2023-09-24T12:15:19.847Z" }
 wheels = [
@@ -362,7 +370,10 @@ dependencies = [
     { name = "numpy" },
     { name = "requests" },
     { name = "rotary-embedding-torch" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/a5/62ff8f776a2732c5fe5ae07cee89c5f3d3248c07814d012f8669d024115f/ablang2-0.2.1.tar.gz", hash = "sha256:7f01bec5c5a5d5c270fa078cdd923d3a98bdc2b93538b17d46231db2d783676d", size = 33878, upload-time = "2024-06-04T17:55:37.076Z" }
 wheels = [
@@ -460,7 +471,10 @@ dependencies = [
     { name = "numpy" },
     { name = "psutil" },
     { name = "sortedcontainers" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0a/ce/f4a3d83789bbca44d1cf7ad1dba7b91c865f4b8eee225657949ce1c19ae0/anarcii-2.0.5.tar.gz", hash = "sha256:6f526b8fef981f24361d7f94e99c13a97388a63c1ce6ba098cacdf21e1755213", size = 17550828, upload-time = "2025-12-16T08:59:36.489Z" }
 wheels = [
@@ -486,7 +500,10 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "pygam" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
     { name = "torch-geometric" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/48/48847175e97d1f8e0027afc9e4c0c1b9846543efc6b8adfefeed240ae47b/antifold-0.3.1.tar.gz", hash = "sha256:bb4b4fa5c31f793e7575a8bf479ae5cf4d6c7ac09951b0af1ca98957bb1097b3", size = 65095, upload-time = "2024-07-26T09:25:42.492Z" }
@@ -1141,7 +1158,10 @@ dependencies = [
     { name = "numpy" },
     { name = "requests" },
     { name = "scipy" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2b/43/6747ce9f4a9f6e5db328a68eaad1993f2d3d4770e4d424057b46c6934054/immunebuilder-1.2.tar.gz", hash = "sha256:18562dcabc3733e0ce47a9782e73cc0a7f1a876f266e73b5d59872c64374586d", size = 23820, upload-time = "2024-06-25T09:02:52.35Z" }
 wheels = [
@@ -1392,7 +1412,10 @@ dependencies = [
     { name = "biopython" },
     { name = "numpy" },
     { name = "pandas" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 
 [[package]]
@@ -1405,7 +1428,10 @@ dependencies = [
     { name = "packaging" },
     { name = "pytorch-lightning" },
     { name = "pyyaml" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
     { name = "torchmetrics" },
     { name = "tqdm" },
     { name = "typing-extensions" },
@@ -1739,7 +1765,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.5.1.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-cublas-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/93/a201a12d3ec1caa8c6ac34c1c2f9eeb696b886f0c36ff23c638b46603bd0/nvidia_cudnn_cu12-9.5.1.17-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:9fd4584468533c61873e5fda8ca41bac3a38bcb2d12350830c69b0a96a7e4def", size = 570523509, upload-time = "2024-10-25T19:53:03.148Z" },
@@ -1752,7 +1778,7 @@ name = "nvidia-cufft-cu12"
 version = "11.3.0.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-nvjitlink-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/37/c50d2b2f2c07e146776389e3080f4faf70bcc4fa6e19d65bb54ca174ebc3/nvidia_cufft_cu12-11.3.0.4-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d16079550df460376455cba121db6564089176d9bac9e4f360493ca4741b22a6", size = 200164144, upload-time = "2024-11-20T17:40:58.288Z" },
@@ -1768,6 +1794,7 @@ version = "1.11.1.6"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b2/66/cc9876340ac68ae71b15c743ddb13f8b30d5244af344ec8322b449e35426/nvidia_cufile_cu12-1.11.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:cc23469d1c7e52ce6c1d55253273d32c565dd22068647f3aa59b3c6b005bf159", size = 1142103, upload-time = "2024-11-20T17:42:11.83Z" },
+    { url = "https://files.pythonhosted.org/packages/17/bf/cc834147263b929229ce4aadd62869f0b195e98569d4c28b23edc72b85d9/nvidia_cufile_cu12-1.11.1.6-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8f57a0051dcf2543f6dc2b98a98cb2719c37d3cee1baba8965d57f3bbc90d4db", size = 1066155, upload-time = "2024-11-20T17:41:49.376Z" },
 ]
 
 [[package]]
@@ -1787,9 +1814,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.7.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
-    { name = "nvidia-cusparse-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
-    { name = "nvidia-nvjitlink-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-cublas-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-cusparse-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-nvjitlink-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/93/17/dbe1aa865e4fdc7b6d4d0dd308fdd5aaab60f939abfc0ea1954eac4fb113/nvidia_cusolver_cu12-11.7.1.2-py3-none-manylinux2014_aarch64.whl", hash = "sha256:0ce237ef60acde1efc457335a2ddadfd7610b892d94efee7b776c64bb1cac9e0", size = 157833628, upload-time = "2024-10-01T17:05:05.591Z" },
@@ -1804,7 +1831,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.5.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux' or extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-nvjitlink-cu12", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/eb/eb/6681efd0aa7df96b4f8067b3ce7246833dd36830bb4cec8896182773db7d/nvidia_cusparse_cu12-12.5.4.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d25b62fb18751758fe3c93a4a08eff08effedfe4edf1c6bb5afd0890fe88f887", size = 216451147, upload-time = "2024-11-20T17:44:18.055Z" },
@@ -1819,7 +1846,9 @@ name = "nvidia-cusparselt-cu12"
 version = "0.6.3"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/da/4de092c61c6dea1fc9c936e69308a02531d122e12f1f649825934ad651b5/nvidia_cusparselt_cu12-0.6.3-py3-none-manylinux2014_aarch64.whl", hash = "sha256:8371549623ba601a06322af2133c4a44350575f5a3108fb75f3ef20b822ad5f1", size = 156402859, upload-time = "2024-10-16T02:23:17.184Z" },
     { url = "https://files.pythonhosted.org/packages/3b/9a/72ef35b399b0e183bc2e8f6f558036922d453c4d8237dab26c666a04244b/nvidia_cusparselt_cu12-0.6.3-py3-none-manylinux2014_x86_64.whl", hash = "sha256:e5c8a26c36445dd2e6812f1177978a24e2d37cacce7e090f297a688d1ec44f46", size = 156785796, upload-time = "2024-10-15T21:29:17.709Z" },
+    { url = "https://files.pythonhosted.org/packages/46/3e/9e1e394a02a06f694be2c97bbe47288bb7c90ea84c7e9cf88f7b28afe165/nvidia_cusparselt_cu12-0.6.3-py3-none-win_amd64.whl", hash = "sha256:3b325bcbd9b754ba43df5a311488fca11a6b5dc3d11df4d190c000cf1a0765c7", size = 155595972, upload-time = "2024-10-15T22:58:35.426Z" },
 ]
 
 [[package]]
@@ -1846,8 +1875,11 @@ name = "nvidia-nvtx-cu12"
 version = "12.6.77"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/b9/93/80f8a520375af9d7ee44571a6544653a176e53c2b8ccce85b97b83c2491b/nvidia_nvtx_cu12-12.6.77-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f44f8d86bb7d5629988d61c8d3ae61dddb2015dee142740536bc7481b022fe4b", size = 90549, upload-time = "2024-11-20T17:38:17.387Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/53/36e2fd6c7068997169b49ffc8c12d5af5e5ff209df6e1a2c4d373b3a638f/nvidia_nvtx_cu12-12.6.77-py3-none-manylinux2014_aarch64.whl", hash = "sha256:adcaabb9d436c9761fca2b13959a2d237c5f9fd406c8e4b723c695409ff88059", size = 90539, upload-time = "2024-10-01T17:00:27.179Z" },
     { url = "https://files.pythonhosted.org/packages/56/9a/fff8376f8e3d084cd1530e1ef7b879bb7d6d265620c95c1b322725c694f4/nvidia_nvtx_cu12-12.6.77-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:b90bed3df379fa79afbd21be8e04a0314336b8ae16768b58f2d34cb1d04cd7d2", size = 89276, upload-time = "2024-11-20T17:38:27.621Z" },
     { url = "https://files.pythonhosted.org/packages/9e/4e/0d0c945463719429b7bd21dece907ad0bde437a2ff12b9b12fee94722ab0/nvidia_nvtx_cu12-12.6.77-py3-none-manylinux2014_x86_64.whl", hash = "sha256:6574241a3ec5fdc9334353ab8c479fe75841dbe8f4532a8fc97ce63503330ba1", size = 89265, upload-time = "2024-10-01T17:00:38.172Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/cd/98a447919d4ed14d407ac82b14b0a0c9c1dbfe81099934b1fc3bfd1e6316/nvidia_nvtx_cu12-12.6.77-py3-none-win_amd64.whl", hash = "sha256:2fb11a4af04a5e6c84073e6404d26588a34afd35379f0855a99797897efa75c0", size = 56434, upload-time = "2024-10-01T17:11:13.124Z" },
 ]
 
 [[package]]
@@ -1913,7 +1945,10 @@ version = "1.0.0"
 source = { git = "https://github.com/oxpig/p-IgGen.git?rev=a4030ba7da81729c64b3198d331811ce1c91911e#a4030ba7da81729c64b3198d331811ce1c91911e" }
 dependencies = [
     { name = "click" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
     { name = "transformers" },
 ]
 
@@ -1956,7 +1991,10 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "scipy" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
     { name = "tqdm" },
 ]
 
@@ -2206,7 +2244,10 @@ dependencies = [
     { name = "lightning-utilities" },
     { name = "packaging" },
     { name = "pyyaml" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
     { name = "torchmetrics" },
     { name = "tqdm" },
     { name = "typing-extensions" },
@@ -2337,7 +2378,10 @@ version = "0.8.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/71/38/74783585b1f0282fddd3faf1abd6dd20977255c27e31737eced2d7ec05f1/rotary_embedding_torch-0.8.9.tar.gz", hash = "sha256:b213f153cad1d108064d930544fb3af678d56515893d3f869a7a146f87997e3f", size = 7497, upload-time = "2025-07-27T01:26:14.675Z" }
 wheels = [
@@ -2713,35 +2757,108 @@ wheels = [
 [[package]]
 name = "torch"
 version = "2.7.1"
+source = { registry = "https://download.pytorch.org/whl/cpu" }
+resolution-markers = [
+    "sys_platform == 'darwin'",
+]
+dependencies = [
+    { name = "filelock", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "fsspec", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "jinja2", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "networkx", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "sympy", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "typing-extensions", marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+]
+wheels = [
+    { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.7.1-cp310-none-macosx_11_0_arm64.whl", hash = "sha256:f8c3bee261b0c8e090f6347490dc6ee2aebfd661eb0f3f6aeae06d992d8ed56f", upload-time = "2025-06-03T18:28:06Z" },
+]
+
+[[package]]
+name = "torch"
+version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "filelock" },
-    { name = "fsspec" },
-    { name = "jinja2" },
-    { name = "networkx" },
-    { name = "nvidia-cublas-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cuda-cupti-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cuda-nvrtc-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cuda-runtime-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cudnn-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cufft-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cufile-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-curand-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cusolver-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cusparse-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-cusparselt-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-nccl-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-nvjitlink-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "nvidia-nvtx-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "sympy" },
-    { name = "triton", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "typing-extensions" },
+    { name = "filelock", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "fsspec", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "jinja2", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "networkx", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cublas-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-cupti-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-nvrtc-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-runtime-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cudnn-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cufft-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cufile-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-curand-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusolver-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusparse-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusparselt-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nccl-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nvtx-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "sympy", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "triton", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "typing-extensions", marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6a/27/2e06cb52adf89fe6e020963529d17ed51532fc73c1e6d1b18420ef03338c/torch-2.7.1-cp310-cp310-manylinux_2_28_aarch64.whl", hash = "sha256:a103b5d782af5bd119b81dbcc7ffc6fa09904c423ff8db397a1e6ea8fd71508f", size = 99089441, upload-time = "2025-06-04T17:38:48.268Z" },
     { url = "https://files.pythonhosted.org/packages/0a/7c/0a5b3aee977596459ec45be2220370fde8e017f651fecc40522fd478cb1e/torch-2.7.1-cp310-cp310-manylinux_2_28_x86_64.whl", hash = "sha256:fe955951bdf32d182ee8ead6c3186ad54781492bf03d547d31771a01b3d6fb7d", size = 821154516, upload-time = "2025-06-04T17:36:28.556Z" },
     { url = "https://files.pythonhosted.org/packages/f9/91/3d709cfc5e15995fb3fe7a6b564ce42280d3a55676dad672205e94f34ac9/torch-2.7.1-cp310-cp310-win_amd64.whl", hash = "sha256:885453d6fba67d9991132143bf7fa06b79b24352f4506fd4d10b309f53454162", size = 216093147, upload-time = "2025-06-04T17:39:38.132Z" },
     { url = "https://files.pythonhosted.org/packages/92/f6/5da3918414e07da9866ecb9330fe6ffdebe15cb9a4c5ada7d4b6e0a6654d/torch-2.7.1-cp310-none-macosx_11_0_arm64.whl", hash = "sha256:d72acfdb86cee2a32c0ce0101606f3758f0d8bb5f8f31e7920dc2809e963aa7c", size = 68630914, upload-time = "2025-06-04T17:39:31.162Z" },
+]
+
+[[package]]
+name = "torch"
+version = "2.7.1+cpu"
+source = { registry = "https://download.pytorch.org/whl/cpu" }
+resolution-markers = [
+    "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux'",
+    "platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux'",
+]
+dependencies = [
+    { name = "filelock", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "fsspec", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "jinja2", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "networkx", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "sympy", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "typing-extensions", marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+]
+wheels = [
+    { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.7.1%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl", hash = "sha256:c0df17cee97653d09a4e84488a33d21217f9b24208583c55cf28f0045aab0766", upload-time = "2025-06-03T18:27:52Z" },
+    { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.7.1%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl", hash = "sha256:1f04a373a3f643821f721da9898ef77dce73b5b6bfc64486f0976f7fb5f90e83", upload-time = "2025-06-03T18:27:55Z" },
+    { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.7.1%2Bcpu-cp310-cp310-win_amd64.whl", hash = "sha256:b4cc706973655151f198d027ed34c92ab31a3db55676b44251194e1280631426", upload-time = "2025-06-03T18:27:54Z" },
+]
+
+[[package]]
+name = "torch"
+version = "2.7.1+cu126"
+source = { registry = "https://download.pytorch.org/whl/cu126" }
+dependencies = [
+    { name = "filelock", marker = "extra == 'extra-7-abagent-gpu'" },
+    { name = "fsspec", marker = "extra == 'extra-7-abagent-gpu'" },
+    { name = "jinja2", marker = "extra == 'extra-7-abagent-gpu'" },
+    { name = "networkx", marker = "extra == 'extra-7-abagent-gpu'" },
+    { name = "nvidia-cublas-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-cupti-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-nvrtc-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cuda-runtime-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cudnn-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cufft-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cufile-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-curand-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusolver-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusparse-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-cusparselt-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nccl-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "nvidia-nvtx-cu12", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "sympy", marker = "extra == 'extra-7-abagent-gpu'" },
+    { name = "triton", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "typing-extensions", marker = "extra == 'extra-7-abagent-gpu'" },
+]
+wheels = [
+    { url = "https://download-r2.pytorch.org/whl/cu126/torch-2.7.1%2Bcu126-cp310-cp310-manylinux_2_28_x86_64.whl", hash = "sha256:03b83a0f2c1e90afafd7a5728b956e211bb3e6c56ea3d7d8c7638a659e448d5f", upload-time = "2025-06-03T18:29:12Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu126/torch-2.7.1%2Bcu126-cp310-cp310-win_amd64.whl", hash = "sha256:30119a54e1b4ccefe20dfe5d4b13f6aef76c17ec605b40e26d39789db00906f2", upload-time = "2025-06-03T18:29:13Z" },
 ]
 
 [[package]]
@@ -2805,7 +2922,10 @@ dependencies = [
     { name = "lightning-utilities" },
     { name = "numpy" },
     { name = "packaging" },
-    { name = "torch" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-7-abagent-cpu' and extra != 'extra-7-abagent-gpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-7-abagent-cpu') or (extra == 'extra-7-abagent-cpu' and extra == 'extra-7-abagent-gpu')" },
+    { name = "torch", version = "2.7.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-7-abagent-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/81/34/39b8b749333db56c0585d7a11fa62a283c087bb1dfc897d69fb8cedbefb1/torchmetrics-1.9.0.tar.gz", hash = "sha256:a488609948600df52d3db4fcdab02e62aab2a85ef34da67037dc3e65b8512faa", size = 581765, upload-time = "2026-03-09T17:41:22.443Z" }
 wheels = [
@@ -2878,7 +2998,7 @@ name = "triton"
 version = "3.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "setuptools" },
+    { name = "setuptools", marker = "extra != 'extra-7-abagent-cpu' or extra == 'extra-7-abagent-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8d/a9/549e51e9b1b2c9b854fd761a1d23df0ba2fbc60bd0c13b489ffa518cfcb7/triton-3.3.1-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b74db445b1c562844d3cfad6e9679c72e93fdfb1a90a24052b03bb5c49d1242e", size = 155600257, upload-time = "2025-05-29T23:39:36.085Z" },

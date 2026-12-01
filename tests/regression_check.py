@@ -102,7 +102,8 @@ check("ablang_restore", ablang)
 check("humatch_humanise", humatch_humanise)
 
 print("\n" + "=" * 72)
-print("REGRESSION RESULTS (torch 2.7.1 + cu126)")
+import torch
+print(f"REGRESSION RESULTS (torch {torch.__version__})")
 print("=" * 72)
 for status, label, detail in results:
     print(f"{status}  {label}")

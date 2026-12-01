@@ -1,0 +1,13 @@
+{
+  "name": "oxpig",
+  "owner": { "name": "OPIG", "url": "https://github.com/oxpig" },
+  "description": "Antibody engineering tools from the Oxford Protein Informatics Group.",
+  "plugins": [
+    {
+      "name": "abai",
+      "source": ".",
+      "description": "Antibody optimization, characterization, structure analysis and OAS search. Run /abai:setup first to install the environment and model weights.",
+      "category": "science"
+    }
+  ]
+}
