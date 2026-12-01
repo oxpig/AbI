@@ -6,6 +6,12 @@ antibody engineering tools — for **optimization** (humanization + developabili
 it in natural language; it runs the tools, interprets the results, and (for
 optimization) walks a gated, user-checkpointed pipeline.
 
+> **Access, while this is in testing.** The repository is private for now, so
+> you need to have been given access to it and to have git signed in to GitHub
+> (an SSH key, or `gh auth login`). Claude Code uses that sign-in to fetch
+> ABagent for you. Once the repository is public, nothing below changes and the
+> sign-in stops being needed.
+
 ## Start here — you do not need to know how to code
 
 ABagent runs inside the **Claude Code app**. You type what you want in ordinary
@@ -48,12 +54,15 @@ is broken and how to fix it.
 
 ### What you need
 
-Only the Claude Code app and an internet connection. You do **not** need a
-GitHub account, git, conda, or any knowledge of the command line. If your
-computer is missing something setup needs, it says so in plain language.
+The Claude Code app, an internet connection, and — while the repository is
+private — a GitHub account with access to it, signed in to git. You do **not**
+need conda, CUDA, or any knowledge of the command line, and you never run `git`
+yourself: Claude Code fetches ABagent for you.
 
-One exception worth knowing: Python must be present. macOS and Linux have it
-already. On Windows you may be asked to install it once.
+Python must be present. macOS and Linux have it already; on Windows you may be
+asked to install it once.
+
+If anything is missing, setup says so in plain language.
 
 ---
 
