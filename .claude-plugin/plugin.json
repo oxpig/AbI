@@ -3,10 +3,21 @@
   "displayName": "ABagent",
   "version": "0.1.0",
   "description": "Antibody engineering in plain language: humanize a sequence, check developability, predict structure, find similar antibodies. Run /abai:setup once to install everything.",
-  "author": { "name": "OPIG", "url": "https://opig.stats.ox.ac.uk" },
+  "author": {
+    "name": "OPIG",
+    "url": "https://opig.stats.ox.ac.uk"
+  },
   "repository": "https://github.com/oxpig/AbAI",
-  "keywords": ["antibody", "bioinformatics", "protein", "humanization", "opig"],
-  "skills": ["./.claude/skills/"],
+  "keywords": [
+    "antibody",
+    "bioinformatics",
+    "protein",
+    "humanization",
+    "opig"
+  ],
+  "skills": [
+    "./.claude/skills/"
+  ],
   "commands": {
     "setup": {
       "source": "./.claude/commands/abai-setup.md",
@@ -16,6 +27,11 @@
     "doctor": {
       "source": "./.claude/commands/abai-doctor.md",
       "description": "Check an ABagent install and say what is broken"
+    },
+    "report": {
+      "source": "./.claude/commands/abai-report.md",
+      "description": "Build a visual report for a set of antibody candidates",
+      "argumentHint": "[run directory, or a CSV of candidates]"
     }
   }
 }
