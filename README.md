@@ -232,8 +232,14 @@ candidate** without a real search for alternatives.
 
 ## Skills
 
-Each pipeline phase is a **skill** the agent loads only while that phase is active
-(so it isn't holding the whole procedure at once):
+`ab-conduct` carries the operating rules and is read **before any tool runs**:
+present a plan and get approval first, show the non-trivial parameters chosen,
+keep `state.json` current, and check resources before a long job. Its two
+companion files cover delegation (`operators.md`) and tool failures
+(`failures.md`). Every other skill opens by loading it.
+
+Each pipeline phase is then a **skill** the agent loads only while that phase is
+active (so it isn't holding the whole procedure at once):
 
 | Skill | Phase | What it does |
 |---|---|---|
@@ -251,6 +257,7 @@ Each pipeline phase is a **skill** the agent loads only while that phase is acti
 | `ab-search` | KA-Search over OAS — closest / most similar antibodies, similar-CDR3 relatives, repertoire proximity. Defaults to the `small` DB, not the misleading `tiny` default. |
 | `ab-characterize` | One-pass profile of a sequence: number + chain type + species + CDRs + closest germline, liabilities scan, humanness snapshot. Describe-only. |
 | `ab-structure-analysis` | Predict structure (ABodyBuilder2) + model confidence + paratope (Paragraph) + CDR-loop flexibility (ITsFlexible). |
+| `ab-visualize` | Build a self-contained HTML report for a run — candidate table, substitutions marked by structural risk, 3D viewer against the parental. Also TAP's patch map: ask why a flag is amber and it renders the five metrics against TAP's thresholds with the patch residues on the structure. Read-only; works on runs made before the skill existed. |
 
 ## Example asks
 
@@ -311,13 +318,23 @@ tools write their output.
 ## Layout
 
 ```
-abai_reference.md     tool catalog + Core Principles + the spine (always loaded)
-CLAUDE.md                agent behavior: orchestrator / operators / critic / checkpoints
-claude_agent.py          tool backends (execute_* functions)
+claude_agent.py          tool backends (the execute_* functions)
 humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
-abai_report/             the HTML report renderer (`python -m abai_report`, /abai:report)
-.claude/skills/          per-phase + standalone skills
-tests/                   skill-check + benchmark prompts
+abai_reference.md        tool catalog + Core Principles + the optimization spine
+CLAUDE.md                points at ab-conduct; a plugin root's CLAUDE.md is
+                         never loaded as context, so the rules ship as a skill
+.claude/skills/          ab-conduct (operating rules) + per-phase + standalone
+.claude/commands/        /abai:setup, /abai:doctor, /abai:report
+
+abai_setup.py            install, verify and report on this machine
+abai_config.py           where assets live; abai_weights.py caches them
+abai_tools.py            the tools read out of claude_agent.py, once
+abai_cli.py              python -m abai_cli <tool> --flags
+abai_mcp.py              MCP over stdio
+abai_tap_annotation.py   TAP's per-residue patch annotation
+abai_report/             HTML reports: a run, or TAP's patch map
+
+tests/                   skill-check + benchmark prompts, regression + timing
 outputs/                 run directories (state.json, results, structures, logs)
 ```
 

@@ -1354,77 +1354,14 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
         return {"success": False, "error": str(e)}
 
 
-def _parse_tap_annotated_model(path) -> dict:
-    """Read the per-residue patch annotation TAP writes beside each model.
-
-    TAP's `*_Annotated.pdb` is an ordinary PDB with three things added, and it
-    is the only per-residue output it produces -- the results JSON holds the
-    patch *scores* but not the residues they came from:
-
-      occupancy (cols 55-60)  charge, for CDR-vicinity residues only:
-                              +1.00 LYS/ARG, +0.10 HIS, -1.00 ASP/GLU, else 0
-      B-factor  (cols 61-66)  hydrophobicity on the chosen scale
-      HETATM                  marks an IMGT CDR position
-
-    Residues outside the CDR vicinity carry 0 in both columns, which means
-    "not scored" rather than "no hydrophobicity", so they are reported as
-    annotated=False instead of as zeroes.
-    """
-    residues, order = {}, []
-    with open(path) as fh:
-        for line in fh:
-            tag = line[:6]
-            if tag[:4] != "ATOM" and tag != "HETATM":
-                continue
-            key = (line[21], line[22:27].strip())
-            if key not in residues:
-                order.append(key)
-                residues[key] = {"chain": key[0], "position": key[1],
-                                 "residue": line[17:20].strip(),
-                                 "cdr": tag == "HETATM",
-                                 "charge": 0.0, "hydrophobicity": 0.0}
-            entry = residues[key]
-            try:
-                entry["charge"] = float(line[54:60].strip() or 0)
-                entry["hydrophobicity"] = max(entry["hydrophobicity"],
-                                              float(line[60:66].strip() or 0))
-            except ValueError:
-                pass
-    rows = []
-    for key in order:
-        r = residues[key]
-        r["annotated"] = bool(r["hydrophobicity"] or r["charge"])
-        rows.append(r)
-    scored = [r for r in rows if r["annotated"]]
-    return {
-        "residues": rows,
-        "cdr_vicinity_residues": len(scored),
-        "hydrophobic_top": sorted(
-            (r for r in scored if r["hydrophobicity"]),
-            key=lambda r: -r["hydrophobicity"])[:10],
-        "positive": [r for r in scored if r["charge"] > 0],
-        "negative": [r for r in scored if r["charge"] < 0],
-    }
-
-
 def _tap_models(output_path) -> dict:
-    """Map each antibody name to the models TAP left for it."""
-    models = {}
-    final = Path(output_path) / "Final_Models"
-    if not final.is_dir():
-        return models
-    for annotated in sorted(final.glob("*_ABodyBuilder2_Model_Annotated.pdb")):
-        name = annotated.name[: -len("_ABodyBuilder2_Model_Annotated.pdb")]
-        plain = final / f"{name}_ABodyBuilder2_Model.pdb"
-        entry = {"annotated_model": str(annotated.absolute())}
-        if plain.exists():
-            entry["model"] = str(plain.absolute())
-        try:
-            entry["patches"] = _parse_tap_annotated_model(annotated)
-        except OSError as exc:
-            entry["patches_error"] = str(exc)
-        models[name] = entry
-    return models
+    """Map each antibody name to the models TAP left for it.
+
+    The annotation format is read by `abai_tap_annotation`, which the report
+    renderer shares, so there is one reader for it rather than two that drift.
+    """
+    import abai_tap_annotation
+    return abai_tap_annotation.models_in(output_path)
 
 
 def _parse_humab_scores_txt(path: str) -> dict:
