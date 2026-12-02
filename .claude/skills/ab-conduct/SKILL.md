@@ -137,6 +137,8 @@ Before (or at the moment of) invoking any tool, write a short one-line note to t
 
 When delegating to an operator, include the same one-line note in your user-facing message before the Agent call — the operator's JSON return is silent, so this is the only moment the user sees what was chosen.
 
+**Say it once, and don't explain where it came from.** A runtime or VRAM figure is worth one clause when it changes what the user should expect — *"this will take several minutes on CPU"* — and is worth nothing on the calls after that. Do not derive it: which threshold the input fell under, what the usual figure is, why this case differs from the last one, what `abai_reference.md` says about it. State the consequence; the reasoning goes in only if the user asks why. This applies to every expectation you set, not just time: one clause, no provenance.
+
 ## State Tracking
 
 Maintain a `state.json` file in `$RUN_DIR` to survive context compression and session crashes.
