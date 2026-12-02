@@ -78,8 +78,11 @@ execute_predict_structure(heavy=None, light=None, output_name=None, antibodies=N
 execute_run_tap(heavy=None, light=None, ncores=None, antibodies=None) -> dict  # GPU | ~3 GB | ~35s single, ~4s/ab amortized in batch (n=10, ncores=16)
 # Single: heavy + light -> tap_results keyed by "Fv1"
 # Batch: antibodies=[{name, heavy, light}, ...] -> tap_results keyed by name
-# Container runs with --nv; ABodyBuilder2 structure prediction uses GPU, rest is CPU.
+# Runs natively (open-sourced 2026-12-01). ABodyBuilder2 modelling uses the GPU, rest is CPU.
 # Returns: tap_results with Flags (L, PSH, PPC, PNC, SFvCSP), charge data
+# TAP exits 0 when its modelling step fails, leaving the entry null and the
+# structural flags uncomputed; the wrapper turns that into success=False with
+# partial=True, so a result with flags in it is a result that really ran.
 # ncores: defaults to min(cpu_count, 4). In batch mode, ncores parallelizes across antibodies — raise it.
 
 execute_run_antifold(pdb_file: str, num_sequences=10, temperature=0.2, regions="CDR1 CDR2 CDR3", seed=None) -> dict  # GPU | ~1.5 GB | ~12s

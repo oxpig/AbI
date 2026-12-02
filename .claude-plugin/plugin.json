@@ -1,7 +1,7 @@
 {
   "name": "abai",
   "displayName": "AbAI",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Antibody engineering in plain language: humanize a sequence, check developability with TAP, predict structure, find similar antibodies, and get a visual report. Run /abai:setup once to install everything.",
   "author": {
     "name": "OPIG",

@@ -156,6 +156,56 @@ def ensure_uv(found):
     return True
 
 
+#   {'Threads', str(n_threads)}   a set
+#   {'Threads': str(n_threads)}   what OpenMM wants
+IMMUNEBUILDER_THREADS_BUG = ("{'Threads', str(n_threads)}",
+                             "{'Threads': str(n_threads)}")
+
+
+def _immunebuilder_refine_py():
+    hits = sorted(VENV.glob("lib/python3*/site-packages/ImmuneBuilder/refine.py"))
+    return hits[0] if hits else None
+
+
+def immunebuilder_threads_bug_present():
+    path = _immunebuilder_refine_py()
+    return bool(path) and IMMUNEBUILDER_THREADS_BUG[0] in path.read_text()
+
+
+def patch_immunebuilder_threads(quiet=False):
+    """Fix ImmuneBuilder 1.2's set-instead-of-dict in refine.py.
+
+    `strained_sidechain_bonds_fixer` builds OpenMM's platform properties as
+    `{'Threads', str(n_threads)}` -- a set, not a dict. Line 158 of the same
+    file gets it right; line 346 has a comma where it needs a colon. OpenMM
+    wants a string map, so the Context constructor raises TypeError and the
+    ABodyBuilder2 CLI exits non-zero.
+
+    It only bites when n_threads > 0 AND the model has strained side-chain
+    bonds, which is why most antibodies are unaffected: our own
+    predict_structure leaves n_threads at -1 and never enters that branch,
+    but TAP shells out to `ABodyBuilder2 --n_threads 1` and so dies on any
+    antibody that needs the fixer -- reporting "unable to generate a model"
+    for a perfectly ordinary Fv. Present in ImmuneBuilder 1.2, the current
+    release.
+
+    `uv sync` restores the original file, so this runs after every sync.
+    Returns True if it patched, False if already correct, None if not found.
+    """
+    bad, good = IMMUNEBUILDER_THREADS_BUG
+    path = _immunebuilder_refine_py()
+    if path is None:
+        return None
+    src = path.read_text()
+    if bad not in src:
+        return False
+    path.write_text(src.replace(bad, good))
+    if not quiet:
+        say("  patched ImmuneBuilder's refine.py for an upstream n_threads bug")
+        say("  (without it, TAP reports no model for some ordinary antibodies)")
+    return True
+
+
 def sync_environment(found, extra):
     head(f"Building the {extra.upper()} environment")
     if extra == "cpu" and found["gpu"]:
@@ -169,6 +219,7 @@ def sync_environment(found, extra):
         say("  uv sync failed. Nothing else can run until it succeeds.")
         return False
     say(f"  environment ready: {VENV}")
+    patch_immunebuilder_threads()
     return True
 
 
@@ -402,6 +453,8 @@ def main(argv=None):
     parser.add_argument("--env-dir",
                         help="where to build the environment "
                              "(default: .venv beside this file)")
+    parser.add_argument("--patch-only", action="store_true",
+                        help="re-apply the ImmuneBuilder fix and nothing else")
     parser.add_argument("--oas-tier", default="small",
                         choices=["tiny", "small", "full", "none"],
                         help="which OAS database to fetch (default: small)")
@@ -411,6 +464,15 @@ def main(argv=None):
 
     say("AbAI setup")
     say("=" * len("AbAI setup"))
+
+    if args.patch_only:
+        done = patch_immunebuilder_threads()
+        if done is None:
+            say("ImmuneBuilder is not installed in this environment.")
+            return 1
+        if done is False:
+            say("ImmuneBuilder already has the fix. Nothing to do.")
+        return 0
 
     # Only for --check: a build was asked to build HERE, and silently using
     # another environment instead would skip the work the user requested.
@@ -435,6 +497,11 @@ def main(argv=None):
         run([str(VENV_PY), "-m", "abai_config", "status"])
         smoke = smoke_test()
         capabilities(found, smoke)
+        if immunebuilder_threads_bug_present():
+            say()
+            say("  ImmuneBuilder has an upstream bug that makes TAP report no")
+            say("  model for some ordinary antibodies. Fix it, instantly:")
+            say("      python3 abai_setup.py --patch-only")
         return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
 
     if not ensure_uv(found):

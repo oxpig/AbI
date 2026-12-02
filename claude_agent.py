@@ -1306,6 +1306,38 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
                         tap_results = json.load(jf)
                     break
 
+        # TAP exits 0 even when its ABodyBuilder2 step fails: it writes the
+        # sequence-based half (CDR lengths, amino-acid usage) and leaves the
+        # entry null. Returning success for that hands the caller a result
+        # with none of the developability flags in it.
+        nulls = ([k for k, v in tap_results.items() if v is None]
+                 if isinstance(tap_results, dict) else [])
+        if nulls:
+            reason = ""
+            for log in sorted(output_path.glob("*_TAP.log")):
+                lines = [ln.strip() for ln in log.read_text().splitlines() if ln.strip()]
+                if lines:
+                    reason = lines[-1]
+                break
+            error = (f"TAP produced no developability result for {', '.join(nulls)}"
+                     f": {reason or 'the log gives no reason'}. The structural "
+                     "flags (PSH, PPC, PNC, SFvCSP) were not computed; only the "
+                     "sequence-based half (CDR lengths, amino-acid usage) is in "
+                     "the output directory.")
+            if "unable to generate a model" in reason:
+                error += (" If this is an ordinary Fv, it is usually the upstream "
+                          "ImmuneBuilder n_threads bug, which breaks the "
+                          "ABodyBuilder2 CLI that TAP shells out to: fix it with "
+                          "`python3 abai_setup.py --patch-only` and re-run.")
+            return {
+                "success": False,
+                "error": error,
+                "partial": True,
+                "output_dir": str(output_path.absolute()),
+                "output_files": [str(f) for f in output_files],
+                "tap_results": tap_results,
+            }
+
         return {
             "success": True,
             "output_dir": str(output_path.absolute()),
