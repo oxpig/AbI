@@ -252,8 +252,34 @@ python -m abai_mcp                           # MCP over stdio
 ```
 
 MCP is an open protocol, so any client that speaks it can call these tools
-whatever model is behind it. Register it the way your client documents, e.g.
-`claude mcp add abai -- /path/to/.venv/bin/python -m abai_mcp`.
+whatever model is behind it — it is a second door into the same installation,
+not a lighter one: the environment and the model weights still have to be
+built with `abai_setup.py` first.
+
+Register it the way your client documents. Most take a JSON block:
+
+```json
+{
+  "mcpServers": {
+    "abai": {
+      "command": "/abs/path/to/AbAI/.venv/bin/python",
+      "args": ["/abs/path/to/AbAI/abai_mcp.py"]
+    }
+  }
+}
+```
+
+or, for Claude Code:
+
+```bash
+claude mcp add abai -- /abs/path/to/AbAI/.venv/bin/python /abs/path/to/AbAI/abai_mcp.py
+```
+
+Give the **file** path, not `-m abai_mcp`: the client starts the server from
+its own working directory, where the module would not be on the path. The
+interpreter must be the one setup built — the tools are installed in that
+environment. The client never needs a list of the tools: it calls `tools/list`
+at startup and gets the names, descriptions and JSON schemas from the server.
 
 Both read their tool list, parameters and JSON schemas from the `execute_*`
 functions themselves (`abai_tools.py`), so a tool that gains a parameter gains

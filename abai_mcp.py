@@ -1,12 +1,21 @@
 """Serve AbAI's antibody tools over MCP, so any MCP client can call them.
 
-    python -m abai_mcp
+    python -m abai_mcp                 # from the repository
+    python /path/to/AbAI/abai_mcp.py   # from anywhere
 
 MCP (the Model Context Protocol) is an open protocol, so a client that speaks
 it gets these tools whatever model is behind it. Register this server with the
 client the way that client documents, for example:
 
-    claude mcp add abai -- /path/to/.venv/bin/python -m abai_mcp
+    claude mcp add abai -- /path/to/AbAI/.venv/bin/python /path/to/AbAI/abai_mcp.py
+
+Give a client the FILE path rather than `-m abai_mcp`: a client launches the
+server from its own working directory, where the module would not be found.
+Both paths must be absolute, and the interpreter must be the one
+`abai_setup.py` built -- the tools live in that environment, not on PATH.
+
+A client's working directory is also where the tools write their models and
+TAP directories, so set one if the client allows it.
 
 The tools, their parameters and their JSON schemas come from the `execute_*`
 functions in `claude_agent.py` by way of `abai_tools`, so this server never
