@@ -83,7 +83,7 @@ class Server:
 
     def tools_list(self, params: dict) -> dict:
         return {"tools": [{"name": tool.name,
-                           "description": tool.summary,
+                           "description": tool.description,
                            "inputSchema": tool.schema}
                           for tool in self.tools.values()]}
 

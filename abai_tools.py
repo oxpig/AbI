@@ -47,7 +47,8 @@ class Param(typing.NamedTuple):
 class Tool(typing.NamedTuple):
     name: str
     func: object
-    summary: str
+    summary: str        # the first line, for a listing
+    description: str    # the whole docstring, for a client choosing a tool
     params: tuple
 
     @property
@@ -122,9 +123,15 @@ def discover(module_name: str = "claude_agent") -> dict:
             required = p.default is inspect.Parameter.empty
             params.append(Param(p.name, _annotation_name(p, default),
                                 required, default))
-        doc = inspect.getdoc(func) or ""
+        # The whole docstring, not just its first line. The backends document
+        # the things that stop a caller getting a wrong answer -- that the
+        # tiny OAS tier holds human heavy chains only, so `species` is inert
+        # against it and `chain="Light"` fails outright; that ANARCI's species
+        # is an indication rather than a finding. A client choosing between
+        # tools needs that, and a one-line summary throws all of it away.
+        doc = (inspect.getdoc(func) or "").strip()
         summary = doc.split("\n", 1)[0].strip() or f"Run {name}."
-        tools[name] = Tool(name, func, summary, tuple(params))
+        tools[name] = Tool(name, func, summary, doc or summary, tuple(params))
     return tools
 
 
