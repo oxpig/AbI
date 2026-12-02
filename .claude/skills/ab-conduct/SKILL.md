@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbAI task
@@ -93,6 +93,10 @@ Tool backends are Python functions in `claude_agent.py`. Always use the project 
 ```bash
 cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
+
+## Ask Before You Edit a Sequence
+
+Any change to a sequence that did not come out of a tool needs the user's approval first — one you would type yourself, or a mutation a tool made that you would revert. Show the change, say why, and ask. Being right is not permission.
 
 ## First Thing Every Session
 
