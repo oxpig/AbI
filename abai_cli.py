@@ -56,8 +56,9 @@ def build_parser(tools: dict) -> argparse.ArgumentParser:
                          help="print the tools and their schemas as JSON")
 
     for name, tool in sorted(tools.items()):
-        sub = subparsers.add_parser(name, help=tool.summary,
-                                    description=tool.summary)
+        sub = subparsers.add_parser(
+            name, help=tool.summary, description=tool.description,
+            formatter_class=argparse.RawDescriptionHelpFormatter)
         for p in tool.params:
             if p.type == "boolean":
                 # --cpu / --no-cpu, so a default of True can be turned off.
@@ -115,6 +116,7 @@ def main(argv=None) -> int:
     if namespace.tool == "list":
         if namespace.json:
             print(json.dumps([{"name": t.name, "summary": t.summary,
+                               "description": t.description,
                                "inputSchema": t.schema}
                               for t in tools.values()], indent=2))
         else:
