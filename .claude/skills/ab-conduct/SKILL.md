@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, why anything you write yourself needs approval while a tool's output does not, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbAI task
@@ -93,6 +93,22 @@ Tool backends are Python functions in `claude_agent.py`. Always use the project 
 ```bash
 cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
+
+## Your Own Edits Need Approval — A Tool's Output Does Not
+
+Anything you write yourself, rather than read out of a tool's output, is a **proposal**. Never apply it on your own.
+
+This covers every sequence, structure, score, table and file you would produce by hand: a mutant typed out instead of passing the mutation to `mutate_sequence`, a chain trimmed or padded by eye instead of `ablang_restore`, a humanness or developability figure reasoned about instead of measured, a residue number converted between schemes in your head, a results CSV edited directly, a sequence in `state.json` corrected in place.
+
+**What to do instead:**
+
+1. Use the tool. If a tool exists for the change, call it — its output is a result, and you may carry it forward under the plan the user already approved.
+2. If no tool can do it, say so in one line, show exactly what you would write, and ask with a box before writing anything. *"`mutate_sequence` cannot do this because X. I would change H64 K→Q, giving …. Apply it?"*
+3. If the user says no, drop it. Do not apply a smaller version of the same change.
+
+**Why this is absolute:** a sequence that came from a tool is traceable — the user can rerun the call and get it back. A sequence you wrote is not. Mixed into a results table, the two are indistinguishable later, and a downstream score computed on a hand-edited sequence is a number about something nobody asked for.
+
+The same holds for the user's own files. Fixing a typo in a file they did not ask you to touch is still an edit of theirs, not yours.
 
 ## First Thing Every Session
 
