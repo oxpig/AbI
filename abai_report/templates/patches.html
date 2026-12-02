@@ -106,7 +106,10 @@ td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .tag.cdr { background: rgba(15,109,97,.16); color: var(--accent); }
 .pos { color: #2563d4; } .neg { color: var(--red); }
 footer { margin-top: 2.6rem; padding-top: 1.2rem; border-top: 1px solid var(--line);
-  color: var(--ink-3); font-size: .82rem; }
+  color: var(--ink-3); font-size: .82rem; max-width: 76ch; }
+footer p { margin: 0 0 .7rem; }
+footer p:last-child { margin-bottom: 0; }
+footer b { color: var(--ink-2); }
 footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -121,7 +124,8 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   <div class="rails" id="rails"></div>
   <p class="note">Thresholds are TAP's own, calibrated on the variable regions
   of 934 post-Phase-I clinical-stage therapeutics. A value sitting on a
-  threshold is flagged amber.</p>
+  threshold is flagged amber. The structure below shows what these scores were
+  computed <b>from</b> — read the note under it before comparing the two.</p>
 
   <h2>Where the patches are</h2>
   <div class="stage">
@@ -143,11 +147,19 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   <p class="note" id="vicinity"></p>
 
   <footer>
-  Rendered from the annotated model TAP writes on every successful run
+  <p>Rendered from the annotated model TAP writes on every successful run
   (<code>Final_Models/*_Annotated.pdb</code>): charge in the occupancy column,
   hydrophobicity in the B-factor column, CDR atoms as <code>HETATM</code>.
-  Grey means <b>not scored</b> rather than zero &mdash; TAP scores patches in
-  the CDR vicinity, not across the whole Fv.
+  Grey means <b>not scored</b> rather than zero &mdash; TAP annotates the CDR
+  vicinity, not the whole Fv.</p>
+
+  <p><b>What this is, exactly.</b> The CDR-vicinity set and the charges are
+  TAP's own, residue for residue. The hydrophobicity shading is not: that
+  column holds one value per amino-acid type, so it shows <i>where hydrophobic
+  residues sit</i> &mdash; the input PSH is computed from &mdash; and not the
+  surface-proximity score that earned the PSH flag. The CDR tag is TAP's
+  hardcoded IMGT marking, which is a different set from the CDR count in its
+  own results table; expect the two numbers to differ by a residue or two.</p>
   </footer>
 </div>
 
@@ -177,7 +189,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     "Layers combine &mdash; turn any of them on together, and where two claim " +
     "the same residue, charge takes it. <b>" + C.scored + " of " + C.residues +
     "</b> residues are scored at all (" + C.positive + " positive, " +
-    C.negative + " negative, " + C.cdr + " in a CDR). Click a row to centre it.";
+    C.negative + " negative, " + C.cdr + " marked CDR). Click a row to centre it.";
 
   // ---- metric rails: each on its own span, so the marker's position means
   // the value rather than a shared scale that would squash SFvCSP flat.
@@ -238,7 +250,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   }
 
   var LAYERS = [
-    { id: "psh", label: "Hydrophobic patch", swatch: "#dd8c2a", on: true,
+    { id: "psh", label: "Hydrophobic residues", swatch: "#dd8c2a", on: true,
       color: function (r) { return r.h > 0 ? hydroColor(r.h) : null; } },
     { id: "pnc", label: "Negative patch", swatch: NEG, on: true,
       color: function (r) { return r.q < 0 ? NEG : null; } },
@@ -326,7 +338,8 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
 
     var bits = [];
     if (on("psh")) bits.push('<span class="scale"><i class="ramp"></i>' +
-      hMin.toFixed(2) + " → " + hMax.toFixed(2) + " hydrophobicity</span>");
+      hMin.toFixed(2) + " → " + hMax.toFixed(2) +
+      " per residue type (the PSH input, not the PSH score)</span>");
     if (on("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
     if (on("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
     if (on("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
