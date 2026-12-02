@@ -24,9 +24,9 @@ has to be updated when a tool gains a parameter.
 Two implementation notes, both deliberate:
 
 * The protocol is implemented here directly rather than through the `mcp`
-  package. The stdio transport is newline-delimited JSON-RPC and the four
-  methods a tool server needs are short, so writing them costs less than a
-  new dependency would: the environment is already large, it is pinned by a
+  package. The stdio transport is newline-delimited JSON-RPC and the handful
+  of methods a tool-and-resource server needs are short, so writing them
+  costs less than a new dependency would: the environment is already large, it is pinned by a
   lock file, and a tool server that works today should not stop working
   because a client library moved on.
 
@@ -50,6 +50,26 @@ import abai_tools
 #: tells us by closing the connection.
 PROTOCOL_VERSION = "2025-06-18"
 
+HERE = Path(__file__).resolve().parent
+
+#: Documents a client can read, as MCP resources. A tool description says what
+#: one tool does; these say how the tools relate -- what a GPU costs in VRAM
+#: and minutes, which tool to prefer over which, and the principles the
+#: optimization pipeline follows. The skills load this for Claude Code, and
+#: without it here a client on another model has the instruments and none of
+#: the operating knowledge.
+RESOURCES = {
+    "abai://reference": {
+        "path": "abai_reference.md",
+        "name": "abai_reference",
+        "title": "AbAI tool reference",
+        "description": ("Tool signatures with VRAM and runtime, the Core "
+                        "Principles, and the optimization spine. Read this "
+                        "before planning a multi-tool antibody task."),
+        "mimeType": "text/markdown",
+    },
+}
+
 
 def _version() -> str:
     """AbAI's version, from the plugin manifest, so there is one source of it."""
@@ -69,7 +89,7 @@ class Server:
     def initialize(self, params: dict) -> dict:
         return {
             "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "resources": {}},
             "serverInfo": {"name": "abai", "version": _version()},
             "instructions": (
                 "OPIG antibody engineering tools: numbering, humanness, "
@@ -77,7 +97,11 @@ class Server:
                 "paratope, flexibility, generation and OAS search. Each tool "
                 "returns an object with a boolean `success`; on failure, "
                 "`error` says why. Tools write their artefacts (models, TAP "
-                "directories) into the server's working directory."
+                "directories) into the server's working directory. "
+                "Read the `abai://reference` resource before planning a task "
+                "that uses several tools: it carries their VRAM and runtime "
+                "costs, which to prefer over which, and the principles the "
+                "optimization pipeline follows."
             ),
         }
 
@@ -86,6 +110,33 @@ class Server:
                            "description": tool.description,
                            "inputSchema": tool.schema}
                           for tool in self.tools.values()]}
+
+    def resources_list(self, params: dict) -> dict:
+        # Only what is actually on disk: a listing that promises a document
+        # the install does not have is worse than a short listing.
+        return {"resources": [
+            {"uri": uri, "name": spec["name"], "title": spec["title"],
+             "description": spec["description"], "mimeType": spec["mimeType"]}
+            for uri, spec in RESOURCES.items()
+            if (HERE / spec["path"]).is_file()]}
+
+    def resource_templates_list(self, params: dict) -> dict:
+        # Nothing parameterised here, but clients ask, and an empty list is a
+        # clearer answer than "method not found".
+        return {"resourceTemplates": []}
+
+    def resources_read(self, params: dict) -> dict:
+        uri = params.get("uri")
+        spec = RESOURCES.get(uri)
+        if spec is None:
+            raise ValueError(f"no such resource: {uri!r}. "
+                             f"Available: {', '.join(RESOURCES)}")
+        path = HERE / spec["path"]
+        if not path.is_file():
+            raise ValueError(f"{uri} is not in this install ({spec['path']} "
+                             "is missing)")
+        return {"contents": [{"uri": uri, "mimeType": spec["mimeType"],
+                              "text": path.read_text()}]}
 
     def tools_call(self, params: dict) -> dict:
         name = params.get("name")
@@ -118,6 +169,9 @@ class Server:
         "initialize": "initialize",
         "tools/list": "tools_list",
         "tools/call": "tools_call",
+        "resources/list": "resources_list",
+        "resources/templates/list": "resource_templates_list",
+        "resources/read": "resources_read",
         "ping": None,
     }
 
@@ -139,6 +193,12 @@ class Server:
             return {"jsonrpc": "2.0", "id": message_id, "result": {}}
         try:
             result = getattr(self, attribute)(message.get("params") or {})
+        except ValueError as exc:
+            # Raised deliberately for a bad parameter -- an unknown resource
+            # URI, say. The message is written for the client, so it goes
+            # through unprefixed, under the code that says whose fault it is.
+            return {"jsonrpc": "2.0", "id": message_id,
+                    "error": {"code": -32602, "message": str(exc)}}
         except Exception as exc:             # noqa: BLE001 - reported, not raised
             return {"jsonrpc": "2.0", "id": message_id,
                     "error": {"code": -32603,
