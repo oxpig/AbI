@@ -8,8 +8,10 @@ description: >-
   wants a report to send someone, asks "show me the structures" or "which
   mutations are risky", or at the end of a selection run. Also use to look back
   at an older run in outputs/ — it discovers runs by schema, so it works on runs
-  made before this skill existed. Read-only: it renders what a run produced and
-  changes nothing.
+  made before this skill existed. Also renders TAP's patch map from a TAP output
+  directory: use when the user asks why a developability flag is amber or red,
+  which residues caused it, or to see a hydrophobic or charge patch on the
+  structure. Read-only: it renders what a run produced and changes nothing.
 ---
 
 **Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
@@ -49,6 +51,24 @@ Useful flags, all optional:
 | `--parental ref.pdb` | superpose onto a particular reference structure |
 | `--ref NAME` | name the reference variant, when it is not in `config.py` |
 | `--max-structures N` | default 40; above that, coordinates are dropped for the least risky and the page says so |
+
+## TAP's patch map
+
+When the question is about a **developability flag** rather than a candidate
+set — "why is PNC amber", "show me the hydrophobic patch", "which residues
+caused this" — render the patch map instead. The argument is a TAP output
+directory, the one holding `Final_Models`:
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report --patches "$TAP_OUTPUT_DIR" -o patches.html
+```
+
+It draws the five flags against TAP's own thresholds and the patch residues on
+the structure. `--name` picks one antibody out of a batch run.
+
+Report which residues drive each flagged metric. Grey on that page means **not
+scored**, not zero: TAP scores patches in the CDR vicinity only, so a grey
+framework residue has no hydrophobicity figure rather than a low one.
 
 ## Read the output before reporting it
 

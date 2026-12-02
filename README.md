@@ -235,12 +235,7 @@ active (so it isn't holding the whole procedure at once):
 | `ab-search` | KA-Search over OAS — closest / most similar antibodies, similar-CDR3 relatives, repertoire proximity. Defaults to the `small` DB, not the misleading `tiny` default. |
 | `ab-characterize` | One-pass profile of a sequence: number + chain type + species + CDRs + closest germline, liabilities scan, humanness snapshot. Describe-only. |
 | `ab-structure-analysis` | Predict structure (ABodyBuilder2) + model confidence + paratope (Paragraph) + CDR-loop flexibility (ITsFlexible). |
-| `ab-visualize` | Build a self-contained HTML report for a run — candidate table, substitutions marked by structural risk, 3D viewer against the parental. Read-only; works on runs made before the skill existed. |
-
-TAP's patch map is a command rather than a skill for now —
-`python -m abai_report --patches <tap_output_dir>` renders the five flags
-against TAP's own thresholds with the patch residues on the structure, so an
-amber PNC points at the residues that caused it.
+| `ab-visualize` | Build a self-contained HTML report for a run — candidate table, substitutions marked by structural risk, 3D viewer against the parental. Also TAP's patch map: ask why a flag is amber and it renders the five metrics against TAP's thresholds with the patch residues on the structure. Read-only; works on runs made before the skill existed. |
 
 ## Example asks
 
