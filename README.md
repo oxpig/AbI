@@ -12,10 +12,11 @@ optimization) walks a gated, user-checkpointed pipeline.
 > AbAI for you. Once the repository is public, nothing below changes and the
 > sign-in stops being needed.
 
-## Start here — you do not need to know how to code
+## Start here — with Claude
 
-AbAI runs inside the **Claude Code app**. You type what you want in ordinary
-English; it runs the scientific tools for you.
+This is the supported route, and you do not need to know how to code. AbAI
+runs inside the **Claude Code app**: you type what you want in ordinary
+English, and it runs the scientific tools for you.
 
 **1. Open the Claude Code app and pick a folder.** Any folder will do — your
 Documents folder is fine. AbAI will keep its results there. You are not
@@ -51,6 +52,44 @@ or
 
 If something looks wrong later, type `/abai:doctor` and it will tell you what
 is broken and how to fix it.
+
+## Start here — with your own agent, or none
+
+The tools are plain Python and depend on no model, so anything can drive them.
+Build the environment first — `python3 abai_setup.py`, as above — then pick a
+door.
+
+**MCP**, the usual way to give an agent a set of tools. `abai_mcp.py` serves
+all 22 over stdio, and the client gets their names and argument schemas from
+the server, so there is nothing to declare by hand:
+
+```json
+{
+  "mcpServers": {
+    "abai": {
+      "command": "/abs/path/to/AbAI/.venv/bin/python",
+      "args": ["/abs/path/to/AbAI/abai_mcp.py"]
+    }
+  }
+}
+```
+
+**The command line**, for scripts, cluster jobs and no agent at all. JSON on
+stdout, exit 1 on failure:
+
+```bash
+python -m abai_cli list
+python -m abai_cli run_tap --heavy QVQ... --light DIQ...
+```
+
+**The agent instructions** are in `.claude/skills/` as plain Markdown: the
+gated optimization pipeline and the per-phase procedures. They are written for
+Claude Code and name two of its tools — `AskUserQuestion` for the interview
+steps, `Artifact` for publishing a report — and the rest is
+framework-neutral prose. Adapt them to your own agent as you see fit; we don't
+maintain ports. How closely a given model follows a gated procedure is worth
+measuring rather than assuming, which is what
+`tests/baseline_benchmark_prompts.md` is for.
 
 ---
 
@@ -229,68 +268,23 @@ cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
 `execute_check_availability()` reports which tools can run on this machine and
 why not, without running any of them.
 
-### Without Claude Code: the CLI and the MCP server
+### The CLI and the MCP server
 
-The scientific layer has no dependency on Claude, or on any model. Nothing
-under the top-level Python imports an Anthropic package, and every tool is an
-ordinary function. Two front ends expose them:
+`abai_cli.py` and `abai_mcp.py` both read their tool list, parameters and JSON
+schemas from the `execute_*` functions themselves, via `abai_tools.py` -- so a
+tool that gains a parameter gains it in both with neither file touched. Useful
+flags:
 
-```bash
-python -m abai_cli list                      # the 22 tools and what they do
-python -m abai_cli run_tap --heavy QVQ... --light DIQ...
-python -m abai_cli anarci_number --sequence QVQ... --chain-name VH
-python -m abai_cli run_tap --args batch.json --run-dir outputs/run7
-```
+| Flag | Why |
+|---|---|
+| `--args FILE` | arguments as a JSON object, for batch calls; `-` reads stdin |
+| `--run-dir DIR` | run there, so models and TAP directories land together |
+| `--compact` | one line of JSON instead of indented |
 
-The result is JSON on stdout, tool chatter is on stderr, and the exit status
-is 0 on success and 1 on failure — so a shell loop over many sequences needs
-no output parsing. `--run-dir` gives a run its own directory, because the
-tools write models and TAP directories into the working directory.
-
-```bash
-python -m abai_mcp                           # MCP over stdio
-```
-
-MCP is an open protocol, so any client that speaks it can call these tools
-whatever model is behind it — it is a second door into the same installation,
-not a lighter one: the environment and the model weights still have to be
-built with `abai_setup.py` first.
-
-Register it the way your client documents. Most take a JSON block:
-
-```json
-{
-  "mcpServers": {
-    "abai": {
-      "command": "/abs/path/to/AbAI/.venv/bin/python",
-      "args": ["/abs/path/to/AbAI/abai_mcp.py"]
-    }
-  }
-}
-```
-
-or, for Claude Code:
-
-```bash
-claude mcp add abai -- /abs/path/to/AbAI/.venv/bin/python /abs/path/to/AbAI/abai_mcp.py
-```
-
-Give the **file** path, not `-m abai_mcp`: the client starts the server from
-its own working directory, where the module would not be on the path. The
-interpreter must be the one setup built — the tools are installed in that
-environment. The client never needs a list of the tools: it calls `tools/list`
-at startup and gets the names, descriptions and JSON schemas from the server.
-
-Both read their tool list, parameters and JSON schemas from the `execute_*`
-functions themselves (`abai_tools.py`), so a tool that gains a parameter gains
-it in both without either file being touched.
-
-What is *not* model-agnostic is the orchestration: the gated optimization
-pipeline, the plan-and-approve rule and the per-phase procedures live in
-`.claude/skills/` as instructions for a coding agent. Those are prose, and
-mostly portable, but the pipeline's value rests on a model following long
-instructions across many steps — so running it on another model is a question
-to settle with `tests/baseline_benchmark_prompts.md`, not an assumption.
+For an MCP client, give the **file** path (`.../abai_mcp.py`), not
+`-m abai_mcp`: the client starts the server from its own working directory,
+where the module would not be on the path. That directory is also where the
+tools write their output.
 
 ## Layout
 
