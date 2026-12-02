@@ -78,8 +78,11 @@ reports the state of an existing install without changing anything.
 **2. Then pick a door.**
 
 **MCP**, the usual way to give an agent a set of tools. `abai_mcp.py` serves
-all 22 over stdio, and the client gets their names and argument schemas from
-the server, so there is nothing to declare by hand:
+all 22 over stdio, and the client gets their names, argument schemas and usage
+notes from the server, so there is nothing to declare by hand. It also serves
+`abai://reference` as a resource — the tool reference with VRAM and runtime
+costs, the Core Principles and the optimization spine — so a client on another
+model can read the same operating notes the skills give Claude:
 
 ```json
 {
