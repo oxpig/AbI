@@ -87,12 +87,29 @@ how much the report is worth:
 
 ## Open it, don't just name the path
 
-A page the user has to go and find is a page they will not look at. Always put
-it in front of them — in the Claude Code desktop app that is `SendUserFile`
-with `display: "render"`; in a client without a way to show a file, publish it
-or, failing that, give the path. This holds for every page this skill renders,
+A page the user has to go and find is a page they will not look at. **Send the
+rendered file to the user**, every time, for every page this skill produces —
 `report.html` and `patches.html` alike, including the automatic render at the
-end of a selection.
+end of a selection. In the Claude Code desktop app that is one call:
+
+```
+SendUserFile(files=["patches.html"], display="render", status="normal")
+```
+
+`display="render"` is the whole point: it shows the page. Without it, or
+through anything that opens a file in an editor or file pane, the user gets
+half a megabyte of HTML source and tells you that is not what they asked for.
+
+Three wrong turns, all of which have been taken:
+
+- **Opening it in a file pane or editor.** That renders source, not a page.
+- **Sending the user to `xdg-open`, `scp` or a browser.** Compute nodes have no
+  display, and none of it is needed — the page goes into the conversation.
+- **Rebuilding a viewer inline** because the page "could not be shown". The
+  page exists on disk and already has the structure in it. Send that file.
+
+In a client with no way to show a file at all, publish it; give the path only
+when there is nothing else.
 
 ## Tell the user what to look at
 
