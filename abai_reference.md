@@ -23,6 +23,12 @@ cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent im
 ```
 **Tools can take time on CPUs** (TAP, AntiFold, ImmuneBuilder ~1-10 min). Do not set aggressive timeouts.
 
+The same functions are also reachable without an agent, which is what to reach
+for when scripting many sequences or running inside a cluster job:
+`python -m abai_cli <tool> --flags` (JSON on stdout, exit 1 on failure) and
+`python -m abai_mcp` (MCP over stdio). Both derive their tool list from these
+signatures via `abai_tools.py`.
+
 ## Tool Signatures
 
 ```python

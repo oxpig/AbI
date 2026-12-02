@@ -1,0 +1,164 @@
+"""Serve AbAI's antibody tools over MCP, so any MCP client can call them.
+
+    python -m abai_mcp
+
+MCP (the Model Context Protocol) is an open protocol, so a client that speaks
+it gets these tools whatever model is behind it. Register this server with the
+client the way that client documents, for example:
+
+    claude mcp add abai -- /path/to/.venv/bin/python -m abai_mcp
+
+The tools, their parameters and their JSON schemas come from the `execute_*`
+functions in `claude_agent.py` by way of `abai_tools`, so this server never
+has to be updated when a tool gains a parameter.
+
+Two implementation notes, both deliberate:
+
+* The protocol is implemented here directly rather than through the `mcp`
+  package. The stdio transport is newline-delimited JSON-RPC and the four
+  methods a tool server needs are short, so writing them costs less than a
+  new dependency would: the environment is already large, it is pinned by a
+  lock file, and a tool server that works today should not stop working
+  because a client library moved on.
+
+* Everything a tool prints is sent to stderr while it runs. On this transport
+  stdout carries protocol messages only, and a single stray `print` in a
+  backend would otherwise corrupt the stream and drop the client.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import sys
+from pathlib import Path
+
+import abai_tools
+
+#: The protocol revision this server is written against. A client that asks
+#: for a different one is answered with its own, since the methods used here
+#: have been stable across revisions; a client that cannot work with that
+#: tells us by closing the connection.
+PROTOCOL_VERSION = "2025-06-18"
+
+
+def _version() -> str:
+    """AbAI's version, from the plugin manifest, so there is one source of it."""
+    manifest = Path(__file__).resolve().parent / ".claude-plugin" / "plugin.json"
+    try:
+        return json.loads(manifest.read_text()).get("version", "unknown")
+    except (OSError, ValueError):
+        return "unknown"
+
+
+class Server:
+    def __init__(self, tools: dict):
+        self.tools = tools
+
+    # -- protocol methods ---------------------------------------------------
+
+    def initialize(self, params: dict) -> dict:
+        return {
+            "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "abai", "version": _version()},
+            "instructions": (
+                "OPIG antibody engineering tools: numbering, humanness, "
+                "developability (TAP), liabilities, structure prediction, "
+                "paratope, flexibility, generation and OAS search. Each tool "
+                "returns an object with a boolean `success`; on failure, "
+                "`error` says why. Tools write their artefacts (models, TAP "
+                "directories) into the server's working directory."
+            ),
+        }
+
+    def tools_list(self, params: dict) -> dict:
+        return {"tools": [{"name": tool.name,
+                           "description": tool.summary,
+                           "inputSchema": tool.schema}
+                          for tool in self.tools.values()]}
+
+    def tools_call(self, params: dict) -> dict:
+        name = params.get("name")
+        tool = self.tools.get(name)
+        if tool is None:
+            return self._content({"success": False,
+                                  "error": f"no such tool: {name!r}"},
+                                 is_error=True)
+        arguments = params.get("arguments") or {}
+        if not isinstance(arguments, dict):
+            return self._content({"success": False,
+                                  "error": "arguments must be an object"},
+                                 is_error=True)
+        # A backend that prints would otherwise write into the JSON-RPC stream.
+        with contextlib.redirect_stdout(sys.stderr):
+            result = abai_tools.invoke(tool, arguments)
+        return self._content(result, is_error=not result.get("success"))
+
+    @staticmethod
+    def _content(result: dict, is_error: bool = False) -> dict:
+        return {
+            "content": [{"type": "text",
+                         "text": json.dumps(result, indent=2, default=str)}],
+            "isError": bool(is_error),
+        }
+
+    # -- dispatch -----------------------------------------------------------
+
+    METHODS = {
+        "initialize": "initialize",
+        "tools/list": "tools_list",
+        "tools/call": "tools_call",
+        "ping": None,
+    }
+
+    def handle(self, message: dict):
+        """Answer one message, or return None for a notification."""
+        method = message.get("method")
+        message_id = message.get("id")
+
+        if message_id is None:
+            return None                      # a notification expects no reply
+
+        if method not in self.METHODS:
+            return {"jsonrpc": "2.0", "id": message_id,
+                    "error": {"code": -32601,
+                              "message": f"method not found: {method}"}}
+
+        attribute = self.METHODS[method]
+        if attribute is None:                # ping
+            return {"jsonrpc": "2.0", "id": message_id, "result": {}}
+        try:
+            result = getattr(self, attribute)(message.get("params") or {})
+        except Exception as exc:             # noqa: BLE001 - reported, not raised
+            return {"jsonrpc": "2.0", "id": message_id,
+                    "error": {"code": -32603,
+                              "message": f"{type(exc).__name__}: {exc}"}}
+        return {"jsonrpc": "2.0", "id": message_id, "result": result}
+
+
+def serve(stdin=None, stdout=None, tools=None) -> int:
+    server = Server(tools if tools is not None else abai_tools.discover())
+    source = stdin or sys.stdin
+    sink = stdout or sys.stdout
+    for line in source:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            # Not addressed to any request, so the only honest reply is a
+            # parse error with a null id, which the spec allows.
+            response = {"jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32700, "message": "parse error"}}
+        else:
+            response = server.handle(message)
+        if response is not None:
+            sink.write(json.dumps(response) + "\n")
+            sink.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(serve())

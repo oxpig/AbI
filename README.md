@@ -229,6 +229,43 @@ cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
 `execute_check_availability()` reports which tools can run on this machine and
 why not, without running any of them.
 
+### Without Claude Code: the CLI and the MCP server
+
+The scientific layer has no dependency on Claude, or on any model. Nothing
+under the top-level Python imports an Anthropic package, and every tool is an
+ordinary function. Two front ends expose them:
+
+```bash
+python -m abai_cli list                      # the 22 tools and what they do
+python -m abai_cli run_tap --heavy QVQ... --light DIQ...
+python -m abai_cli anarci_number --sequence QVQ... --chain-name VH
+python -m abai_cli run_tap --args batch.json --run-dir outputs/run7
+```
+
+The result is JSON on stdout, tool chatter is on stderr, and the exit status
+is 0 on success and 1 on failure — so a shell loop over many sequences needs
+no output parsing. `--run-dir` gives a run its own directory, because the
+tools write models and TAP directories into the working directory.
+
+```bash
+python -m abai_mcp                           # MCP over stdio
+```
+
+MCP is an open protocol, so any client that speaks it can call these tools
+whatever model is behind it. Register it the way your client documents, e.g.
+`claude mcp add abai -- /path/to/.venv/bin/python -m abai_mcp`.
+
+Both read their tool list, parameters and JSON schemas from the `execute_*`
+functions themselves (`abai_tools.py`), so a tool that gains a parameter gains
+it in both without either file being touched.
+
+What is *not* model-agnostic is the orchestration: the gated optimization
+pipeline, the plan-and-approve rule and the per-phase procedures live in
+`.claude/skills/` as instructions for a coding agent. Those are prose, and
+mostly portable, but the pipeline's value rests on a model following long
+instructions across many steps — so running it on another model is a question
+to settle with `tests/baseline_benchmark_prompts.md`, not an assumption.
+
 ## Layout
 
 ```
