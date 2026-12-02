@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, why anything you write yourself needs approval while a tool's output does not, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbAI task
@@ -94,25 +94,9 @@ Tool backends are Python functions in `claude_agent.py`. Always use the project 
 cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
 
-## Your Own Edits Need Approval — A Tool's Output Does Not
+## Never Edit a Sequence Yourself
 
-Anything you write yourself, rather than read out of a tool's output, is a **proposal**. Never apply it on your own.
-
-This covers every sequence, structure, score, table and file you would produce by hand: a mutant typed out instead of passing the mutation to `mutate_sequence`, a chain trimmed or padded by eye instead of `ablang_restore`, a humanness or developability figure reasoned about instead of measured, a residue number converted between schemes in your head, a results CSV edited directly, a sequence in `state.json` corrected in place.
-
-**Reverting a tool's own mutation is an edit, not a correction.** This is the case that feels most like housekeeping and is not. If Humatch moves a conserved FW4 position away from germline, or any tool returns something you believe is wrong, you have found something worth reporting — report it. Do not undo it and carry the undone sequence forward: that sequence is yours, nobody approved it, and every score measured on it afterwards describes a molecule the user never asked about. Show the disagreement, show both options with their scores, and let the user choose.
-
-**Being right is not permission.** Every edit you make on your own feels justified at the time — that is what makes the rule necessary rather than cautious. The better your reasoning, the more confidently you will apply a change nobody sanctioned, and the harder it will be for the user to notice later that one row in the table came from you. Correctness decides what you *recommend*; it never decides what you *apply*.
-
-**What to do instead:**
-
-1. Use the tool. If a tool exists for the change, call it — its output is a result, and you may carry it forward under the plan the user already approved.
-2. If no tool can do it, say so in one line, show exactly what you would write, and ask with a box before writing anything. *"`mutate_sequence` cannot do this because X. I would change H64 K→Q, giving …. Apply it?"*
-3. If the user says no, drop it. Do not apply a smaller version of the same change.
-
-**Why this is absolute:** a sequence that came from a tool is traceable — the user can rerun the call and get it back. A sequence you wrote is not. Mixed into a results table, the two are indistinguishable later, and a downstream score computed on a hand-edited sequence is a number about something nobody asked for.
-
-The same holds for the user's own files. Fixing a typo in a file they did not ask you to touch is still an edit of theirs, not yours.
+Any change to a sequence that did not come out of a tool needs the user's approval first — one you would type yourself, or a mutation a tool made that you would revert. Show the change, say why, and ask. Being right is not permission.
 
 ## First Thing Every Session
 
