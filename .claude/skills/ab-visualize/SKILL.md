@@ -111,6 +111,26 @@ Three wrong turns, all of which have been taken:
 In a client with no way to show a file at all, publish it; give the path only
 when there is nothing else.
 
+### What the page may not rely on
+
+Because the page is shown inside the conversation, it renders in a sandboxed
+frame with an **opaque origin**, the same condition as opening it from
+`file://`. Three things are refused there, all silently:
+
+- **WebWorkers from a blob URL.** This is not hypothetical: 3Dmol computes VDW
+  surfaces in exactly such a worker, so the cartoon drew and the surface never
+  appeared. `patches.html` now calls `$3Dmol.setSyncSurface(true)`
+  unconditionally for that reason — do not put a `location.protocol` guard
+  back on it.
+- **Anything over the network** — a CDN script, a font, a fetch. Everything is
+  inlined, and must stay inlined.
+- **Storage and clipboard.**
+
+So a change to the viewer is only verified once it has been looked at **the way
+the user will see it**, in the conversation. Opening the file in a browser on a
+workstation proves nothing about the frame it will actually render in, and a
+fix conditioned on `file://` protects only the case nobody is looking at.
+
 ## Tell the user what to look at
 
 Then two or three sentences of substance — not a description of the page.
