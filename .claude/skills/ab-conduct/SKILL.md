@@ -94,7 +94,7 @@ Tool backends are Python functions in `claude_agent.py`. Always use the project 
 cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
 
-## Never Edit a Sequence Yourself
+## Ask Before You Edit a Sequence
 
 Any change to a sequence that did not come out of a tool needs the user's approval first — one you would type yourself, or a mutation a tool made that you would revert. Show the change, say why, and ask. Being right is not permission.
 
