@@ -396,6 +396,18 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
         "load. The residue table beside this holds the same numbers.</p>";
       return;
     }
+    // 3Dmol builds VDW surfaces in a WebWorker spawned from a blob URL, which
+    // is refused wherever the page has an opaque origin -- opened from
+    // file://, and equally inside the sandboxed frame a chat client renders it
+    // in. The exception is swallowed, so the cartoon draws and the surface
+    // silently never appears. Take the library's synchronous path always: it
+    // costs a fraction of a second on an Fv, and gating it on the protocol
+    // only protects the one case the user is least likely to be looking at.
+    try {
+      if ($3Dmol.setSyncSurface) {
+        $3Dmol.setSyncSurface(true);
+      }
+    } catch (e) { /* leave the worker path in place */ }
     viewer = $3Dmol.createViewer(document.getElementById("view"),
       { backgroundAlpha: 0 });
     viewer.addModel(DATA.payload.pdb, "pdb");
