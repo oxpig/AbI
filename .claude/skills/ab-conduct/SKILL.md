@@ -100,6 +100,10 @@ Anything you write yourself, rather than read out of a tool's output, is a **pro
 
 This covers every sequence, structure, score, table and file you would produce by hand: a mutant typed out instead of passing the mutation to `mutate_sequence`, a chain trimmed or padded by eye instead of `ablang_restore`, a humanness or developability figure reasoned about instead of measured, a residue number converted between schemes in your head, a results CSV edited directly, a sequence in `state.json` corrected in place.
 
+**Reverting a tool's own mutation is an edit, not a correction.** This is the case that feels most like housekeeping and is not. If Humatch moves a conserved FW4 position away from germline, or any tool returns something you believe is wrong, you have found something worth reporting — report it. Do not undo it and carry the undone sequence forward: that sequence is yours, nobody approved it, and every score measured on it afterwards describes a molecule the user never asked about. Show the disagreement, show both options with their scores, and let the user choose.
+
+**Being right is not permission.** Every edit you make on your own feels justified at the time — that is what makes the rule necessary rather than cautious. The better your reasoning, the more confidently you will apply a change nobody sanctioned, and the harder it will be for the user to notice later that one row in the table came from you. Correctness decides what you *recommend*; it never decides what you *apply*.
+
 **What to do instead:**
 
 1. Use the tool. If a tool exists for the change, call it — its output is a result, and you may carry it forward under the plan the user already approved.
