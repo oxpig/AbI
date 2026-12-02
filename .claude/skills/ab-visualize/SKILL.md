@@ -85,10 +85,19 @@ how much the report is worth:
 - **several tables found** → it rendered the one with the most structures. If
   that is not the one the user means, re-run against the CSV directly.
 
+## Open it, don't just name the path
+
+A page the user has to go and find is a page they will not look at. Always put
+it in front of them — in the Claude Code desktop app that is `SendUserFile`
+with `display: "render"`; in a client without a way to show a file, publish it
+or, failing that, give the path. This holds for every page this skill renders,
+`report.html` and `patches.html` alike, including the automatic render at the
+end of a selection.
+
 ## Tell the user what to look at
 
-Give them the path, then two or three sentences of substance — not a
-description of the page. What is worth saying:
+Then two or three sentences of substance — not a description of the page.
+What is worth saying:
 
 - Which candidates carry substitutions at the **VH–VL interface** or inside
   **CDRs**, since those are the ones that risk binding.
