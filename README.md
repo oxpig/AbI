@@ -56,8 +56,26 @@ is broken and how to fix it.
 ## Start here — with your own agent, or none
 
 The tools are plain Python and depend on no model, so anything can drive them.
-Build the environment first — `python3 abai_setup.py`, as above — then pick a
-door.
+
+**1. Get the code and build the environment.** You need Python 3.11+ and git.
+
+```bash
+git clone https://github.com/oxpig/AbAI.git && cd AbAI
+```
+
+```bash
+python3 abai_setup.py
+```
+
+Setup detects the machine, builds a GPU or CPU environment accordingly,
+downloads the model weights, verifies the result by running real tools, and
+prints what this machine can and cannot do. **It downloads several GB and
+takes a while** — about 8.7 GB for the GPU environment (4.2 GB for CPU),
+1.5 GB of weights and 2.8 GB of OAS. You do it once. `--oas-tier none` skips
+the database if you will not search OAS; `python3 abai_setup.py --check`
+reports the state of an existing install without changing anything.
+
+**2. Then pick a door.**
 
 **MCP**, the usual way to give an agent a set of tools. `abai_mcp.py` serves
 all 22 over stdio, and the client gets their names and argument schemas from
@@ -75,11 +93,15 @@ the server, so there is nothing to declare by hand:
 ```
 
 **The command line**, for scripts, cluster jobs and no agent at all. JSON on
-stdout, exit 1 on failure:
+stdout, exit 1 on failure. Run it with the interpreter setup built, from the
+repository — the tools are installed in that environment, not on `PATH`:
 
 ```bash
-python -m abai_cli list
-python -m abai_cli run_tap --heavy QVQ... --light DIQ...
+.venv/bin/python -m abai_cli list
+```
+
+```bash
+.venv/bin/python -m abai_cli run_tap --heavy QVQ... --light DIQ...
 ```
 
 **The agent instructions** are in `.claude/skills/` as plain Markdown: the
