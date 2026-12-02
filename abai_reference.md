@@ -23,6 +23,18 @@ cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent im
 ```
 **Tools can take time on CPUs** (TAP, AntiFold, ImmuneBuilder ~1-10 min). Do not set aggressive timeouts.
 
+`run_tap` also returns `models`: the annotated model TAP wrote per antibody,
+plus its patch residues parsed out (charge, hydrophobicity, CDR membership).
+To look at them rather than read them:
+
+```bash
+python -m abai_report --patches <tap_output_dir> -o patches.html
+```
+
+That renders the five flags against TAP's own thresholds and the patch
+residues on the structure, so an amber PNC points at the residues that caused
+it. Self-contained HTML; read-only against the run.
+
 The same functions are also reachable without an agent, which is what to reach
 for when scripting many sequences or running inside a cluster job:
 `python -m abai_cli <tool> --flags` (JSON on stdout, exit 1 on failure) and

@@ -30,9 +30,28 @@ def main(argv=None) -> int:
         help="how many structures to inline, riskiest first",
     )
     ap.add_argument("--list", action="store_true", help="list runs found and exit")
+    ap.add_argument("--patches", action="store_true",
+                    help="render TAP's developability flags and the patch "
+                         "residues behind them; target is a TAP output "
+                         "directory (the one holding Final_Models)")
+    ap.add_argument("--name", default=None,
+                    help="with --patches, which antibody from a batch run "
+                         "(default: the first)")
     args = ap.parse_args(argv)
 
     target = Path(args.target)
+
+    if args.patches:
+        from abai_report import patches
+        out = "patches.html" if args.out == "report.html" else args.out
+        try:
+            written = patches.render(target, out, args.name)
+        except (FileNotFoundError, ValueError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print(f"wrote {written}")
+        return 0
+
     if target.is_file():
         runs = [r for r in [parse_run(target, root=target.parent)] if r]
     else:
