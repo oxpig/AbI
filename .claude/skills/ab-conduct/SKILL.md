@@ -178,14 +178,15 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 
 ## Lessons
 
-`lessons.json` sits in `$RUN_DIR` beside `state.json`: what this campaign
-found out about its antibodies, as against what was done to them. Read it
-whenever you read `state.json`, and let it inform what you try next.
+`lessons.json` sits in `$RUN_DIR` beside `state.json`. It holds what was
+learned during the campaign; `state.json` holds what was done. Read it
+whenever you read `state.json`, and use it to inform what you try next.
 
-At the end of a run, offer what the data showed that the plan did not
-predict — a flag that moves whenever one region is touched, a trade-off
-between two scores that holds across variants, a position that will not
-tolerate substitution. Up to three, one sentence each, through
+Lessons are never written without the user's approval. When information is
+gathered from the campaign data — a flag that moves whenever one region is
+touched, a trade-off between two scores that holds across variants, a position
+that will not tolerate substitution — ask the user whether it should be stored.
+A lesson is short, at most three sentences. Offer them through
 `AskUserQuestion` (`multiSelect`); write only what the user picks, and never
 edit or drop an entry without asking.
 
@@ -195,9 +196,9 @@ edit or drop an entry without asking.
  "added": "2026-12-04"}
 ```
 
-Not here: the steps taken and which candidate won — that is `state.json`.
-Not a tool quirk or a bug you fixed. If a finding looks general rather than
-specific to these antibodies, say so when you offer it.
+It does not hold the steps taken or which candidate won — that is `state.json`.
+It does not hold a tool quirk or a bug you fixed. If a finding looks general
+rather than specific to these antibodies, say so when you offer it.
 
 
 ## Resource Management
