@@ -47,6 +47,33 @@ or
 If something looks wrong later, type `/abi:doctor` and it will tell you what
 is broken and how to fix it.
 
+## The environment
+
+`/abi:setup` builds one pinned Python environment (`>=3.11,<3.12`) holding the
+tools below. Three entry points share it: the skills, which call the backends in
+`claude_agent.py`; `abi_cli.py`, for a shell or a script; and `abi_mcp.py`, which
+serves the same tools over MCP — JSON schemas included — to any client that
+speaks the protocol.
+
+| Tool | Version | What it does |
+|---|---|---|
+| ANARCI | `2026.2.13.2` | IMGT / Chothia / Kabat numbering, chain type, species, germline assignment |
+| ANARCII | `2.0.5` | alignment-free ML numbering, the successor to ANARCI |
+| SCALOP | `fcf193d` | canonical CDR conformation class |
+| TAP | `>=2.0.1` | five developability flags — CDR length, PSH, PPC, PNC, SFvCSP — against 934 clinical-stage therapeutics |
+| Humatch | `06205ad` | CNN humanness per chain and paired; germline-targeted humanisation |
+| Hu-mAb | SAbBox | per-V-gene Random-Forest humanness |
+| ImmuneBuilder (ABodyBuilder2) | `1.2` | Fv structure prediction with per-residue predicted error |
+| Paragraph | `1052d66` | paratope prediction — the residues that contact the antigen |
+| ITsFlexible | `710600a` | per-loop CDR flexibility, in calibrated bands |
+| AbLang | `0.3.1` | single-chain language model; restores truncated residues |
+| AbLang2 | `0.2.1` | paired VH/VL language model; scores and proposes residues at masked positions |
+| LICHEN | `b24c080` | a light chain co-optimized for the given heavy, and its score |
+| p-IgGen | `a4030ba` | paired generative model, for expanding a pool past what masking reaches |
+| KA-Search | `0.0.20` | nearest neighbours in OAS, by whole-chain or CDR identity |
+| SPACE2 | `1c98bd1` | structural clustering of a candidate pool |
+| AntiFold | `0.3.1` | inverse folding — redesigns a region against its own structure. DTU, not OPIG |
+
 ## Start here — with your own agent, or none
 
 The tools are plain Python and depend on no model, so anything can drive them.
@@ -226,33 +253,6 @@ pipeline — **one phase at a time, pausing for your approval between phases**:
 Two rules hold throughout: **binding comes first** (CDRs/paratope are protected,
 generated residues are re-checked), and **no single fix is stamped onto every
 candidate** without a real search for alternatives.
-
-## The environment
-
-`/abi:setup` builds one pinned Python environment (`>=3.11,<3.12`) holding the
-tools below. Three entry points share it: the skills, which call the backends in
-`claude_agent.py`; `abi_cli.py`, for a shell or a script; and `abi_mcp.py`, which
-serves the same tools over MCP — JSON schemas included — to any client that
-speaks the protocol.
-
-| Tool | Version | What it does |
-|---|---|---|
-| ANARCI | `2026.2.13.2` | IMGT / Chothia / Kabat numbering, chain type, species, germline assignment |
-| ANARCII | `2.0.5` | alignment-free ML numbering, the successor to ANARCI |
-| SCALOP | `fcf193d` | canonical CDR conformation class |
-| TAP | `>=2.0.1` | five developability flags — CDR length, PSH, PPC, PNC, SFvCSP — against 934 clinical-stage therapeutics |
-| Humatch | `06205ad` | CNN humanness per chain and paired; germline-targeted humanisation |
-| Hu-mAb | SAbBox | per-V-gene Random-Forest humanness |
-| ImmuneBuilder (ABodyBuilder2) | `1.2` | Fv structure prediction with per-residue predicted error |
-| Paragraph | `1052d66` | paratope prediction — the residues that contact the antigen |
-| ITsFlexible | `710600a` | per-loop CDR flexibility, in calibrated bands |
-| AbLang | `0.3.1` | single-chain language model; restores truncated residues |
-| AbLang2 | `0.2.1` | paired VH/VL language model; scores and proposes residues at masked positions |
-| LICHEN | `b24c080` | a light chain co-optimized for the given heavy, and its score |
-| p-IgGen | `a4030ba` | paired generative model, for expanding a pool past what masking reaches |
-| KA-Search | `0.0.20` | nearest neighbours in OAS, by whole-chain or CDR identity |
-| SPACE2 | `1c98bd1` | structural clustering of a candidate pool |
-| AntiFold | `0.3.1` | inverse folding — redesigns a region against its own structure. DTU, not OPIG |
 
 ## Skills
 
