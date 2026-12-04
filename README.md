@@ -26,7 +26,7 @@ expected to put anything in it yourself.
 Enter after each and waiting for it to finish:
 
 ```
-/plugin marketplace add oxpig/AbAI
+/plugin marketplace add oxpig/AbI
 ```
 
 ```
@@ -60,7 +60,7 @@ The tools are plain Python and depend on no model, so anything can drive them.
 **1. Get the code and build the environment.** You need Python 3.11+ and git.
 
 ```bash
-git clone https://github.com/oxpig/AbAI.git && cd AbAI
+git clone https://github.com/oxpig/AbI.git && cd AbI
 ```
 
 ```bash
@@ -128,7 +128,7 @@ the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 If you would rather have the files yourself, or you want to change them:
 
 ```bash
-git clone https://github.com/oxpig/AbAI.git && cd AbAI
+git clone https://github.com/oxpig/AbI.git && cd AbI
 ```
 
 Then `/abi-setup` inside Claude Code, or without Claude Code at all:
@@ -342,6 +342,6 @@ outputs/                 run directories (state.json, results, structures, logs)
 ```
 
 The benchmark suite, datasets and supplementary results are on the
-[`research`](https://github.com/oxpig/AbAI/tree/research) branch. They are not
+[`research`](https://github.com/oxpig/AbI/tree/research) branch. They are not
 on `main` because installing the plugin downloads all of `main`, and no code
 here imports them.
