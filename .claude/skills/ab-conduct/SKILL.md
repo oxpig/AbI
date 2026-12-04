@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, this machine's lessons from earlier runs and when to offer a new one, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, the campaign's lessons file and when to offer a new entry, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbI task
@@ -110,13 +110,6 @@ mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 
 Tell the user the output directory path.
 
-Then read this machine's lessons, so earlier runs inform this one (see
-*Lessons* below):
-
-```bash
-cat ~/.config/abi/lessons.json 2>/dev/null || echo "no lessons yet"
-```
-
 Then verify the Python environment is healthy. If this fails, stop and tell the user — do not proceed with any tool calls:
 
 ```bash
@@ -177,7 +170,7 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 ```
 
 ### Rules:
-1. **At session start:** check if `state.json` exists in `$RUN_DIR`. If yes, read it and resume from the current step. Do NOT repeat completed steps.
+1. **At session start:** check if `state.json` exists in `$RUN_DIR`. If yes, read it and resume from the current step. Do NOT repeat completed steps. Read `lessons.json` beside it in the same breath (see *Lessons* below).
 2. **After each major step:** update `state.json`. Move the completed step from `pending` to `completed`.
 3. **Before any major decision:** re-read `state.json` to refresh your memory — context may have been compressed.
 4. **On error:** log the error in `state.json` before retrying or moving on.
@@ -185,17 +178,23 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 
 ## Lessons — Read Them, Then Offer to Add One
 
-This machine keeps a short log of what earlier runs found the hard way, at
-`~/.config/abi/lessons.json`. It belongs to the user who is sitting here: it
-is not in the repository, it is never shipped with AbI, and nobody else's
-lessons appear in it.
+`lessons.json` sits in `$RUN_DIR`, beside `state.json`, and holds what this
+campaign found the hard way. `state.json` records what was done; this records
+what it taught you. It stays with the run it came from: it is not in the
+repository, it is never shipped with AbI, and no other user's lessons appear
+in it.
 
-**Read it at the start of every session**, right after the reference, and say
-nothing about it unless something in it bears on the work:
+**Read it whenever you read `state.json`** — at session start and on resume —
+and say nothing about it unless something in it bears on the work:
 
 ```bash
-cat ~/.config/abi/lessons.json 2>/dev/null || echo "no lessons yet"
+cat "$RUN_DIR/lessons.json" 2>/dev/null || echo "no lessons yet"
 ```
+
+A new campaign starts empty, so the lessons that matter are the ones a long
+campaign accumulates about its own antibodies and tools. When the user starts
+a run that continues earlier work, read that run's file too — they will tell
+you which directory.
 
 A lesson that applies changes what you do — a slower runtime to expect, a
 parameter to avoid, a return shape to parse differently. Follow it, and say
@@ -227,11 +226,14 @@ and never edit or drop one already in the file without asking.
 when you are inferring. A lesson worth keeping is one that would change the
 next run.
 
-**What does not belong here:** anything specific to this campaign (targets,
-sequences, which candidate won) — that is `state.json`; a bug you fixed in
-the code; and anything already written in `abi_reference.md`. If a lesson
-holds across several sessions and is plainly general, say so: it should be
-promoted into the reference and dropped from here.
+**What does not belong here:** what was *done* — the steps taken, the files
+written, which candidate won. That is `state.json`, and duplicating it here
+makes both harder to read. Nor a bug you fixed in the code, nor anything
+already written in `abi_reference.md`. A lesson about this campaign's own
+antibodies is exactly right; a restatement of its history is not.
+
+If a lesson turns out to hold beyond this campaign, say so when you offer
+it — it belongs in `abi_reference.md`, where every future run will read it.
 
 ## Resource Management
 
