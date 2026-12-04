@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from abi_report import viewer_js
 from abi_report.roles import CATEGORY_COLORS, CATEGORY_LABELS, CATEGORY_ORDER
 from abi_report.structure import CDR_POSITIONS, imgt_sequence, read_pdb_text, superpose
 
@@ -286,7 +287,7 @@ def render(
     html = template.render(
         data=payload,
         data_json=json.dumps(payload),
-        mol_js=(STATIC / "3Dmol-min.js").read_text(errors="ignore"),
+        mol_js=viewer_js(),
     )
 
     out_path = Path(out_path)
