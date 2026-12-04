@@ -443,7 +443,7 @@ def next_steps(found, smoke):
         say("  Re-run with --check after fixing, or ask about the error.")
     else:
         say("  Setup is complete. Try asking:")
-        say('    "What is this antibody?"  (paste a VH/VL pair)')
+        say('    "Is this an antibody?"  (paste a VH/VL pair)')
         say('    "Humanize this antibody and give me 5 diverse candidates."')
     say()
     say(f"  Re-check any time:  python3 abi_setup.py --check")
@@ -500,6 +500,13 @@ def main(argv=None):
             say()
             say("No environment yet. Run `python3 abi_setup.py` to build it.")
             return 1
+        # env.sh is what every skill sources, and it is written by whichever
+        # version of this file last ran a full setup. Refreshing it here means
+        # an install picks up a corrected env.sh from --check alone, instead of
+        # carrying an old one until someone happens to rebuild. Idempotent:
+        # the same paths are written back.
+        head("Configuration")
+        ensure_config()
         head("Assets")
         run([str(VENV_PY), "-m", "abi_weights", "status"])
         run([str(VENV_PY), "-m", "abi_config", "status"])

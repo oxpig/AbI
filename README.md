@@ -338,7 +338,8 @@ active (so it isn't holding the whole procedure at once):
 
 - *"Humanize and optimize this antibody, give me 5 diverse candidates."* → the full
   pipeline above.
-- *"What is this antibody?"* → `ab-characterize`.
+- *"Is this an antibody?"* → `ab-characterize`, which also numbers it and
+  reports the CDRs, germline, liabilities and humanness.
 - *"Predict the structure and tell me the paratope and loop flexibility."* →
   `ab-structure-analysis`.
 - *"Find the closest known antibodies to this VH in OAS."* → `ab-search`.
