@@ -3,7 +3,8 @@ name: ab-characterize
 description: >-
   Characterize an antibody sequence in one pass — number it, identify chain type
   and species, list the CDRs and closest germline, scan for sequence liabilities,
-  and take a humanness snapshot. Use when the user asks "what is this antibody?",
+  and take a humanness snapshot. Use when the user asks "is this an antibody?" or
+  "what is this antibody?", pastes a sequence and asks anything about it, wants
   to annotate / number a sequence, identify its chain / species / germline, list
   its CDRs, check it for liability motifs, or get a quick humanness read, without
   optimizing or mutating it. Describe-only: it reports, it does not change the
