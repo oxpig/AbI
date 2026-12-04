@@ -172,7 +172,7 @@ The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
 | `--check` | report only, change nothing. Also `/abi-doctor` |
 | `--extra cpu` | force the CPU environment on a machine that has a GPU |
 | `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `none` — only KA-Search needs it) |
-| `--env-dir PATH` | build the environment somewhere other than `.venv` |
+| `--env-dir PATH` | build the environment somewhere else — see *Where the environment is built* |
 
 ### What setup cannot get for you
 
@@ -208,6 +208,45 @@ offline and instantly.
 > nodes often have no IPv4 route. Set `cache_root` in the config to shared
 > storage so the job can see what the login node downloaded — `$XDG_CACHE_HOME`
 > often points at node-local scratch.
+
+### Where the environment is built
+
+Setup picks the place for you, and the two cases differ:
+
+| How you have AbI | Where the environment goes |
+|---|---|
+| cloned repository | `.venv` beside the code |
+| installed as a plugin | under `${CLAUDE_PLUGIN_DATA}` — **not** the plugin root, which a version update replaces |
+
+Override it with `--env-dir PATH`, which works either way. Two reasons to:
+a home directory on NFS or Lustre, where writing 4 GB of small files is several
+times slower than local disk; or one environment for a whole group, built once
+on shared storage.
+
+Either path is recorded in `~/.config/abi/config.json`, so a second install
+finds it. Run setup from a clone and then install the plugin, or update the
+plugin, and nothing is rebuilt: setup reads that file, adopts the interpreter if
+it is still there, and reports the install as complete.
+
+### Using an environment you already have
+
+`$AbI_PYTHON` names the interpreter the tools run under, and setting it wins
+over anything setup recorded:
+
+```jsonc
+// .claude/settings.json
+{ "env": { "AbI_PYTHON": "/path/to/your/env/bin/python" } }
+```
+
+Nothing is installed or checked for you on that path, so `check_availability`
+is where to start — it reports per tool what this machine can actually run.
+Expect gaps: AbI pins versions that disagree with each other upstream
+(`pyproject.toml` records which, and why), and a tool whose dependency resolved
+differently will fail on its own.
+
+**Do not point `--env-dir` at an environment you care about.** It is where setup
+*builds*, not a way to adopt what is there: `uv sync` prunes whatever the
+lockfile does not list.
 
 ### OAS database tiers
 

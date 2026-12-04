@@ -269,8 +269,11 @@ def ensure_config():
     env_sh.write_text(
         "# Written by abi_setup.py. Sourced by AbI's skills so a session\n"
         "# started in any folder can find the code and the interpreter.\n"
-        f'export AbI_HOME="{HOME}"\n'
-        f'export AbI_PYTHON="{VENV_PY}"\n'
+        # Filled in only when unset, so a user who points AbI_PYTHON at an
+        # environment of their own keeps it: sourcing this file must not
+        # silently override the variable three other places say wins.
+        f'export AbI_HOME="${{AbI_HOME:-{HOME}}}"\n'
+        f'export AbI_PYTHON="${{AbI_PYTHON:-{VENV_PY}}}"\n'
         "\n"
         'if [ ! -f "$AbI_HOME/claude_agent.py" ]; then\n'
         "    # A plugin update replaced the version directory this pointed at.\n"
