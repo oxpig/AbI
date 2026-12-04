@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, the campaign's findings file and when to offer an entry, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbI task
@@ -170,11 +170,35 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 ```
 
 ### Rules:
-1. **At session start:** check if `state.json` exists in `$RUN_DIR`. If yes, read it and resume from the current step. Do NOT repeat completed steps.
+1. **At session start:** check if `state.json` exists in `$RUN_DIR`. If yes, read it and resume from the current step. Do NOT repeat completed steps. Read `lessons.json` beside it in the same breath (see *Lessons* below).
 2. **After each major step:** update `state.json`. Move the completed step from `pending` to `completed`.
 3. **Before any major decision:** re-read `state.json` to refresh your memory — context may have been compressed.
 4. **On error:** log the error in `state.json` before retrying or moving on.
 5. **key_files:** track every important file you create so you (or a resumed session) can find them.
+
+## Lessons
+
+`lessons.json` sits in `$RUN_DIR` beside `state.json`: what this campaign
+found out about its antibodies, as against what was done to them. Read it
+whenever you read `state.json`, and let it inform what you try next.
+
+At the end of a run, offer what the data showed that the plan did not
+predict — a flag that moves whenever one region is touched, a trade-off
+between two scores that holds across variants, a position that will not
+tolerate substitution. Up to three, one sentence each, through
+`AskUserQuestion` (`multiSelect`); write only what the user picks, and never
+edit or drop an entry without asking.
+
+```json
+{"finding": "Humanising the murine parental flips TAP PPC green->amber in 3/3 replicates; the patch is CDR-H3-intrinsic (ARMRK), not a framework artefact of the humanisation.",
+ "evidence": "tap_replicates.json",
+ "added": "2026-12-04"}
+```
+
+Not here: the steps taken and which candidate won — that is `state.json`.
+Not a tool quirk or a bug you fixed. If a finding looks general rather than
+specific to these antibodies, say so when you offer it.
+
 
 ## Resource Management
 
