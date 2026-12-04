@@ -1529,7 +1529,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         if score_only:
             # Hu-mAb's own score path routes light chains via a kappa/lambda
             # classifier whose test is INVERTED in this container build, so kappa
-            # lights get scored against lambda models (see lessons.json). Decide
+            # lights get scored against lambda models. Decide
             # the family ourselves from ANARCI and score against the correct RF
             # models directly, bypassing that classifier.
             light_family = _humab_light_family(light) if light else "k"

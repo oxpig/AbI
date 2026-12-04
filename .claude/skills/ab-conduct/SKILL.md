@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, this machine's lessons from earlier runs and when to offer a new one, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbI task
@@ -110,6 +110,13 @@ mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 
 Tell the user the output directory path.
 
+Then read this machine's lessons, so earlier runs inform this one (see
+*Lessons* below):
+
+```bash
+cat ~/.config/abi/lessons.json 2>/dev/null || echo "no lessons yet"
+```
+
 Then verify the Python environment is healthy. If this fails, stop and tell the user — do not proceed with any tool calls:
 
 ```bash
@@ -175,6 +182,56 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 3. **Before any major decision:** re-read `state.json` to refresh your memory — context may have been compressed.
 4. **On error:** log the error in `state.json` before retrying or moving on.
 5. **key_files:** track every important file you create so you (or a resumed session) can find them.
+
+## Lessons — Read Them, Then Offer to Add One
+
+This machine keeps a short log of what earlier runs found the hard way, at
+`~/.config/abi/lessons.json`. It belongs to the user who is sitting here: it
+is not in the repository, it is never shipped with AbI, and nobody else's
+lessons appear in it.
+
+**Read it at the start of every session**, right after the reference, and say
+nothing about it unless something in it bears on the work:
+
+```bash
+cat ~/.config/abi/lessons.json 2>/dev/null || echo "no lessons yet"
+```
+
+A lesson that applies changes what you do — a slower runtime to expect, a
+parameter to avoid, a return shape to parse differently. Follow it, and say
+in one clause that you are (*"masking FW3 only — a lesson here says whole-FW
+masks collapse CNN_P"*). A file that is written and never read is the reason
+the previous version of this was deleted.
+
+**At the end of a run, offer what you learned.** Only when the run actually
+turned something up: a tool behaved in a way its signature does not predict,
+a parameter mattered more than expected, a result contradicted what the
+reference implies. Nothing surprising happened on most runs, and then you
+offer nothing.
+
+Propose **at most three**, each **one sentence**, then ask with
+`AskUserQuestion` — one option per lesson, `multiSelect: true`, plus "none of
+these". Write only what the user picks. Never write a lesson without asking,
+and never edit or drop one already in the file without asking.
+
+```json
+{
+  "tool": "humatch_classify",
+  "lesson": "single-mode returns lowercase keys (cnn_h, cnn_l, cnn_p); res.get('CNN_H') silently returns None.",
+  "added": "2026-12-04",
+  "confidence": "medium"
+}
+```
+
+`confidence` is `high` when you saw it more than once, `medium` once, `low`
+when you are inferring. A lesson worth keeping is one that would change the
+next run.
+
+**What does not belong here:** anything specific to this campaign (targets,
+sequences, which candidate won) — that is `state.json`; a bug you fixed in
+the code; and anything already written in `abi_reference.md`. If a lesson
+holds across several sessions and is plainly general, say so: it should be
+promoted into the reference and dropped from here.
 
 ## Resource Management
 
