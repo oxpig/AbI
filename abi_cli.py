@@ -1,9 +1,9 @@
-"""Run AbAI's antibody tools from the command line, with no model involved.
+"""Run AbI's antibody tools from the command line, with no model involved.
 
-    python -m abai_cli list
-    python -m abai_cli run_tap --heavy QVQ... --light DIQ...
-    python -m abai_cli anarci_number --sequence QVQ... --chain-name VH
-    python -m abai_cli run_tap --args batch.json --run-dir outputs/run7
+    python -m abi_cli list
+    python -m abi_cli run_tap --heavy QVQ... --light DIQ...
+    python -m abi_cli anarci_number --sequence QVQ... --chain-name VH
+    python -m abi_cli run_tap --args batch.json --run-dir outputs/run7
 
 Every tool, its parameters and its defaults come from the `execute_*`
 functions in `claude_agent.py`, so this stays in step with them on its own.
@@ -26,7 +26,7 @@ import os
 import sys
 from pathlib import Path
 
-import abai_tools
+import abi_tools
 
 
 @contextlib.contextmanager
@@ -47,7 +47,7 @@ def working_directory(path):
 
 def build_parser(tools: dict) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="abai", description=__doc__.splitlines()[0],
+        prog="abi", description=__doc__.splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers(dest="tool", metavar="TOOL")
 
@@ -100,12 +100,12 @@ def collect_arguments(tool, namespace) -> dict:
         if raw is None:
             continue
         arguments[p.name] = raw if not isinstance(raw, str) \
-            else abai_tools.coerce(p, raw)
+            else abi_tools.coerce(p, raw)
     return arguments
 
 
 def main(argv=None) -> int:
-    tools = abai_tools.discover()
+    tools = abi_tools.discover()
     parser = build_parser(tools)
     namespace = parser.parse_args(argv)
 
@@ -124,7 +124,7 @@ def main(argv=None) -> int:
             for name, tool in sorted(tools.items()):
                 print(f"{name:<{width}}  {tool.summary}")
             print(f"\n{len(tools)} tools. "
-                  f"`python -m abai_cli <tool> --help` for one tool's arguments.")
+                  f"`python -m abi_cli <tool> --help` for one tool's arguments.")
         return 0
 
     tool = tools[namespace.tool]
@@ -135,7 +135,7 @@ def main(argv=None) -> int:
         return 1
 
     with working_directory(namespace.run_dir):
-        result = abai_tools.invoke(tool, arguments)
+        result = abi_tools.invoke(tool, arguments)
 
     indent = None if namespace.compact else 2
     print(json.dumps(result, indent=indent, default=str))

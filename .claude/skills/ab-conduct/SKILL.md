@@ -1,11 +1,11 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbAI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
-# Conducting an AbAI task
+# Conducting an AbI task
 
-These are AbAI's operating rules. They are not optional, and they apply to
+These are AbI's operating rules. They are not optional, and they apply to
 every request that runs a tool -- a full optimization campaign and a one-line
 "number this sequence" alike.
 
@@ -22,30 +22,30 @@ this file:
 
 | Name | Meaning | Default |
 |---|---|---|
-| `$AbAI_HOME` | the directory holding `claude_agent.py` -- a checkout, or the installed plugin | `git rev-parse --show-toplevel`, else the current directory |
-| `$AbAI_PYTHON` | the project interpreter | `.venv/bin/python` beside the code, or wherever `abai_setup.py` built it |
-| `$RUN_DIR` | this session's output directory | `$AbAI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
+| `$AbI_HOME` | the directory holding `claude_agent.py` -- a checkout, or the installed plugin | `git rev-parse --show-toplevel`, else the current directory |
+| `$AbI_PYTHON` | the project interpreter | `.venv/bin/python` beside the code, or wherever `abi_setup.py` built it |
+| `$RUN_DIR` | this session's output directory | `$AbI_HOME/outputs/claude_code/<case_name>_<timestamp>` |
 
-Resolve the first two by sourcing what `abai_setup.py` wrote — it is the only
+Resolve the first two by sourcing what `abi_setup.py` wrote — it is the only
 thing that reliably knows where the code and the interpreter are, and the same
-line works whether AbAI was cloned or installed as a plugin:
+line works whether AbI was cloned or installed as a plugin:
 
 ```bash
-. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
 ```
 
-If that file does not exist, AbAI has not been set up here. Say so and point
-at `/abai-setup`; do not guess a path. For a checkout you are developing in,
+If that file does not exist, AbI has not been set up here. Say so and point
+at `/abi-setup`; do not guess a path. For a checkout you are developing in,
 set the two variables yourself and they win.
 
 **Shell state does not persist between Bash calls — only the working directory
 does.** So each command block below re-establishes what it needs. To use a
-different interpreter, set `AbAI_PYTHON`; to run from outside the repository, set
-`AbAI_HOME`. Both can be set in `.claude/settings.json` under `env`.
+different interpreter, set `AbI_PYTHON`; to run from outside the repository, set
+`AbI_HOME`. Both can be set in `.claude/settings.json` under `env`.
 
 ## Instructions
 
-read `$AbAI_HOME/abai_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
+read `$AbI_HOME/abi_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
 
 **Progressive disclosure — walk the spine, load one phase skill at a time.** The optimization procedure is split into per-phase skills (`ab-optimization-intake` → `ab-opt-validate` → `ab-opt-humanize` → `ab-opt-developability-fix` → `ab-opt-diversify` → `ab-diversity-select`). The reference holds only the spine; each phase's detailed procedure lives in its skill. As the main agent, walk the spine in order: at each step load that phase's skill, follow it, and record its exit-gate object in `state.json["gates"][<phase>]` before advancing. Do not advance while the prior phase's gate is missing. **After recording each phase's gate, run the spine's Phase checkpoint** — present the phase summary + gate to the user and await approve/revise/redo — before loading the next skill, unless the user opted into an unattended run (`intake_config["phase_checkpoints"]==false`). Operators still never read the reference or these skills — give them exact commands (see `operators.md`).
 
@@ -91,7 +91,7 @@ Run only the tools the user selected. If they deselect a step, drop it — do no
 Tool backends are Python functions in `claude_agent.py`. Always use the project venv's Python:
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
 
 ## Ask Before You Edit a Sequence
@@ -103,8 +103,8 @@ Any change to a sequence that did not come out of a tool needs the user's approv
 Before running any tools, create an output directory and work from there:
 
 ```bash
-AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-RUN_DIR="$AbAI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
+AbI_HOME="${AbI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+RUN_DIR="$AbI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
 mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 ```
 
@@ -113,8 +113,8 @@ Tell the user the output directory path.
 Then verify the Python environment is healthy. If this fails, stop and tell the user — do not proceed with any tool calls:
 
 ```bash
-AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-"${AbAI_PYTHON:-$AbAI_HOME/.venv/bin/python}" -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
+AbI_HOME="${AbI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+"${AbI_PYTHON:-$AbI_HOME/.venv/bin/python}" -c "import anarci, torch" && echo "ENV OK" || echo "ENV BROKEN"
 ```
 
 ## Surface Non-Trivial Tool Parameters to the User
@@ -141,7 +141,7 @@ Before (or at the moment of) invoking any tool, write a short one-line note to t
 
 When delegating to an operator, include the same one-line note in your user-facing message before the Agent call — the operator's JSON return is silent, so this is the only moment the user sees what was chosen.
 
-**Say it once, and don't explain where it came from.** A runtime or VRAM figure is worth one clause when it changes what the user should expect — *"this will take several minutes on CPU"* — and is worth nothing on the calls after that. Do not derive it: which threshold the input fell under, what the usual figure is, why this case differs from the last one, what `abai_reference.md` says about it. State the consequence; the reasoning goes in only if the user asks why. This applies to every expectation you set, not just time: one clause, no provenance.
+**Say it once, and don't explain where it came from.** A runtime or VRAM figure is worth one clause when it changes what the user should expect — *"this will take several minutes on CPU"* — and is worth nothing on the calls after that. Do not derive it: which threshold the input fell under, what the usual figure is, why this case differs from the last one, what `abi_reference.md` says about it. State the consequence; the reasoning goes in only if the user asks why. This applies to every expectation you set, not just time: one clause, no provenance.
 
 ## State Tracking
 
@@ -178,10 +178,10 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 
 ## Resource Management
 
-Each tool's VRAM usage and runtime are listed next to its signature in `abai_reference.md`.
+Each tool's VRAM usage and runtime are listed next to its signature in `abi_reference.md`.
 
 1. **At session start**, run `nvidia-smi` and `nproc` to check available GPU memory, CPU cores, and what users/jobs are already holding resources.
 2. **CPU-only tools** (liabilities, ANARCI, SCALOP, mutate, SPACE2, KA-Search) use no GPU — run freely in parallel with anything.
-3. **GPU tools**: consult the VRAM figures in `abai_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
+3. **GPU tools**: consult the VRAM figures in `abi_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
 4. **On CUDA OOM:** see the `OOM` row in `failures.md` for the fixed recovery procedure.
 

@@ -1,16 +1,16 @@
-# AbAI Quick Reference
+# AbI Quick Reference
 
 ## Environment Setup
 
-**Project directory:** `$AbAI_HOME` (see *Paths & Portability* in `CLAUDE.md`).
+**Project directory:** `$AbI_HOME` (see *Paths & Portability* in `CLAUDE.md`).
 Installed: Humatch, ANARCI, ANARCII, ImmuneBuilder, AntiFold, AbLang, AbLang2, LICHEN, p-IgGen, SPACE2, Paragraph, SCALOP, KA-Search, pandas, numpy.
 TAP runs natively from the `tap-developability` package (BSD-3-Clause, open-sourced 2026-12-01). No container.
 
 ## Output Directory — DO THIS FIRST
 
 ```bash
-AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-RUN_DIR="$AbAI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
+AbI_HOME="${AbI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+RUN_DIR="$AbI_HOME/outputs/claude_code/<case_name>_$(date +%Y-%m-%d_%H%M)"
 mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 ```
 All tool outputs land here. Tell the user the path at the start.
@@ -19,7 +19,7 @@ All tool outputs land here. Tell the user the path at the start.
 
 All tools are Python functions in `claude_agent.py`. From the run dir:
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import ..."
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import ..."
 ```
 **Tools can take time on CPUs** (TAP, AntiFold, ImmuneBuilder ~1-10 min). Do not set aggressive timeouts.
 
@@ -28,7 +28,7 @@ plus its patch residues parsed out (charge, hydrophobicity, CDR membership).
 To look at them rather than read them:
 
 ```bash
-python -m abai_report --patches <tap_output_dir> -o patches.html
+python -m abi_report --patches <tap_output_dir> -o patches.html
 ```
 
 That renders the five flags against TAP's own thresholds and the patch
@@ -37,9 +37,9 @@ it. Self-contained HTML; read-only against the run.
 
 The same functions are also reachable without an agent, which is what to reach
 for when scripting many sequences or running inside a cluster job:
-`python -m abai_cli <tool> --flags` (JSON on stdout, exit 1 on failure) and
-`python -m abai_mcp` (MCP over stdio). Both derive their tool list from these
-signatures via `abai_tools.py`.
+`python -m abi_cli <tool> --flags` (JSON on stdout, exit 1 on failure) and
+`python -m abi_mcp` (MCP over stdio). Both derive their tool list from these
+signatures via `abi_tools.py`.
 
 ## Tool Signatures
 

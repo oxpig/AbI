@@ -12,7 +12,7 @@ site-packages. Two problems follow:
      after the job has already waited in the queue. AbLang2 and ABodyBuilder2
      come from Zenodo and are not affected.
 
-The fix is the same for both: hold the weights in ~/.cache/abai/weights and
+The fix is the same for both: hold the weights in ~/.cache/abi/weights and
 symlink the location each package looks in. Downloading needs network;
 re-creating a symlink does not. So after `uv sync` wipes the environment,
 restoring is instant and offline.
@@ -22,9 +22,9 @@ first-use path and then relocates the result. That keeps their extraction and
 validation logic, and costs nothing when the weights are already on disk --
 they are simply moved into the cache and linked back.
 
-    python -m abai_weights status     what is cached, linked, or missing
-    python -m abai_weights fetch      download what is missing, then relocate
-    python -m abai_weights relink     offline: re-link what is already cached
+    python -m abi_weights status     what is cached, linked, or missing
+    python -m abi_weights fetch      download what is missing, then relocate
+    python -m abi_weights relink     offline: re-link what is already cached
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import shutil
 import sys
 from pathlib import Path
 
-import abai_config
+import abi_config
 
 
 class _Managed:
@@ -142,7 +142,7 @@ MANAGED = {
 
 
 def cache_dir(item: _Managed) -> Path:
-    return abai_config.cache_root() / item.cache
+    return abi_config.cache_root() / item.cache
 
 
 def is_cached(item: _Managed) -> bool:
@@ -285,15 +285,15 @@ def absent_result(absent) -> dict:
         "error": (
             "Model weights are not available:\n" + "\n".join(lines) +
             "\n\nFetch them with:\n"
-            "  PYTHONPATH=$AbAI_HOME $AbAI_PYTHON -m abai_weights fetch\n"
-            f"They are cached under {abai_config.cache_root()}, so this is a "
+            "  PYTHONPATH=$AbI_HOME $AbI_PYTHON -m abi_weights fetch\n"
+            f"They are cached under {abi_config.cache_root()}, so this is a "
             "one-time download."
         ),
     }
 
 
 def _print_status():
-    print(f"cache: {abai_config.cache_root()}\n")
+    print(f"cache: {abi_config.cache_root()}\n")
     for r in status():
         if r["in_place"] and r["linked"]:
             mark, note = "OK     ", "cached and linked"

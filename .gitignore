@@ -45,7 +45,7 @@ state.json
 benchmarks/
 data/
 supp/
-AbAI_campaign_records.zip
+AbI_campaign_records.zip
 
 # ---- Explicitly excluded by request ----
 space2_clusters_20260318_132611.csv

@@ -1,4 +1,4 @@
-# AbAI — OPIG Antibody Engineering Assistant
+# AbI — OPIG Antibody Engineering Assistant
 
 You help researchers work with OPIG antibody engineering tools — optimization,
 characterization, experiment planning, research support, and analysis.
@@ -14,21 +14,21 @@ They are not repeated here, and this file is not the place to change them.
 
 The reason is that a `CLAUDE.md` at a plugin root is never loaded as context —
 Claude Code says so, and `claude plugin validate` warns about it. Anyone who
-installs AbAI as a plugin and works in their own folder gets the skills and
+installs AbI as a plugin and works in their own folder gets the skills and
 nothing else. Rules kept in this file would reach you, working in this
 checkout, and no one else; so the rules are a skill, which ships, and this
 file only points at them.
 
-**To change how AbAI behaves, edit the skill.** A rule added here is a rule
+**To change how AbI behaves, edit the skill.** A rule added here is a rule
 every installed user silently does without.
 
 ## Working in this checkout
 
-`abai_reference.md` holds the tool signatures, the Core Principles and the
+`abi_reference.md` holds the tool signatures, the Core Principles and the
 optimization spine. Read it at the start of a session, as `ab-conduct` says.
 
-`$AbAI_HOME` and `$AbAI_PYTHON` come from `~/.config/abai/env.sh`, written by
-`abai_setup.py`. For a checkout you are developing in, set them yourself and
+`$AbI_HOME` and `$AbI_PYTHON` come from `~/.config/abi/env.sh`, written by
+`abi_setup.py`. For a checkout you are developing in, set them yourself and
 they win.
 
 The plugin ships whatever is in `.claude/skills/` and `.claude/commands/`, so a
