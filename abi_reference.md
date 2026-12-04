@@ -16,9 +16,9 @@ mkdir -p "$RUN_DIR" && cd "$RUN_DIR"
 All tool outputs land here. Tell the user the path at the start.
 
 `lessons.json` sits here too, beside `state.json`: what this campaign found
-the hard way. Read it whenever you read `state.json`. At the end of a run,
-offer any new lesson and write only what the user approves; `ab-conduct` says
-what qualifies.
+out about its antibodies. Read it whenever you read `state.json`. At the end
+of a run, offer any new finding and write only what the user approves;
+`ab-conduct` says what qualifies.
 
 ## How to Call Tools
 

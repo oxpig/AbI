@@ -1,6 +1,6 @@
 ---
 name: ab-conduct
-description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, the campaign's lessons file and when to offer a new entry, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
+description: How to conduct ANY AbI task — read this before running a single antibody tool. Covers the mandatory plan-and-approve step, how to call the tool backends, which parameters must be shown to the user, that a sequence change not produced by a tool needs the user's approval, the campaign's findings file and when to offer an entry, session state, and resource checks. Load it at the start of any request that touches an antibody sequence, structure or score, including a one-off question, and before loading any other ab-* skill. Not a tool itself: it governs how the others are used.
 ---
 
 # Conducting an AbI task
@@ -176,64 +176,29 @@ Maintain a `state.json` file in `$RUN_DIR` to survive context compression and se
 4. **On error:** log the error in `state.json` before retrying or moving on.
 5. **key_files:** track every important file you create so you (or a resumed session) can find them.
 
-## Lessons — Read Them, Then Offer to Add One
+## Lessons
 
-`lessons.json` sits in `$RUN_DIR`, beside `state.json`, and holds what this
-campaign found the hard way. `state.json` records what was done; this records
-what it taught you. It stays with the run it came from: it is not in the
-repository, it is never shipped with AbI, and no other user's lessons appear
-in it.
+`lessons.json` sits in `$RUN_DIR` beside `state.json`: what this campaign
+found out about its antibodies, as against what was done to them. Read it
+whenever you read `state.json`, and let it inform what you try next.
 
-**Read it whenever you read `state.json`** — at session start and on resume —
-and say nothing about it unless something in it bears on the work:
-
-```bash
-cat "$RUN_DIR/lessons.json" 2>/dev/null || echo "no lessons yet"
-```
-
-A new campaign starts empty, so the lessons that matter are the ones a long
-campaign accumulates about its own antibodies and tools. When the user starts
-a run that continues earlier work, read that run's file too — they will tell
-you which directory.
-
-A lesson that applies changes what you do — a slower runtime to expect, a
-parameter to avoid, a return shape to parse differently. Follow it, and say
-in one clause that you are (*"masking FW3 only — a lesson here says whole-FW
-masks collapse CNN_P"*). A file that is written and never read is the reason
-the previous version of this was deleted.
-
-**At the end of a run, offer what you learned.** Only when the run actually
-turned something up: a tool behaved in a way its signature does not predict,
-a parameter mattered more than expected, a result contradicted what the
-reference implies. Nothing surprising happened on most runs, and then you
-offer nothing.
-
-Propose **at most three**, each **one sentence**, then ask with
-`AskUserQuestion` — one option per lesson, `multiSelect: true`, plus "none of
-these". Write only what the user picks. Never write a lesson without asking,
-and never edit or drop one already in the file without asking.
+At the end of a run, offer what the data showed that the plan did not
+predict — a flag that moves whenever one region is touched, a trade-off
+between two scores that holds across variants, a position that will not
+tolerate substitution. Up to three, one sentence each, through
+`AskUserQuestion` (`multiSelect`); write only what the user picks, and never
+edit or drop an entry without asking.
 
 ```json
-{
-  "tool": "humatch_classify",
-  "lesson": "single-mode returns lowercase keys (cnn_h, cnn_l, cnn_p); res.get('CNN_H') silently returns None.",
-  "added": "2026-12-04",
-  "confidence": "medium"
-}
+{"finding": "Humanising the murine parental flips TAP PPC green->amber in 3/3 replicates; the patch is CDR-H3-intrinsic (ARMRK), not a framework artefact of the humanisation.",
+ "evidence": "tap_replicates.json",
+ "added": "2026-12-04"}
 ```
 
-`confidence` is `high` when you saw it more than once, `medium` once, `low`
-when you are inferring. A lesson worth keeping is one that would change the
-next run.
+Not here: the steps taken and which candidate won — that is `state.json`.
+Not a tool quirk or a bug you fixed. If a finding looks general rather than
+specific to these antibodies, say so when you offer it.
 
-**What does not belong here:** what was *done* — the steps taken, the files
-written, which candidate won. That is `state.json`, and duplicating it here
-makes both harder to read. Nor a bug you fixed in the code, nor anything
-already written in `abi_reference.md`. A lesson about this campaign's own
-antibodies is exactly right; a restatement of its history is not.
-
-If a lesson turns out to hold beyond this campaign, say so when you offer
-it — it belongs in `abi_reference.md`, where every future run will read it.
 
 ## Resource Management
 
