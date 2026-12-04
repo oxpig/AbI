@@ -14,11 +14,11 @@ description: >-
   pool to ab-diversity-select for final N selection.
 ---
 
-**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
 
 # Step 5 — Diversify
 
-Fourth phase of the gated optimization workflow (spine in `abai_reference.md`).
+Fourth phase of the gated optimization workflow (spine in `abi_reference.md`).
 Runs after `ab-opt-developability-fix`; feeds `ab-diversity-select` for the final
 pick. Governed by Core Principles #1 (CDR Conservation), #4 (Generated Residues
 Are Not Final), and #5 (No Universal Fix).

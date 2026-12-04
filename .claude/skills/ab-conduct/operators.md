@@ -6,7 +6,7 @@
 
 Delegate tool execution to subagents to preserve the main agent's context for strategy and interpretation. **Use `model: "haiku"` for operators** — they run tools and parse output, they don't need strong reasoning.
 
-**IMPORTANT: Operators must NOT read `abai_reference.md` or the `ab-conduct` skill.** The main agent already knows what to do. Give operators the exact command to run — they don't need domain knowledge.
+**IMPORTANT: Operators must NOT read `abi_reference.md` or the `ab-conduct` skill.** The main agent already knows what to do. Give operators the exact command to run — they don't need domain knowledge.
 
 Operators have no predefined roles. The main agent decides at runtime how many to spawn and what each does.
 
@@ -85,12 +85,12 @@ All operators follow a single contract. The orchestrator constructs the prompt; 
 
 **Canonical operator prompt template:**
 
-> Do NOT read `abai_reference.md` or any skill. Execute the command(s) below and return ONLY the JSON described — no prose, no markdown fences.
+> Do NOT read `abi_reference.md` or any skill. Execute the command(s) below and return ONLY the JSON described — no prose, no markdown fences.
 >
 > **Commands:**
 > ```bash
 > cd $RUN_DIR
-> PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
+> PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 > ```
 >
 > **Return exactly this JSON:**
@@ -132,7 +132,7 @@ For any operator expected to run > 60s (structure prediction, batch scoring, LIC
 
 ### What stays in the main agent
 
-- Reading `abai_reference.md` (needed for strategy)
+- Reading `abi_reference.md` (needed for strategy)
 - Deciding what to do and why
 - Interpreting results and choosing next steps
 - Communicating with the user

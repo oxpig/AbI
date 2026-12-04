@@ -1,4 +1,4 @@
-"""One description of AbAI's tools, for every front end that exposes them.
+"""One description of AbI's tools, for every front end that exposes them.
 
 `claude_agent.py` holds the tool backends as `execute_<name>` functions. They
 are ordinary Python: they take keyword arguments of simple types and return a
@@ -11,7 +11,7 @@ Adding a tool to `claude_agent.py` therefore adds it to the CLI and to the MCP
 server with no further work, and changing a parameter changes it in both.
 
 Nothing here imports anything from Anthropic, and nothing here is specific to
-an agent: it is the plain-Python description of what AbAI can do.
+an agent: it is the plain-Python description of what AbI can do.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ there. The residues are in the annotated model TAP writes beside each result,
 so this renderer puts the two together: the flags against their own
 thresholds, and the patch residues on the structure.
 
-    python -m abai_report --patches outputs/.../tap_output_... -o patches.html
+    python -m abi_report --patches outputs/.../tap_output_... -o patches.html
 
 Read-only against the TAP output directory. The page is self-contained: the
 structure, the residue annotation and the viewer library are all inlined, so
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import abai_tap_annotation
+import abi_tap_annotation
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -100,7 +100,7 @@ def metrics_for(entry: dict, limits: dict) -> list:
 def build_payload(output_dir, name=None) -> dict:
     """Everything the page needs, from one TAP output directory."""
     output_dir = Path(output_dir)
-    models = abai_tap_annotation.models_in(output_dir)
+    models = abi_tap_annotation.models_in(output_dir)
     if not models:
         raise FileNotFoundError(
             f"no annotated model under {output_dir}/Final_Models. TAP writes "

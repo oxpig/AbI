@@ -1,8 +1,8 @@
 {
-  "name": "abai",
-  "displayName": "AbAI",
-  "version": "0.7.7",
-  "description": "Antibody engineering in plain language: humanize a sequence, check developability with TAP, predict structure, find similar antibodies, and get a visual report. Run /abai:setup once to install everything.",
+  "name": "abi",
+  "displayName": "AbI",
+  "version": "0.8.0",
+  "description": "Antibody engineering in plain language: humanize a sequence, check developability with TAP, predict structure, find similar antibodies, and get a visual report. Run /abi:setup once to install everything.",
   "author": {
     "name": "OPIG",
     "url": "https://opig.stats.ox.ac.uk"
@@ -20,16 +20,16 @@
   ],
   "commands": {
     "setup": {
-      "source": "./.claude/commands/abai-setup.md",
-      "description": "Install AbAI on this computer and check that it works",
+      "source": "./.claude/commands/abi-setup.md",
+      "description": "Install AbI on this computer and check that it works",
       "argumentHint": "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full]"
     },
     "doctor": {
-      "source": "./.claude/commands/abai-doctor.md",
-      "description": "Check an AbAI install and say what is broken"
+      "source": "./.claude/commands/abi-doctor.md",
+      "description": "Check an AbI install and say what is broken"
     },
     "report": {
-      "source": "./.claude/commands/abai-report.md",
+      "source": "./.claude/commands/abi-report.md",
       "description": "Build a visual report for a set of antibody candidates",
       "argumentHint": "[run directory, or a CSV of candidates]"
     }

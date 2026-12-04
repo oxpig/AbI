@@ -1,7 +1,7 @@
 [project]
 name = "abagent"
 version = "0.1.0"
-description = "AbAI - OPIG antibody engineering assistant"
+description = "AbI - OPIG antibody engineering assistant"
 readme = "README.md"
 # TAP requires >=3.11. The PyG companion wheels have cp311 builds
 # for torch 2.7.1, so the move costs nothing elsewhere.

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import shutil as _shutil
 
-import abai_config
-import abai_weights
+import abi_config
+import abi_weights
 
 # Ensure the active venv's bin/ is on PATH so subprocess-based tools resolve.
 # ANARCI shells out to `hmmscan` (HMMER); when claude_agent is run via the
@@ -218,8 +218,8 @@ HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "huma
 MEMORY_FILE = "antibody_memory.json"
 
 # Large assets — model weights, container images, OAS data — are not shipped
-# with the repository. abai_config resolves each one at call time from its
-# environment variable, the config file, or the cache; see abai_config.ASSETS
+# with the repository. abi_config resolves each one at call time from its
+# environment variable, the config file, or the cache; see abi_config.ASSETS
 # for the full list and where each comes from.
 #
 # Hu-mAb (Marks et al., 2021) ships inside the SAbBox container (same image as
@@ -248,7 +248,7 @@ def execute_check_availability() -> dict:
     Returns {tool: {"available": bool, "reason": str}}.
     """
     def missing(*asset_names):
-        return [n for n in asset_names if abai_config.locate(n) is None]
+        return [n for n in asset_names if abi_config.locate(n) is None]
 
     singularity = _shutil.which("singularity") or _shutil.which("apptainer")
     report = {}
@@ -277,11 +277,11 @@ def execute_check_availability() -> dict:
 
     for tool, asset, hint in (
         ("run_kasearch", "kasearch_db",
-         "run `python -m abai_config fetch kasearch_db --tier small`"),
+         "run `python -m abi_config fetch kasearch_db --tier small`"),
         ("run_lichen", "lichen_weights",
-         "run `python -m abai_config fetch lichen_weights`"),
+         "run `python -m abi_config fetch lichen_weights`"),
     ):
-        if abai_config.locate(asset) is None:
+        if abi_config.locate(asset) is None:
             report[tool] = {"available": False, "reason": f"missing {asset}; {hint}"}
         else:
             report[tool] = {"available": True, "reason": ""}
@@ -298,8 +298,8 @@ def _ensure_weights(*names):
     command. Without this the failure is a multi-minute connection timeout
     inside an already-queued job.
     """
-    absent = abai_weights.ensure(names)
-    return abai_weights.absent_result(absent) if absent else None
+    absent = abi_weights.ensure(names)
+    return abi_weights.absent_result(absent) if absent else None
 
 
 # =============================================================================
@@ -1328,7 +1328,7 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
                 error += (" If this is an ordinary Fv, it is usually the upstream "
                           "ImmuneBuilder n_threads bug, which breaks the "
                           "ABodyBuilder2 CLI that TAP shells out to: fix it with "
-                          "`python3 abai_setup.py --patch-only` and re-run.")
+                          "`python3 abi_setup.py --patch-only` and re-run.")
             return {
                 "success": False,
                 "error": error,
@@ -1357,11 +1357,11 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
 def _tap_models(output_path) -> dict:
     """Map each antibody name to the models TAP left for it.
 
-    The annotation format is read by `abai_tap_annotation`, which the report
+    The annotation format is read by `abi_tap_annotation`, which the report
     renderer shares, so there is one reader for it rather than two that drift.
     """
-    import abai_tap_annotation
-    return abai_tap_annotation.models_in(output_path)
+    import abi_tap_annotation
+    return abi_tap_annotation.models_in(output_path)
 
 
 def _parse_humab_scores_txt(path: str) -> dict:
@@ -1508,10 +1508,10 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         return {"success": False, "error": f"Singularity check failed: {e}"}
 
     try:
-        sabbox_image = abai_config.require("sabbox_image")
-        humab_models_dir = abai_config.require("humab_models")
-    except abai_config.MissingAsset as exc:
-        return abai_config.missing_asset_result(exc)
+        sabbox_image = abi_config.require("sabbox_image")
+        humab_models_dir = abi_config.require("humab_models")
+    except abi_config.MissingAsset as exc:
+        return abi_config.missing_asset_result(exc)
 
     # Sanitise the run name so it can't escape the output dir.
     safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name) or "humab"
@@ -2081,9 +2081,9 @@ def _load_lichen(cpu: bool = False, ncpu: int = -1):
     from lichen import LICHEN
 
     try:
-        weights = abai_config.require("lichen_weights")
-    except abai_config.MissingAsset as exc:
-        return None, abai_config.missing_asset_result(exc)
+        weights = abi_config.require("lichen_weights")
+    except abi_config.MissingAsset as exc:
+        return None, abi_config.missing_asset_result(exc)
     return LICHEN(weights, cpu=cpu, ncpu=ncpu), None
 
 
@@ -2935,7 +2935,7 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
                          n_jobs: int = None) -> dict:
     """Search OAS database for similar antibody sequences using KA-Search.
 
-    Both paths are resolved by abai_config (environment variable, then the
+    Both paths are resolved by abi_config (environment variable, then the
     config file, then the cache):
       database        — pre-aligned OAS slice. The tiers differ in coverage,
                         not just size: tiny holds human heavy chains only, so
@@ -2955,15 +2955,15 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
             # explicit local_oas_path=None means "use the live OAS web
             # service" and must survive untouched.
             if database is _DEFAULT:
-                database = abai_config.require("kasearch_db")
+                database = abi_config.require("kasearch_db")
             if local_oas_path is _DEFAULT:
                 # Optional: without a local mirror, KA-Search queries the live
                 # OAS web service. That works, but returns 404s for studies
                 # that have since been retired, so a mirror is preferred when
                 # one is configured.
-                local_oas_path = abai_config.locate("oas_unpaired")
-        except abai_config.MissingAsset as exc:
-            return abai_config.missing_asset_result(exc)
+                local_oas_path = abi_config.locate("oas_unpaired")
+        except abi_config.MissingAsset as exc:
+            return abi_config.missing_asset_result(exc)
 
         if not os.path.exists(database):
             return {"success": False,

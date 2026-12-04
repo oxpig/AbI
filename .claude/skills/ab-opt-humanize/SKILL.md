@@ -13,24 +13,24 @@ description: >-
   opinion on explicit request.
 ---
 
-**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
 
 # Step 2 — Humanize
 
 **Before the first tool call in this skill**, load the paths — a session
-started in the user's own folder does not otherwise know where AbAI lives,
+started in the user's own folder does not otherwise know where AbI lives,
 and this is the only line that works for both a cloned repository and a plugin
 install:
 
 ```bash
-. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
 ```
 
-If that file is missing, AbAI has not been set up on this machine: say so
-and point at `/abai-setup` rather than guessing a path.
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
 
 
-Second phase of the gated optimization workflow (spine in `abai_reference.md`).
+Second phase of the gated optimization workflow (spine in `abi_reference.md`).
 Framework-only by default — CDRs are preserved (Core Principle #1). Runs after
 `ab-opt-validate`, before `ab-opt-developability-fix`.
 
@@ -98,7 +98,7 @@ OPIG-internal with no public source, so outside OPIG it will simply be
 unavailable. Check before promising it:
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import execute_check_availability; import json; print(json.dumps(execute_check_availability(), indent=2))"
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import execute_check_availability; import json; print(json.dumps(execute_check_availability(), indent=2))"
 ```
 
 If `run_humab.available` is false, say so in one line and continue with Humatch

@@ -1,13 +1,13 @@
-"""One-command setup for AbAI.
+"""One-command setup for AbI.
 
 Detects the machine, installs the right environment, fetches every asset that
 can be fetched, verifies the result by running real tools, and prints what
 this machine can and cannot do.
 
-    python3 abai_setup.py              detect, install, fetch, verify
-    python3 abai_setup.py --check      report only; change nothing
-    python3 abai_setup.py --extra cpu  force the CPU environment
-    python3 abai_setup.py --oas-tier small
+    python3 abi_setup.py              detect, install, fetch, verify
+    python3 abi_setup.py --check      report only; change nothing
+    python3 abi_setup.py --extra cpu  force the CPU environment
+    python3 abi_setup.py --oas-tier small
 
 Runs on any Python 3.8+, including before the project environment exists:
 it shells out to `uv` and then to the environment uv builds. Nothing here
@@ -32,7 +32,7 @@ HOME = Path(__file__).resolve().parent
 # cache directory that is REPLACED on every plugin update, so an environment
 # built there would be orphaned the first time the plugin updates. The command
 # passes ${CLAUDE_PLUGIN_DATA}, which survives updates.
-VENV = Path(os.environ.get("ABAI_VENV") or (HOME / ".venv"))
+VENV = Path(os.environ.get("ABI_VENV") or (HOME / ".venv"))
 VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
@@ -86,7 +86,7 @@ def adopt_recorded_env():
     """
     if VENV_PY.exists():
         return None
-    path = Path.home() / ".config" / "abai" / "config.json"
+    path = Path.home() / ".config" / "abi" / "config.json"
     try:
         recorded = json.loads(path.read_text()).get("python")
     except (OSError, ValueError):
@@ -145,7 +145,7 @@ def ensure_uv(found):
     if found["uv"]:
         return True
     head("Installing uv")
-    say("  uv is the package manager AbAI installs with.")
+    say("  uv is the package manager AbI installs with.")
     done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
     if done.returncode != 0:
         say("  Could not install uv automatically. Install it yourself with:")
@@ -227,14 +227,14 @@ def ensure_config():
     """Record where the code and the interpreter are, and write env.sh.
 
     Nothing else can work this out reliably. A session started in the user's
-    own folder has no idea where AbAI lives -- especially when it is
+    own folder has no idea where AbI lives -- especially when it is
     installed as a plugin, where the code sits in a cache directory nobody
     would guess. This file is the only vantage point that always knows: it IS
     the code. So it writes both paths down, and every skill sources them.
     """
     ok, out = capture([str(VENV_PY), "-c",
-                       "import abai_config as c; print(c.config_path())"])
-    path = Path(out) if ok and out else (Path.home() / ".config/abai/config.json")
+                       "import abi_config as c; print(c.config_path())"])
+    path = Path(out) if ok and out else (Path.home() / ".config/abi/config.json")
     path.parent.mkdir(parents=True, exist_ok=True)
 
     config = {}
@@ -247,12 +247,12 @@ def ensure_config():
 
     if config is not None:
         config.setdefault("_comment",
-                          "AbAI paths for this machine. cache_root must be "
+                          "AbI paths for this machine. cache_root must be "
                           "on storage every node can see. Environment "
                           "variables win over anything here.")
         # $XDG_CACHE_HOME often points at node-local scratch on a cluster,
         # which a compute node cannot see.
-        config.setdefault("cache_root", str(Path.home() / ".cache" / "abai"))
+        config.setdefault("cache_root", str(Path.home() / ".cache" / "abi"))
         config.setdefault("assets", {})
         config["home"] = str(HOME)          # always refreshed: it can move
         config["python"] = str(VENV_PY)
@@ -260,29 +260,29 @@ def ensure_config():
         say(f"  config: {path}")
 
     env_sh = path.parent / "env.sh"
-    # AbAI_HOME is recorded, not derived, because a session started in the
+    # AbI_HOME is recorded, not derived, because a session started in the
     # user's own folder cannot work it out. But a plugin install puts the code
     # in a version-numbered directory, and a plugin update moves it and cleans
     # the old one up -- so the recorded path can go stale overnight. Check it,
     # and recover from the plugin cache before giving up. The interpreter is
     # safe: it lives under CLAUDE_PLUGIN_DATA, which updates do not move.
     env_sh.write_text(
-        "# Written by abai_setup.py. Sourced by AbAI's skills so a session\n"
+        "# Written by abi_setup.py. Sourced by AbI's skills so a session\n"
         "# started in any folder can find the code and the interpreter.\n"
-        f'export AbAI_HOME="{HOME}"\n'
-        f'export AbAI_PYTHON="{VENV_PY}"\n'
+        f'export AbI_HOME="{HOME}"\n'
+        f'export AbI_PYTHON="{VENV_PY}"\n'
         "\n"
-        'if [ ! -f "$AbAI_HOME/claude_agent.py" ]; then\n'
+        'if [ ! -f "$AbI_HOME/claude_agent.py" ]; then\n'
         "    # A plugin update replaced the version directory this pointed at.\n"
-        '    _abai_found=$(ls -d "$HOME"/.claude/plugins/cache/*/abai/*/ 2>/dev/null \\\n'
+        '    _abi_found=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null \\\n'
         "        | sort -V | tail -1)\n"
-        '    if [ -n "$_abai_found" ] && [ -f "$_abai_found/claude_agent.py" ]; then\n'
-        '        export AbAI_HOME="${_abai_found%/}"\n'
+        '    if [ -n "$_abi_found" ] && [ -f "$_abi_found/claude_agent.py" ]; then\n'
+        '        export AbI_HOME="${_abi_found%/}"\n'
         "    else\n"
-        '        echo "AbAI: the code is not at $AbAI_HOME any more." >&2\n'
-        '        echo "AbAI: run /abai:setup (or python3 abai_setup.py) again." >&2\n'
+        '        echo "AbI: the code is not at $AbI_HOME any more." >&2\n'
+        '        echo "AbI: run /abi:setup (or python3 abi_setup.py) again." >&2\n'
         "    fi\n"
-        "    unset _abai_found\n"
+        "    unset _abi_found\n"
         "fi\n"
     )
     say(f"  env:    {env_sh}")
@@ -293,13 +293,13 @@ def fetch_assets(oas_tier):
     say("  Packages that download their own weights put them inside the")
     say("  environment, where `uv sync` would delete them. These are moved")
     say("  into the cache and linked back, so a rebuild costs no download.")
-    run([str(VENV_PY), "-m", "abai_weights", "fetch"])
+    run([str(VENV_PY), "-m", "abi_weights", "fetch"])
 
     say()
     say("  Datasets and the weights that are not bundled with any package:")
-    run([str(VENV_PY), "-m", "abai_config", "fetch", "lichen_weights"])
+    run([str(VENV_PY), "-m", "abi_config", "fetch", "lichen_weights"])
     if oas_tier != "none":
-        run([str(VENV_PY), "-m", "abai_config", "fetch", "kasearch_db",
+        run([str(VENV_PY), "-m", "abi_config", "fetch", "kasearch_db",
              "--tier", oas_tier])
     else:
         say("  (skipping the OAS database; KA-Search will be unavailable)")
@@ -394,7 +394,7 @@ def capabilities(found, smoke):
         tf_gpu = passed and "gpus=0" not in detail
 
     ok, assets = capture([str(VENV_PY), "-c",
-                          "import abai_config as c, json; "
+                          "import abi_config as c, json; "
                           "print(json.dumps({k: bool(v['found']) "
                           "for k, v in c.status().items()}))"])
     have = json.loads(assets) if ok and assets else {}
@@ -427,7 +427,7 @@ def capabilities(found, smoke):
     if not gpu_live and found["gpu"]:
         say()
         say("  Note: a GPU is present but torch cannot use it. Rebuild with")
-        say("  `python3 abai_setup.py --extra gpu`.")
+        say("  `python3 abi_setup.py --extra gpu`.")
 
 
 def next_steps(found, smoke):
@@ -441,7 +441,7 @@ def next_steps(found, smoke):
         say('    "What is this antibody?"  (paste a VH/VL pair)')
         say('    "Humanize this antibody and give me 5 diverse candidates."')
     say()
-    say(f"  Re-check any time:  python3 abai_setup.py --check")
+    say(f"  Re-check any time:  python3 abi_setup.py --check")
 
 
 def main(argv=None):
@@ -462,8 +462,8 @@ def main(argv=None):
     if args.env_dir:
         _set_env_dir(args.env_dir)
 
-    say("AbAI setup")
-    say("=" * len("AbAI setup"))
+    say("AbI setup")
+    say("=" * len("AbI setup"))
 
     if args.patch_only:
         done = patch_immunebuilder_threads()
@@ -490,18 +490,18 @@ def main(argv=None):
             say( "  (no environment at the path given, so the recorded one is used)")
         if not found["venv"]:
             say()
-            say("No environment yet. Run `python3 abai_setup.py` to build it.")
+            say("No environment yet. Run `python3 abi_setup.py` to build it.")
             return 1
         head("Assets")
-        run([str(VENV_PY), "-m", "abai_weights", "status"])
-        run([str(VENV_PY), "-m", "abai_config", "status"])
+        run([str(VENV_PY), "-m", "abi_weights", "status"])
+        run([str(VENV_PY), "-m", "abi_config", "status"])
         smoke = smoke_test()
         capabilities(found, smoke)
         if immunebuilder_threads_bug_present():
             say()
             say("  ImmuneBuilder has an upstream bug that makes TAP report no")
             say("  model for some ordinary antibodies. Fix it, instantly:")
-            say("      python3 abai_setup.py --patch-only")
+            say("      python3 abi_setup.py --patch-only")
         return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
 
     if not ensure_uv(found):

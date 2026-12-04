@@ -1,4 +1,4 @@
-"""CLI: python -m abai_report <run_dir_or_csv> [-o report.html]
+"""CLI: python -m abi_report <run_dir_or_csv> [-o report.html]
 
 Read-only against the run directory - the report is written wherever -o points,
 defaulting to report.html in the current directory rather than into the run.
@@ -10,13 +10,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from abai_report.render import DEFAULT_MAX_STRUCTURES, render
-from abai_report.roles import attach_roles, config_for_roles
-from abai_report.run import discover, parse_run
+from abi_report.render import DEFAULT_MAX_STRUCTURES, render
+from abi_report.roles import attach_roles, config_for_roles
+from abi_report.run import discover, parse_run
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="abai_report", description=__doc__)
+    ap = argparse.ArgumentParser(prog="abi_report", description=__doc__)
     ap.add_argument("target", help="run directory, or a results CSV")
     ap.add_argument("-o", "--out", default="report.html", help="output HTML path")
     ap.add_argument("--roles", default=None, help="specific roles.json to use")
@@ -42,7 +42,7 @@ def main(argv=None) -> int:
     target = Path(args.target)
 
     if args.patches:
-        from abai_report import patches
+        from abi_report import patches
         out = "patches.html" if args.out == "report.html" else args.out
         try:
             written = patches.render(target, out, args.name)

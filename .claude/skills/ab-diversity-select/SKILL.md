@@ -18,21 +18,21 @@ description: >-
   colours each changed side chain by its structural role.
 ---
 
-**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
 
 # Antibody diversity selection & substitution validation
 
 **Before the first tool call in this skill**, load the paths — a session
-started in the user's own folder does not otherwise know where AbAI lives,
+started in the user's own folder does not otherwise know where AbI lives,
 and this is the only line that works for both a cloned repository and a plugin
 install:
 
 ```bash
-. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
 ```
 
-If that file is missing, AbAI has not been set up on this machine: say so
-and point at `/abai-setup` rather than guessing a path.
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
 
 
 Takes a results CSV (one antibody per row: `name, VH, VL, source, CNN_H, CNN_L,
@@ -138,12 +138,12 @@ Predict any missing structures with `execute_predict_structure` first.
      loads from there. Use forward slashes.
 3. Run (do NOT copy the script — point at it in the skill folder):
    ```bash
-   AbAI_HOME="${AbAI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-   . ~/.config/abai/env.sh
-   PATH="$(dirname "$AbAI_PYTHON"):$PATH" \
-   PYTHONPATH="$AbAI_HOME" \
-   "$AbAI_PYTHON" \
-     "$AbAI_HOME/.claude/skills/ab-diversity-select/structural_pipeline.py"
+   AbI_HOME="${AbI_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+   . ~/.config/abi/env.sh
+   PATH="$(dirname "$AbI_PYTHON"):$PATH" \
+   PYTHONPATH="$AbI_HOME" \
+   "$AbI_PYTHON" \
+     "$AbI_HOME/.claude/skills/ab-diversity-select/structural_pipeline.py"
    ```
    `PATH` must include the venv bin so ANARCI finds `hmmscan`.
 
@@ -209,7 +209,7 @@ This is the last phase, so the run ends with something the user can actually
 look at and send on. Load **`ab-visualize`** and render:
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report "$RUN_DIR" -o report.html --roles roles.json
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report "$RUN_DIR" -o report.html --roles roles.json
 ```
 
 Pass `--roles roles.json` in structure-aware mode — without it the page loses

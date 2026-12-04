@@ -1,7 +1,7 @@
 ---
 name: ab-visualize
 description: >-
-  Build a self-contained HTML report for an AbAI run: the candidate table
+  Build a self-contained HTML report for an AbI run: the candidate table
   with humanness, TAP, liability and mutation columns, the substitutions marked
   by structural risk, and a 3D viewer showing each candidate superposed on the
   parental. Use when the user asks to see, visualise, plot or review candidates,
@@ -14,7 +14,7 @@ description: >-
   structure. Read-only: it renders what a run produced and changes nothing.
 ---
 
-**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbAI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
 
 # Visualise a run
 
@@ -25,16 +25,16 @@ inlined; there is no server, no CDN and no PyMOL.
 **Before the first tool call in this skill**, load the paths:
 
 ```bash
-. ~/.config/abai/env.sh      # sets $AbAI_HOME and $AbAI_PYTHON
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
 ```
 
-If that file is missing, AbAI has not been set up on this machine: say so
-and point at `/abai-setup` rather than guessing a path.
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
 
 ## Render
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report "$RUN_DIR" -o report.html
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report "$RUN_DIR" -o report.html
 ```
 
 The argument is a run directory **or** a single results CSV. Nothing keys off
@@ -60,7 +60,7 @@ caused this" — render the patch map instead. The argument is a TAP output
 directory, the one holding `Final_Models`:
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -m abai_report --patches "$TAP_OUTPUT_DIR" -o patches.html
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report --patches "$TAP_OUTPUT_DIR" -o patches.html
 ```
 
 It draws the five flags against TAP's own thresholds and the patch residues on

@@ -1,24 +1,24 @@
-"""Serve AbAI's antibody tools over MCP, so any MCP client can call them.
+"""Serve AbI's antibody tools over MCP, so any MCP client can call them.
 
-    python -m abai_mcp                 # from the repository
-    python /path/to/AbAI/abai_mcp.py   # from anywhere
+    python -m abi_mcp                 # from the repository
+    python /path/to/AbI/abi_mcp.py   # from anywhere
 
 MCP (the Model Context Protocol) is an open protocol, so a client that speaks
 it gets these tools whatever model is behind it. Register this server with the
 client the way that client documents, for example:
 
-    claude mcp add abai -- /path/to/AbAI/.venv/bin/python /path/to/AbAI/abai_mcp.py
+    claude mcp add abi -- /path/to/AbI/.venv/bin/python /path/to/AbI/abi_mcp.py
 
-Give a client the FILE path rather than `-m abai_mcp`: a client launches the
+Give a client the FILE path rather than `-m abi_mcp`: a client launches the
 server from its own working directory, where the module would not be found.
 Both paths must be absolute, and the interpreter must be the one
-`abai_setup.py` built -- the tools live in that environment, not on PATH.
+`abi_setup.py` built -- the tools live in that environment, not on PATH.
 
 A client's working directory is also where the tools write their models and
 TAP directories, so set one if the client allows it.
 
 The tools, their parameters and their JSON schemas come from the `execute_*`
-functions in `claude_agent.py` by way of `abai_tools`, so this server never
+functions in `claude_agent.py` by way of `abi_tools`, so this server never
 has to be updated when a tool gains a parameter.
 
 Two implementation notes, both deliberate:
@@ -42,7 +42,7 @@ import json
 import sys
 from pathlib import Path
 
-import abai_tools
+import abi_tools
 
 #: The protocol revision this server is written against. A client that asks
 #: for a different one is answered with its own, since the methods used here
@@ -59,10 +59,10 @@ HERE = Path(__file__).resolve().parent
 #: without it here a client on another model has the instruments and none of
 #: the operating knowledge.
 RESOURCES = {
-    "abai://reference": {
-        "path": "abai_reference.md",
-        "name": "abai_reference",
-        "title": "AbAI tool reference",
+    "abi://reference": {
+        "path": "abi_reference.md",
+        "name": "abi_reference",
+        "title": "AbI tool reference",
         "description": ("Tool signatures with VRAM and runtime, the Core "
                         "Principles, and the optimization spine. Read this "
                         "before planning a multi-tool antibody task."),
@@ -72,7 +72,7 @@ RESOURCES = {
 
 
 def _version() -> str:
-    """AbAI's version, from the plugin manifest, so there is one source of it."""
+    """AbI's version, from the plugin manifest, so there is one source of it."""
     manifest = Path(__file__).resolve().parent / ".claude-plugin" / "plugin.json"
     try:
         return json.loads(manifest.read_text()).get("version", "unknown")
@@ -90,7 +90,7 @@ class Server:
         return {
             "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
             "capabilities": {"tools": {}, "resources": {}},
-            "serverInfo": {"name": "abai", "version": _version()},
+            "serverInfo": {"name": "abi", "version": _version()},
             "instructions": (
                 "OPIG antibody engineering tools: numbering, humanness, "
                 "developability (TAP), liabilities, structure prediction, "
@@ -98,7 +98,7 @@ class Server:
                 "returns an object with a boolean `success`; on failure, "
                 "`error` says why. Tools write their artefacts (models, TAP "
                 "directories) into the server's working directory. "
-                "Read the `abai://reference` resource before planning a task "
+                "Read the `abi://reference` resource before planning a task "
                 "that uses several tools: it carries their VRAM and runtime "
                 "costs, which to prefer over which, and the principles the "
                 "optimization pipeline follows."
@@ -152,7 +152,7 @@ class Server:
                                  is_error=True)
         # A backend that prints would otherwise write into the JSON-RPC stream.
         with contextlib.redirect_stdout(sys.stderr):
-            result = abai_tools.invoke(tool, arguments)
+            result = abi_tools.invoke(tool, arguments)
         return self._content(result, is_error=not result.get("success"))
 
     @staticmethod
@@ -207,7 +207,7 @@ class Server:
 
 
 def serve(stdin=None, stdout=None, tools=None) -> int:
-    server = Server(tools if tools is not None else abai_tools.discover())
+    server = Server(tools if tools is not None else abi_tools.discover())
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
     for line in source:

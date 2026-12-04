@@ -1,9 +1,9 @@
 ---
-description: Install and verify AbAI on this machine
+description: Install and verify AbI on this machine
 argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier tiny|small|full|none]"
 ---
 
-Set up AbAI for this user. Do NOT read `abai_reference.md` or the phase
+Set up AbI for this user. Do NOT read `abi_reference.md` or the phase
 skills — this is an installation task, not an antibody task.
 
 Run the setup engine, which detects the machine, builds the right environment,
@@ -11,15 +11,15 @@ fetches every asset it can, verifies by running real tools, and prints a
 capability matrix:
 
 ```bash
-ABAI_ROOT='${CLAUDE_PLUGIN_ROOT}'; ABAI_DATA='${CLAUDE_PLUGIN_DATA}'
-case "$ABAI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABAI_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)";; esac
-case "$ABAI_DATA" in *CLAUDE_PLUGIN_DATA*) ABAI_DATA="";; esac
-[ -f "$ABAI_ROOT/abai_setup.py" ] || ABAI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abai/*/ 2>/dev/null | sort -V | tail -1)
-[ -n "$ABAI_ROOT" ] && [ -f "$ABAI_ROOT/abai_setup.py" ] || { echo "AbAI: cannot find the code. Reinstall with /plugin install abai@oxpig."; exit 1; }
-cd "$ABAI_ROOT" && python3 abai_setup.py ${ABAI_DATA:+--env-dir "$ABAI_DATA/venv"} $ARGUMENTS
+ABI_ROOT='${CLAUDE_PLUGIN_ROOT}'; ABI_DATA='${CLAUDE_PLUGIN_DATA}'
+case "$ABI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABI_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)";; esac
+case "$ABI_DATA" in *CLAUDE_PLUGIN_DATA*) ABI_DATA="";; esac
+[ -f "$ABI_ROOT/abi_setup.py" ] || ABI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null | sort -V | tail -1)
+[ -n "$ABI_ROOT" ] && [ -f "$ABI_ROOT/abi_setup.py" ] || { echo "AbI: cannot find the code. Reinstall with /plugin install abi@oxpig."; exit 1; }
+cd "$ABI_ROOT" && python3 abi_setup.py ${ABI_DATA:+--env-dir "$ABI_DATA/venv"} $ARGUMENTS
 ```
 
-That line serves both ways of having AbAI, with no edit:
+That line serves both ways of having AbI, with no edit:
 
 - **Cloned repository** — `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` are
   not set, so it falls back to the git root and builds `.venv` there.
@@ -54,7 +54,7 @@ opened the app. So:
 - Say what happened in ordinary words. "Everything installed and works" beats
   any version number.
 - Never leave them holding a term they did not ask for. If a GPU matters,
-  explain it as "your computer has a graphics card AbAI can use, so
+  explain it as "your computer has a graphics card AbI can use, so
   structure prediction takes seconds instead of minutes" — not as `cuda=True`.
 - If something failed, tell them what to do next in one sentence. Do not paste
   a stack trace unless they ask; say what broke and what you will try.

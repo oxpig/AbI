@@ -271,7 +271,7 @@ def find_roles_files(run) -> list:
     per case with different selection settings (selection_t3, selection_fixedk12),
     each writing its own roles.json into its own subdirectory.
     """
-    from abai_report.run import _run_boundary
+    from abi_report.run import _run_boundary
 
     boundary = _run_boundary(run.results_csv, run.root)
     base = str(run.results_csv.parent)
@@ -323,7 +323,7 @@ def attach_roles(run, roles_path=None):
     Matching is by the same normalized key run.py uses for PDBs, so a candidate
     named `cand_01` still matches whatever casing roles.json carries.
     """
-    from abai_report.run import _normalize
+    from abi_report.run import _normalize
 
     if roles_path is None:
         candidates = find_roles_files(run)

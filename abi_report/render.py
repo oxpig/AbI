@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from abai_report.roles import CATEGORY_COLORS, CATEGORY_LABELS, CATEGORY_ORDER
-from abai_report.structure import CDR_POSITIONS, imgt_sequence, read_pdb_text, superpose
+from abi_report.roles import CATEGORY_COLORS, CATEGORY_LABELS, CATEGORY_ORDER
+from abi_report.structure import CDR_POSITIONS, imgt_sequence, read_pdb_text, superpose
 
 STATIC = Path(__file__).parent / "static"
 TEMPLATES = Path(__file__).parent / "templates"
@@ -149,7 +149,7 @@ def resolve_reference(run, ref_name=None, ref_pdb_name=None, parental_pdb=None):
     roles.json - typically `optimized_seed`, not `parental` (which several cases
     exclude outright as a murine humanness reference).
     """
-    from abai_report.run import _normalize, _run_boundary
+    from abi_report.run import _normalize, _run_boundary
 
     ref_variant = None
     if ref_name:

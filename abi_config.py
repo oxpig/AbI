@@ -1,4 +1,4 @@
-"""Asset resolution for AbAI.
+"""Asset resolution for AbI.
 
 Model weights, container images and OAS datasets are too large to ship in the
 repository, so every one of them is resolved at call time instead of being
@@ -8,15 +8,15 @@ Resolution order, first hit wins:
 
   1. the asset's environment variable   (e.g. $LICHEN_WEIGHTS)
   2. the config file                    ("assets" table, keyed by asset name)
-  3. the cache directory                (~/.cache/abai/<relative path>)
+  3. the cache directory                (~/.cache/abi/<relative path>)
 
 Nothing resolves to a site-specific path. A machine with none of the three
 raises MissingAsset, whose message names the asset, where to get it and which
 environment variable would point at a copy already on disk.
 
-Config file:  $ABAI_CONFIG, else $XDG_CONFIG_HOME/abai/config.json,
-              else ~/.config/abai/config.json
-Cache:        $ABAI_CACHE, else $XDG_CACHE_HOME/abai, else ~/.cache/abai
+Config file:  $ABI_CONFIG, else $XDG_CONFIG_HOME/abi/config.json,
+              else ~/.config/abi/config.json
+Cache:        $ABI_CACHE, else $XDG_CACHE_HOME/abi, else ~/.cache/abi
 
 A site with shared mirrors (a cluster, a lab server) writes them once into the
 config file and every tool picks them up:
@@ -74,7 +74,7 @@ ASSETS = {
         cache="weights/lichen_model_weights.pt",
         kind="file",
         what="LICHEN model weights (98 MB)",
-        hint="run `python -m abai_config fetch lichen_weights`",
+        hint="run `python -m abi_config fetch lichen_weights`",
         sources={"default": _Source(
             url="https://zenodo.org/api/records/15917096/files/Model.zip/content",
             md5="44b58244a4563cbc7b7b0fee1d0480a9",
@@ -103,7 +103,7 @@ ASSETS = {
         kind="file",
         what="the SAbBox Singularity image (run_humab)",
         hint=("this image is OPIG-internal; point $SABBOX_IMAGE at a copy, or "
-              "use a build of AbAI where TAP runs natively"),
+              "use a build of AbI where TAP runs natively"),
     ),
     "kasearch_db": _Asset(
         name="kasearch_db",
@@ -111,7 +111,7 @@ ASSETS = {
         cache="oas/db",
         kind="dir",
         what="a pre-aligned OAS database for KA-Search",
-        hint=("run `python -m abai_config fetch kasearch_db --tier small`. "
+        hint=("run `python -m abi_config fetch kasearch_db --tier small`. "
               "The tiers differ in coverage, not just size - tiny holds human "
               "heavy chains only, so species= is inert against it and "
               "chain='Light' fails outright."),
@@ -158,7 +158,7 @@ def cache_root() -> Path:
     node-local scratch (/var/tmp), which would be invisible from the job, so
     the config file can override it with "cache_root".
     """
-    explicit = os.environ.get("ABAI_CACHE")
+    explicit = os.environ.get("ABI_CACHE")
     if explicit:
         return Path(explicit).expanduser()
     configured = load_config().get("cache_root")
@@ -166,19 +166,19 @@ def cache_root() -> Path:
         return Path(configured).expanduser()
     xdg = os.environ.get("XDG_CACHE_HOME")
     if xdg:
-        return Path(xdg).expanduser() / "abai"
-    return Path.home() / ".cache" / "abai"
+        return Path(xdg).expanduser() / "abi"
+    return Path.home() / ".cache" / "abi"
 
 
 def config_path() -> Path:
     """Location of the config file. It need not exist."""
-    explicit = os.environ.get("ABAI_CONFIG")
+    explicit = os.environ.get("ABI_CONFIG")
     if explicit:
         return Path(explicit).expanduser()
     xdg = os.environ.get("XDG_CONFIG_HOME")
     if xdg:
-        return Path(xdg).expanduser() / "abai" / "config.json"
-    return Path.home() / ".config" / "abai" / "config.json"
+        return Path(xdg).expanduser() / "abi" / "config.json"
+    return Path.home() / ".config" / "abi" / "config.json"
 
 
 def load_config() -> dict:
@@ -191,11 +191,11 @@ def load_config() -> dict:
             data = json.load(handle)
     except (json.JSONDecodeError, OSError) as exc:
         raise MissingAsset(
-            f"The AbAI config file at {path} could not be read: {exc}"
+            f"The AbI config file at {path} could not be read: {exc}"
         ) from exc
     if not isinstance(data, dict):
         raise MissingAsset(
-            f"The AbAI config file at {path} must hold a JSON object."
+            f"The AbI config file at {path} must hold a JSON object."
         )
     return data
 
@@ -224,7 +224,7 @@ def _candidates(asset: _Asset):
     if configured:
         yield Path(configured).expanduser(), str(config_path())
 
-    yield cache_root() / asset.cache, "the AbAI cache"
+    yield cache_root() / asset.cache, "the AbI cache"
 
 
 def locate(name: str) -> Optional[str]:
@@ -447,13 +447,13 @@ def _print_status(show_all=False):
         print(f"{mark} {name}: {info['found'] or asset.what}")
         if not info["found"] and asset.sources:
             tiers = ", ".join(asset.sources)
-            print(f"         python -m abai_config fetch {name}"
+            print(f"         python -m abi_config fetch {name}"
                   + (f" --tier <{tiers}>" if tiers != "default" else ""))
 
 
 def main(argv=None):
     import argparse
-    parser = argparse.ArgumentParser(description="AbAI asset resolution")
+    parser = argparse.ArgumentParser(description="AbI asset resolution")
     parser.add_argument("action", choices=["status", "fetch"], nargs="?",
                         default="status")
     parser.add_argument("names", nargs="*",

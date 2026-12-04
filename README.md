@@ -1,6 +1,6 @@
-# AbAI — OPIG Antibody Engineering Assistant
+# AbI — OPIG Antibody Engineering Assistant
 
-AbAI is a [Claude Code](https://claude.com/claude-code) agent that drives OPIG's
+AbI is a [Claude Code](https://claude.com/claude-code) agent that drives OPIG's
 antibody engineering tools — for **optimization** (humanization + developability),
 **characterization**, **structure analysis**, and **similarity search**. You talk to
 it in natural language; it runs the tools, interprets the results, and (for
@@ -9,17 +9,17 @@ optimization) walks a gated, user-checkpointed pipeline.
 > **Access, while this is in testing.** The repository is private for now, so
 > you need to have been given access to it and to have git signed in to GitHub
 > (an SSH key, or `gh auth login`). Claude Code uses that sign-in to fetch
-> AbAI for you. Once the repository is public, nothing below changes and the
+> AbI for you. Once the repository is public, nothing below changes and the
 > sign-in stops being needed.
 
 ## Start here — with Claude
 
-This is the supported route, and you do not need to know how to code. AbAI
+This is the supported route, and you do not need to know how to code. AbI
 runs inside the **Claude Code app**: you type what you want in ordinary
 English, and it runs the scientific tools for you.
 
 **1. Open the Claude Code app and pick a folder.** Any folder will do — your
-Documents folder is fine. AbAI will keep its results there. You are not
+Documents folder is fine. AbI will keep its results there. You are not
 expected to put anything in it yourself.
 
 **2. Type these three lines, one at a time**, into the message box, pressing
@@ -30,11 +30,11 @@ Enter after each and waiting for it to finish:
 ```
 
 ```
-/plugin install abai@oxpig
+/plugin install abi@oxpig
 ```
 
 ```
-/abai:setup
+/abi:setup
 ```
 
 The third one does the real work: it looks at your computer, installs the right
@@ -50,7 +50,7 @@ or
 
 > How human is this antibody? Humanize it if it needs it.
 
-If something looks wrong later, type `/abai:doctor` and it will tell you what
+If something looks wrong later, type `/abi:doctor` and it will tell you what
 is broken and how to fix it.
 
 ## Start here — with your own agent, or none
@@ -64,7 +64,7 @@ git clone https://github.com/oxpig/AbAI.git && cd AbAI
 ```
 
 ```bash
-python3 abai_setup.py
+python3 abi_setup.py
 ```
 
 Setup detects the machine, builds a GPU or CPU environment accordingly,
@@ -72,24 +72,24 @@ downloads the model weights, verifies the result by running real tools, and
 prints what this machine can and cannot do. **It downloads several GB and
 takes a while** — about 8.7 GB for the GPU environment (4.2 GB for CPU),
 1.5 GB of weights and 2.8 GB of OAS. You do it once. `--oas-tier none` skips
-the database if you will not search OAS; `python3 abai_setup.py --check`
+the database if you will not search OAS; `python3 abi_setup.py --check`
 reports the state of an existing install without changing anything.
 
 **2. Then pick a door.**
 
-**MCP**, the usual way to give an agent a set of tools. `abai_mcp.py` serves
+**MCP**, the usual way to give an agent a set of tools. `abi_mcp.py` serves
 all 22 over stdio, and the client gets their names, argument schemas and usage
 notes from the server, so there is nothing to declare by hand. It also serves
-`abai://reference` as a resource — the tool reference with VRAM and runtime
+`abi://reference` as a resource — the tool reference with VRAM and runtime
 costs, the Core Principles and the optimization spine — so a client on another
 model can read the same operating notes the skills give Claude:
 
 ```json
 {
   "mcpServers": {
-    "abai": {
-      "command": "/abs/path/to/AbAI/.venv/bin/python",
-      "args": ["/abs/path/to/AbAI/abai_mcp.py"]
+    "abi": {
+      "command": "/abs/path/to/AbI/.venv/bin/python",
+      "args": ["/abs/path/to/AbI/abi_mcp.py"]
     }
   }
 }
@@ -100,11 +100,11 @@ stdout, exit 1 on failure. Run it with the interpreter setup built, from the
 repository — the tools are installed in that environment, not on `PATH`:
 
 ```bash
-.venv/bin/python -m abai_cli list
+.venv/bin/python -m abi_cli list
 ```
 
 ```bash
-.venv/bin/python -m abai_cli run_tap --heavy QVQ... --light DIQ...
+.venv/bin/python -m abi_cli run_tap --heavy QVQ... --light DIQ...
 ```
 
 **The agent instructions** are in `.claude/skills/` as plain Markdown: the
@@ -120,7 +120,7 @@ measuring rather than assuming, which is what
 
 ## For developers
 
-`CLAUDE.md` = agent behavior. `abai_reference.md` = tools + Core Principles +
+`CLAUDE.md` = agent behavior. `abi_reference.md` = tools + Core Principles +
 the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
 
 ### Install from a clone
@@ -131,10 +131,10 @@ If you would rather have the files yourself, or you want to change them:
 git clone https://github.com/oxpig/AbAI.git && cd AbAI
 ```
 
-Then `/abai-setup` inside Claude Code, or without Claude Code at all:
+Then `/abi-setup` inside Claude Code, or without Claude Code at all:
 
 ```bash
-python3 abai_setup.py
+python3 abi_setup.py
 ```
 
 Setup detects the machine, builds the GPU or the CPU environment accordingly,
@@ -146,7 +146,7 @@ The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
 
 | Flag | Why |
 |---|---|
-| `--check` | report only, change nothing. Also `/abai-doctor` |
+| `--check` | report only, change nothing. Also `/abi-doctor` |
 | `--extra cpu` | force the CPU environment on a machine that has a GPU |
 | `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `small`) |
 | `--env-dir PATH` | build the environment somewhere other than `.venv` |
@@ -159,7 +159,7 @@ One asset is OPIG-internal and has no public source:
 |---|---|---|
 | Hu-mAb Random-Forest models | `run_humab` | none by default — humanness uses Humatch, and Hu-mAb is opt-in |
 
-Inside OPIG, point at the shared copies in `~/.config/abai/config.json` and both
+Inside OPIG, point at the shared copies in `~/.config/abi/config.json` and both
 work:
 
 ```json
@@ -175,8 +175,8 @@ Environment variables (`SABBOX_IMAGE`, `HUMAB_MODELS`, `KASEARCH_DB`,
 
 ### Where things are kept
 
-Model weights live in `~/.cache/abai`, never inside the environment, so
-rebuilding the environment costs no re-download. `python -m abai_weights status`
+Model weights live in `~/.cache/abi`, never inside the environment, so
+rebuilding the environment costs no re-download. `python -m abi_weights status`
 shows what is cached and `relink` repairs an environment that was rebuilt —
 offline and instantly.
 
@@ -206,7 +206,7 @@ only, so `species=` is inert and `chain="Light"` fails outright against it:
 
 ## The optimization pipeline
 
-When you ask AbAI to optimize or humanize an antibody, it walks a fixed, gated
+When you ask AbI to optimize or humanize an antibody, it walks a fixed, gated
 pipeline — **one phase at a time, pausing for your approval between phases**:
 
 - **Phase 0 — Intake** — asks what you want: objective, how many candidates, how
@@ -281,19 +281,19 @@ GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap
 `run_humab` runs inside the OPIG-internal SAbBox singularity container.
 `run_tap` was open-sourced on 2026-12-01 and now runs natively, everywhere.
 
-Full signatures, VRAM/runtime, and usage notes are in `abai_reference.md`.
+Full signatures, VRAM/runtime, and usage notes are in `abi_reference.md`.
 
 ### Calling a tool directly
 
-Tool backends are Python functions in `claude_agent.py`. Point `$AbAI_HOME` at
-your checkout and `$AbAI_PYTHON` at the interpreter setup built, then call from a
+Tool backends are Python functions in `claude_agent.py`. Point `$AbI_HOME` at
+your checkout and `$AbI_PYTHON` at the interpreter setup built, then call from a
 run directory:
 
 ```bash
-AbAI_HOME=/path/to/AbAI
-AbAI_PYTHON=$AbAI_HOME/.venv/bin/python
+AbI_HOME=/path/to/AbI
+AbI_PYTHON=$AbI_HOME/.venv/bin/python
 
-cd $RUN_DIR && PYTHONPATH=$AbAI_HOME "$AbAI_PYTHON" -c \
+cd $RUN_DIR && PYTHONPATH=$AbI_HOME "$AbI_PYTHON" -c \
   "from claude_agent import execute_<tool>; import json; print(json.dumps(execute_<tool>(...), indent=2))"
 ```
 
@@ -302,8 +302,8 @@ why not, without running any of them.
 
 ### The CLI and the MCP server
 
-`abai_cli.py` and `abai_mcp.py` both read their tool list, parameters and JSON
-schemas from the `execute_*` functions themselves, via `abai_tools.py` -- so a
+`abi_cli.py` and `abi_mcp.py` both read their tool list, parameters and JSON
+schemas from the `execute_*` functions themselves, via `abi_tools.py` -- so a
 tool that gains a parameter gains it in both with neither file touched. Useful
 flags:
 
@@ -313,8 +313,8 @@ flags:
 | `--run-dir DIR` | run there, so models and TAP directories land together |
 | `--compact` | one line of JSON instead of indented |
 
-For an MCP client, give the **file** path (`.../abai_mcp.py`), not
-`-m abai_mcp`: the client starts the server from its own working directory,
+For an MCP client, give the **file** path (`.../abi_mcp.py`), not
+`-m abi_mcp`: the client starts the server from its own working directory,
 where the module would not be on the path. That directory is also where the
 tools write their output.
 
@@ -323,19 +323,19 @@ tools write their output.
 ```
 claude_agent.py          tool backends (the execute_* functions)
 humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
-abai_reference.md        tool catalog + Core Principles + the optimization spine
+abi_reference.md        tool catalog + Core Principles + the optimization spine
 CLAUDE.md                points at ab-conduct; a plugin root's CLAUDE.md is
                          never loaded as context, so the rules ship as a skill
 .claude/skills/          ab-conduct (operating rules) + per-phase + standalone
-.claude/commands/        /abai:setup, /abai:doctor, /abai:report
+.claude/commands/        /abi:setup, /abi:doctor, /abi:report
 
-abai_setup.py            install, verify and report on this machine
-abai_config.py           where assets live; abai_weights.py caches them
-abai_tools.py            the tools read out of claude_agent.py, once
-abai_cli.py              python -m abai_cli <tool> --flags
-abai_mcp.py              MCP over stdio
-abai_tap_annotation.py   TAP's per-residue patch annotation
-abai_report/             HTML reports: a run, or TAP's patch map
+abi_setup.py            install, verify and report on this machine
+abi_config.py           where assets live; abi_weights.py caches them
+abi_tools.py            the tools read out of claude_agent.py, once
+abi_cli.py              python -m abi_cli <tool> --flags
+abi_mcp.py              MCP over stdio
+abi_tap_annotation.py   TAP's per-residue patch annotation
+abi_report/             HTML reports: a run, or TAP's patch map
 
 tests/                   skill-check + benchmark prompts, regression + timing
 outputs/                 run directories (state.json, results, structures, logs)
