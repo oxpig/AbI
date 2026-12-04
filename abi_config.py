@@ -125,7 +125,7 @@ ASSETS = {
                 archive="tar", size=2_800_000_000,
                 what="86M sequences, the usable default"),
             "full": _Source(
-                url=("http://opig.stats.ox.ac.uk/webapps/ngsdb/kasearch_aligned_oas/"
+                url=("https://opig.stats.ox.ac.uk/webapps/ngsdb/kasearch_aligned_oas/"
                      "OAS-aligned-paper-version-20230111.tar"),
                 archive="tar", size=63_000_000_000,
                 what="2.4B sequences; needs IPv4 egress"),
@@ -137,7 +137,7 @@ ASSETS = {
         cache="oas/unpaired",
         kind="dir",
         what="OAS per-study metadata CSVs (optional)",
-        hint=("optional: mirror http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/ "
+        hint=("optional: mirror https://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/ "
               "and point $OAS_UNPAIRED_PATH at it. Without it KA-Search queries "
               "the live OAS web service, which works but returns 404s for "
               "studies that have since been retired"),

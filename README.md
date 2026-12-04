@@ -6,12 +6,6 @@ antibody engineering tools — for **optimization** (humanization + developabili
 it in natural language; it runs the tools, interprets the results, and (for
 optimization) walks a gated, user-checkpointed pipeline.
 
-> **Access, while this is in testing.** The repository is private for now, so
-> you need to have been given access to it and to have git signed in to GitHub
-> (an SSH key, or `gh auth login`). Claude Code uses that sign-in to fetch
-> AbI for you. Once the repository is public, nothing below changes and the
-> sign-in stops being needed.
-
 ## Start here — with Claude
 
 This is the supported route, and you do not need to know how to code. AbI
@@ -233,6 +227,33 @@ Two rules hold throughout: **binding comes first** (CDRs/paratope are protected,
 generated residues are re-checked), and **no single fix is stamped onto every
 candidate** without a real search for alternatives.
 
+## The environment
+
+`/abi:setup` builds one pinned Python environment (`>=3.11,<3.12`) holding the
+tools below. Three entry points share it: the skills, which call the backends in
+`claude_agent.py`; `abi_cli.py`, for a shell or a script; and `abi_mcp.py`, which
+serves the same tools over MCP — JSON schemas included — to any client that
+speaks the protocol.
+
+| Tool | Version | What it does |
+|---|---|---|
+| ANARCI | `2026.2.13.2` | IMGT / Chothia / Kabat numbering, chain type, species, germline assignment |
+| ANARCII | `2.0.5` | alignment-free ML numbering, the successor to ANARCI |
+| SCALOP | `fcf193d` | canonical CDR conformation class |
+| TAP | `>=2.0.1` | five developability flags — CDR length, PSH, PPC, PNC, SFvCSP — against 934 clinical-stage therapeutics |
+| Humatch | `06205ad` | CNN humanness per chain and paired; germline-targeted humanisation |
+| Hu-mAb | SAbBox | per-V-gene Random-Forest humanness |
+| ImmuneBuilder (ABodyBuilder2) | `1.2` | Fv structure prediction with per-residue predicted error |
+| Paragraph | `1052d66` | paratope prediction — the residues that contact the antigen |
+| ITsFlexible | `710600a` | per-loop CDR flexibility, in calibrated bands |
+| AbLang | `0.3.1` | single-chain language model; restores truncated residues |
+| AbLang2 | `0.2.1` | paired VH/VL language model; scores and proposes residues at masked positions |
+| LICHEN | `b24c080` | a light chain co-optimized for the given heavy, and its score |
+| p-IgGen | `a4030ba` | paired generative model, for expanding a pool past what masking reaches |
+| KA-Search | `0.0.20` | nearest neighbours in OAS, by whole-chain or CDR identity |
+| SPACE2 | `1c98bd1` | structural clustering of a candidate pool |
+| AntiFold | `0.3.1` | inverse folding — redesigns a region against its own structure. DTU, not OPIG |
+
 ## Skills
 
 `ab-conduct` carries the operating rules and is read **before any tool runs**:
@@ -353,3 +374,24 @@ v2.1.0, unmodified, under BSD-3-Clause. Its build bundles `pako`,
 `iobuffer`, `netcdfjs` and `upng-js`, all MIT. All five notices are in
 `abi_report/static/3Dmol-min.js.LICENSE.txt`, and every rendered report
 carries them inline with the library itself.
+
+## Licence
+
+AbI is released under the BSD 3-Clause Licence — see [`LICENCE`](LICENCE).
+Copyright © 2026, University of Oxford.
+
+The tools AbI drives carry their own licences, and installing AbI installs
+them. Check the licence of any tool whose output you intend to publish or use
+commercially: several are academic-use only, and AbI's licence does not extend
+to them.
+
+## Citation
+
+*To be added.*
+
+## Not for clinical use
+
+AbI is a research tool. It reports what the models predict, not what a molecule
+will do in an animal or a person. Nothing it produces has been experimentally
+validated by AbI itself, and no output of it is a substitute for laboratory
+characterisation.
