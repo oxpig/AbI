@@ -20,6 +20,8 @@ from pathlib import Path
 
 import abi_tap_annotation
 
+from . import viewer_js
+
 STATIC = Path(__file__).resolve().parent / "static"
 
 #: TAP's own flag thresholds, calibrated on the variable regions of 934
@@ -147,7 +149,7 @@ def render(output_dir, out_path, name=None) -> Path:
     data = build_payload(output_dir, name)
     template = (Path(__file__).resolve().parent / "templates"
                 / "patches.html").read_text()
-    viewer = (STATIC / "3Dmol-min.js").read_text()
+    viewer = viewer_js()
     page = (template
             .replace("/*VIEWER_LIBRARY*/", viewer)
             .replace("/*PATCH_DATA*/", json.dumps(data, separators=(",", ":"))))

@@ -345,3 +345,11 @@ The benchmark suite, datasets and supplementary results are on the
 [`research`](https://github.com/oxpig/AbI/tree/research) branch. They are not
 on `main` because installing the plugin downloads all of `main`, and no code
 here imports them.
+
+## Third-party code
+
+The 3D viewer in every report is [3Dmol.js](https://3dmol.csb.pitt.edu/)
+v2.1.0, unmodified, under BSD-3-Clause. Its build bundles `pako`,
+`iobuffer`, `netcdfjs` and `upng-js`, all MIT. All five notices are in
+`abi_report/static/3Dmol-min.js.LICENSE.txt`, and every rendered report
+carries them inline with the library itself.
