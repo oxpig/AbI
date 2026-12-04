@@ -302,7 +302,9 @@ def fetch_assets(oas_tier):
         run([str(VENV_PY), "-m", "abi_config", "fetch", "kasearch_db",
              "--tier", oas_tier])
     else:
-        say("  (skipping the OAS database; KA-Search will be unavailable)")
+        say("  (no OAS database: KA-Search is unavailable until you fetch")
+        say("   one with `python -m abi_config fetch kasearch_db --tier")
+        say("   small`, or point $KASEARCH_DB at an aligned OAS directory)")
 
 
 SMOKE = r"""
@@ -455,9 +457,12 @@ def main(argv=None):
                              "(default: .venv beside this file)")
     parser.add_argument("--patch-only", action="store_true",
                         help="re-apply the ImmuneBuilder fix and nothing else")
-    parser.add_argument("--oas-tier", default="small",
-                        choices=["tiny", "small", "full", "none"],
-                        help="which OAS database to fetch (default: small)")
+    parser.add_argument("--oas-tier", default="none",
+                        choices=["none", "tiny", "small", "full"],
+                        help="which OAS database to fetch. Only KA-Search "
+                             "uses it, and it is 2.8 GB at the smallest "
+                             "usable tier, so it is not fetched unless "
+                             "asked for (default: none)")
     args = parser.parse_args(argv)
     if args.env_dir:
         _set_env_dir(args.env_dir)
