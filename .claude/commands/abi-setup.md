@@ -1,6 +1,6 @@
 ---
 description: Install and verify AbI on this machine
-argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full]"
+argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH]"
 ---
 
 Set up AbI for this user. Do NOT read `abi_reference.md` or the phase

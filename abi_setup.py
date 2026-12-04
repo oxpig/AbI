@@ -269,8 +269,11 @@ def ensure_config():
     env_sh.write_text(
         "# Written by abi_setup.py. Sourced by AbI's skills so a session\n"
         "# started in any folder can find the code and the interpreter.\n"
-        f'export AbI_HOME="{HOME}"\n'
-        f'export AbI_PYTHON="{VENV_PY}"\n'
+        # Filled in only when unset, so a user who points AbI_PYTHON at an
+        # environment of their own keeps it: sourcing this file must not
+        # silently override the variable three other places say wins.
+        f'export AbI_HOME="${{AbI_HOME:-{HOME}}}"\n'
+        f'export AbI_PYTHON="${{AbI_PYTHON:-{VENV_PY}}}"\n'
         "\n"
         'if [ ! -f "$AbI_HOME/claude_agent.py" ]; then\n'
         "    # A plugin update replaced the version directory this pointed at.\n"
@@ -440,7 +443,7 @@ def next_steps(found, smoke):
         say("  Re-run with --check after fixing, or ask about the error.")
     else:
         say("  Setup is complete. Try asking:")
-        say('    "What is this antibody?"  (paste a VH/VL pair)')
+        say('    "Is this an antibody?"  (paste a VH/VL pair)')
         say('    "Humanize this antibody and give me 5 diverse candidates."')
     say()
     say(f"  Re-check any time:  python3 abi_setup.py --check")
@@ -497,6 +500,13 @@ def main(argv=None):
             say()
             say("No environment yet. Run `python3 abi_setup.py` to build it.")
             return 1
+        # env.sh is what every skill sources, and it is written by whichever
+        # version of this file last ran a full setup. Refreshing it here means
+        # an install picks up a corrected env.sh from --check alone, instead of
+        # carrying an old one until someone happens to rebuild. Idempotent:
+        # the same paths are written back.
+        head("Configuration")
+        ensure_config()
         head("Assets")
         run([str(VENV_PY), "-m", "abi_weights", "status"])
         run([str(VENV_PY), "-m", "abi_config", "status"])

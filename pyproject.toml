@@ -1,6 +1,6 @@
 [project]
 name = "abi"
-version = "0.8.5"
+version = "0.8.6"
 description = "AbI - OPIG antibody engineering assistant"
 license = "BSD-3-Clause"
 authors = [{ name = "Oxford Protein Informatics Group" }]
