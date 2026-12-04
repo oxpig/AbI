@@ -47,6 +47,19 @@ or
 If something looks wrong later, type `/abi:doctor` and it will tell you what
 is broken and how to fix it.
 
+**Turning it off.** Once AbI is installed, Claude reaches for it whenever a
+question is about an antibody — which is the point, but not always what you
+want. Open the plugins panel and disable `abi`, or set it in
+`~/.claude/settings.json`:
+
+```json
+{ "enabledPlugins": { "abi@oxpig": false } }
+```
+
+Nothing is deleted: the environment and the weights stay where they are, and
+enabling it again costs no download. For one answer rather than for good, just
+say you want it answered without running anything.
+
 ## The environment
 
 `/abi:setup` builds one pinned Python environment (`>=3.11,<3.12`) holding the
