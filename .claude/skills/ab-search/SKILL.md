@@ -92,6 +92,17 @@ user outside OPIG sets `KASEARCH_DB` to their own pre-aligned OAS directory (see
 *Required data and model weights* in `README.md`); if it is missing, the tool says
 which variable to set.
 
+**`/abi:setup` does not download OAS.** Outside OPIG, where the mirrors are not
+on disk, the first search on a fresh install has nothing to read. Say so before
+asking which tier the user wants, since the answer costs a download, not just
+runtime:
+
+```bash
+. ~/.config/abi/env.sh && "$AbI_PYTHON" -m abi_config fetch kasearch_db --tier small
+```
+
+`small` is 2.8 GB and `full` is 63 GB, so confirm the tier before fetching it.
+
 ## Region options (context for "Goal")
 
 - `['whole']` — overall similarity across the variable domain.

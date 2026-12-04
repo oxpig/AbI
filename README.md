@@ -91,10 +91,12 @@ python3 abi_setup.py
 Setup detects the machine, builds a GPU or CPU environment accordingly,
 downloads the model weights, verifies the result by running real tools, and
 prints what this machine can and cannot do. **It downloads several GB and
-takes a while** — about 8.7 GB for the GPU environment (4.2 GB for CPU),
-1.5 GB of weights and 2.8 GB of OAS. You do it once. `--oas-tier none` skips
-the database if you will not search OAS; `python3 abi_setup.py --check`
-reports the state of an existing install without changing anything.
+takes a while** — about 8.7 GB for the GPU environment (4.2 GB for CPU) and
+1.5 GB of weights. You do it once. The OAS database is **not** fetched by
+default: only KA-Search uses it, and the smallest usable tier is another
+2.8 GB, so pass `--oas-tier small` if you want to search OAS.
+`python3 abi_setup.py --check` reports the state of an existing install
+without changing anything.
 
 **2. Then pick a door.**
 
@@ -169,7 +171,7 @@ The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
 |---|---|
 | `--check` | report only, change nothing. Also `/abi-doctor` |
 | `--extra cpu` | force the CPU environment on a machine that has a GPU |
-| `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `small`) |
+| `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `none` — only KA-Search needs it) |
 | `--env-dir PATH` | build the environment somewhere other than `.venv` |
 
 ### What setup cannot get for you
@@ -213,8 +215,18 @@ The tiers differ in **coverage**, not just size. `tiny` holds human heavy chains
 only, so `species=` is inert and `chain="Light"` fails outright against it:
 
 - tiny, 10M seqs, 260 MB
-- small, 86M seqs, 2.8 GB — the default, and the floor for honest results
+- small, 86M seqs, 2.8 GB — the floor for honest results, and what to ask for
 - full, 2.4B seqs, 63 GB
+
+Setup fetches none of them. KA-Search is the only tool that reads OAS, so the
+download waits until you want it:
+
+```bash
+. ~/.config/abi/env.sh && "$AbI_PYTHON" -m abi_config fetch kasearch_db --tier small
+```
+
+Inside OPIG the tiers are already on disk — point `$KASEARCH_DB` at one
+instead of downloading it.
 
 ### Verified on
 
