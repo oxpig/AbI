@@ -12,7 +12,7 @@ import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from anarci import anarci
-from scipy.cluster.hierarchy import linkage, fcluster, dendrogram, cut_tree
+from scipy.cluster.hierarchy import linkage, dendrogram, cut_tree
 from scipy.spatial.distance import squareform
 from sklearn.manifold import MDS
 import config as _cfg

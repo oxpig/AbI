@@ -22,11 +22,9 @@ import json
 import typing
 
 #: Backends that exist for an agent's benefit rather than as antibody tools.
-#: `python` runs arbitrary code, `think` is a reflection scratchpad, and the
-#: `memory_*` pair is per-session state. A CLI user has a shell, a notebook
-#: and files for all three, and exposing `python` over MCP would hand any
-#: connected client arbitrary code execution.
-INTERNAL = {"python", "think", "memory_store", "memory_recall",
+#: `think` is a reflection scratchpad and the `memory_*` pair is per-session
+#: state. A CLI user has a notebook and files for both.
+INTERNAL = {"think", "memory_store", "memory_recall",
             "memory_list", "memory_compare"}
 
 _SCALARS = {"str": "string", "int": "integer", "float": "number",

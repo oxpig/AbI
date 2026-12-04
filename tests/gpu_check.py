@@ -49,7 +49,6 @@ def torch_geometric_import():
 
 def antifold_import():
     """antifold pinned torch==2.3.1; it is overridden, so prove it still loads."""
-    import antifold
     from antifold.esm.inverse_folding import gvp_modules  # uses torch_scatter
     return f"antifold imports under torch 2.7 (gvp_modules {bool(gvp_modules)})"
 
