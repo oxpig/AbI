@@ -73,14 +73,21 @@ The plan must state:
 > - **Revise — I'll tell you what to change**
 > - **Cancel — don't run anything**
 
-**The tool-selection box** — add this second question **whenever the plan involves more than 2 tools**, so the user approves the tool list itself rather than swallowing it whole:
+**Ask one question at a time.** The approval box goes out on its own — never
+paired with a second question in the same `AskUserQuestion` call. Approving a
+plan and editing it are two different moments, and a user who is happy with the
+plan should not have to work through a step list to say so.
+
+**The tool-selection box** — ask it **only after the user picks Revise**, as the
+next call, so they can say what to drop:
 
 > **Question:** "Which steps should I run?" · **header:** `Steps` · **multiSelect: true**
 > - one option per tool, labelled with the tool name and what it does (e.g. *"`humatch_humanise` — humanize the pair"*)
-> - pre-select nothing; the user's picks ARE the plan
+> - pre-select the steps from the plan they are revising; their picks ARE the new plan
 > - `AskUserQuestion` allows at most 4 options per question — with more than 4 tools, group them into stages (e.g. *"Validation (2 tools)"*, *"Humanization (3 tools)"*) and list the grouped tools in each option's description
 
-Run only the tools the user selected. If they deselect a step, drop it — do not reintroduce it later without asking again.
+Run only the tools the user selected. If they deselect a step, drop it — do not
+reintroduce it later without asking again.
 
 **Re-plan when the plan breaks.** If a tool fails in a way that changes the approach, a result redirects the work, or a new step becomes necessary, say so, state the revised plan, and ask again with a fresh approval box before continuing.
 
@@ -200,6 +207,17 @@ that will not tolerate substitution — ask the user whether it should be stored
 A lesson is short, at most three sentences. Offer them through
 `AskUserQuestion` (`multiSelect`); write only what the user picks, and never
 edit or drop an entry without asking.
+
+**Say where the lesson goes, every time you offer one.** A lesson is local to
+this run — it lives in `$RUN_DIR/lessons.json` and is read only by a session
+that resumes this run directory. It is not a global memory, it does not reach
+other chats or other campaigns, and nothing else on the machine changes. Put
+that in the question itself, with the path, so the user is answering a question
+about this run and not about AbI as a whole:
+
+> **Question:** "Save to this run's lessons file (`<RUN_DIR>/lessons.json`)?" · **header:** `Lessons` · **multiSelect: true**
+
+After writing, name the file you wrote and how many entries it now holds.
 
 ```json
 {"finding": "Humanising the murine parental flips TAP PPC green->amber in 3/3 replicates; the patch is CDR-H3-intrinsic (ARMRK), not a framework artefact of the humanisation.",
