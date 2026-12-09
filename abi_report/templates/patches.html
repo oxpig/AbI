@@ -65,9 +65,11 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .1em;
   font-size: .64rem; color: var(--ink-3); transform: translateX(-50%); white-space: nowrap; }
 .note { color: var(--ink-2); font-size: .88rem; margin: .9rem 0 0; max-width: 70ch; }
 .note b { color: var(--ink); font-weight: 600; }
-.stage { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+/* One column: the structure is the thing being looked at, and sharing the
+   row with the ledger left it a third of the page. The ledger reads fine
+   full width underneath. */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr);
   gap: 1rem; align-items: start; }
-@media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
 .card { background: var(--panel); border: 1px solid var(--line);
   border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
 .modes { display: flex; flex-wrap: wrap; gap: .35rem; padding: .7rem;
@@ -81,7 +83,7 @@ button.mode[aria-pressed="true"] { background: var(--accent);
   border-color: var(--accent); color: #fff; }
 button.mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .swatch { width: .55rem; height: .55rem; border-radius: 2px; }
-#view { position: relative; width: 100%; aspect-ratio: 4 / 3.2; min-height: 300px; }
+#view { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 380px; }
 .legend { display: flex; flex-wrap: wrap; gap: .1rem .9rem; padding: .7rem .9rem;
   border-top: 1px solid var(--line); font-family: var(--mono);
   font-size: .7rem; color: var(--ink-3); }
@@ -90,7 +92,7 @@ button.mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .scale { display: flex; align-items: center; gap: .4rem; }
 .scale .ramp { width: 72px; height: .5rem; border-radius: 2px;
   background: linear-gradient(90deg, #f0d9a8, #dd8c2a, #9e3310); }
-.ledger { max-height: 460px; overflow-y: auto; }
+.ledger { max-height: 360px; overflow-y: auto; }
 .picker { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 1rem; }
 button.pick { font: 500 .8rem/1 var(--mono); color: var(--ink-2);
   background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
@@ -123,10 +125,11 @@ table.cmp td.nostruct { color: var(--ink-3); }
 .seq .slbl { display: inline-block; width: 1.5rem; color: var(--ink-3); }
 .seq i { font-style: normal; display: inline-block; width: 8.2px;
   text-align: center; }
-.seq i.s { cursor: pointer; border-radius: 2px; }
+.seq i { cursor: pointer; border-radius: 2px; }
+.seq i.ns { color: var(--ink-3); }
 .seq i.on { color: #fff; }
 .seq i.cdr { box-shadow: inset 0 -2px 0 var(--accent); }
-.seq i.s:hover { outline: 1px solid var(--ink-3); outline-offset: -1px; }
+.seq i:hover { outline: 1px solid var(--ink-3); outline-offset: -1px; }
 .seq i.pick { outline: 2px solid var(--ink); outline-offset: -1px; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 thead th { position: sticky; top: 0; background: var(--panel); text-align: left;
@@ -239,7 +242,6 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   // the page. K is a light chain too.
   var GROUND_BY = { H: "#78868f", L: "#b8c0ba", K: "#b8c0ba" };
   var groundOf = function (ch) { return GROUND_BY[ch] || GROUND; };
-  var MARK = "#ffffff";                  // the picked residue, on top of all of it
 
   // Current antibody and the things derived from it. One viewer serves every
   // antibody in the run; selecting one swaps the model rather than building a
@@ -424,21 +426,35 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   function showReadout() {
     var bar = el("readout");
     if (!picked) { bar.hidden = true; return; }
-    var r = picked.r;
-    var bits = [r.c + r.i + " " + r.n, r.cdr ? "CDR" : "framework"];
-    bits.push(r.h > 0 ? "hydrophobicity " + r.h.toFixed(3) : "no hydrophobicity");
-    bits.push(r.q === 0 ? "neutral"
-      : "charge " + (r.q > 0 ? "+" : "−") + Math.abs(r.q).toFixed(2));
-    var lay = layerOf(r);
-    if (lay) bits.push("in the " + lay);
+    var r = picked.r, sq = picked.seq;
+    var bits = [picked.c + picked.i + (r ? " " + r.n : (sq ? " " + sq.a : ""))];
+    bits.push((r ? r.cdr : sq && sq.cdr) ? "CDR" : "framework");
+    if (r) {
+      bits.push(r.h > 0 ? "hydrophobicity " + r.h.toFixed(3) : "no hydrophobicity");
+      bits.push(r.q === 0 ? "neutral"
+        : "charge " + (r.q > 0 ? "+" : "−") + Math.abs(r.q).toFixed(2));
+      var lay = layerOf(r);
+      if (lay) bits.push("in the " + lay);
+    } else {
+      // Every residue is worth a look; only TAP's CDR-vicinity set has
+      // numbers. Say which this is rather than refusing the click.
+      bits.push("not scored — TAP annotates the CDR vicinity only");
+    }
     bar.innerHTML = "<b>" + bits[0] + "</b> · " + bits.slice(1).join(" · ") +
       '<button type="button" id="unpick">clear</button>';
     bar.hidden = false;
-    el("unpick").addEventListener("click", function () { pick(null); });
+    el("unpick").addEventListener("click", function () { pick(null, null); });
   }
 
-  function pick(r) {
-    picked = r ? { c: r.c, i: r.i, r: r } : null;
+  function pick(c, i) {
+    if (c === null) {
+      picked = null;
+    } else {
+      var same = function (x) { return x.c === c && String(x.i) === String(i); };
+      var sq = SEQ.filter(same)[0], r = RES.filter(same)[0];
+      if (!sq && !r) return;
+      picked = { c: c, i: i, seq: sq || null, r: r || null };
+    }
     Array.prototype.forEach.call(el("rows").querySelectorAll("tr"), function (x) {
       if (picked && x.dataset.c === picked.c && x.dataset.i === String(picked.i)) {
         x.setAttribute("aria-selected", "true");
@@ -487,11 +503,11 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       ruler += "<i>" + (n % 10 === 0 ? String(n).slice(-2, -1) || "|" : "\u00b7") +
         "</i>";
       var bg = r.s ? map[r.c + ":" + r.i] : null;
-      var cls = (r.s ? "s" : "") + (bg ? " on" : "") + (r.cdr ? " cdr" : "") +
+      var cls = (r.s ? "s" : "ns") + (bg ? " on" : "") + (r.cdr ? " cdr" : "") +
         (picked && picked.c === r.c && String(picked.i) === String(r.i) ? " pick" : "");
       letters += '<i class="' + cls + '" data-c="' + r.c + '" data-i="' + r.i +
         '" title="' + r.c + r.i + " " + r.a +
-        (r.cdr ? " \u00b7 CDR" : "") + (r.s ? "" : " \u00b7 not scored") +
+        (r.cdr ? " \u00b7 CDR" : "") + (r.s ? "" : " \u00b7 not scored by TAP") +
         '"' + (bg ? ' style="background:' + bg + '"' : "") + ">" + r.a + "</i>";
     });
     flush();
@@ -500,15 +516,12 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
 
   el("seq").addEventListener("click", function (e) {
     var i = e.target.closest("i[data-c]");
-    if (!i || !i.classList.contains("s")) return;        // unscored: no data
+    if (!i) return;
     if (picked && picked.c === i.dataset.c && String(picked.i) === i.dataset.i) {
-      pick(null);
-      return;
+      pick(null, null);                  // the same letter again puts it back
+    } else {
+      pick(i.dataset.c, i.dataset.i);
     }
-    var r = RES.filter(function (x) {
-      return x.c === i.dataset.c && String(x.i) === i.dataset.i;
-    })[0];
-    if (r) pick(r);
   });
 
   // The legend describes the layers, not the drawing, so it is built
@@ -526,8 +539,6 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     bits.push('<span>' + AB.chains.map(function (ch) {
       return '<i style="background:' + groundOf(ch) + '"></i>' + ch;
     }).join("") + "&nbsp;not scored</span>");
-    if (picked) bits.push('<span><i style="background:' + MARK +
-      ';outline:1px solid var(--line)"></i>picked residue</span>');
     if (!claimed.length && !on("cdr")) bits = ["<span>No layer selected.</span>"];
     el("legend").innerHTML = bits.join("");
   }
@@ -588,13 +599,15 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     }
     if (picked) {
       var sel = { chain: picked.c, resi: [parseInt(picked.i, 10)] };
-      viewer.addStyle(sel, { stick: { color: MARK, radius: 0.32 } });
-      // A stick inside an opaque surface is invisible, which is why picking a
-      // residue used to look like nothing but a zoom. Give it its own surface
-      // and a label: the label is a sprite, so it reads through everything.
+      // Keep the residue's own colour. Painting it a marker colour threw away
+      // the one thing the click asks about -- which patch it is in. It is
+      // marked by standing fully opaque among translucent neighbours and by
+      // the label, which is a sprite and reads through everything.
+      var own = map[picked.c + ":" + picked.i] || groundOf(picked.c);
+      viewer.addStyle(sel, { stick: { color: own, radius: 0.32 } });
       if (surface) {
         viewer.addSurface($3Dmol.SurfaceType.VDW,
-          { opacity: 1.0, color: MARK }, sel);
+          { opacity: 1.0, color: own }, sel);
       }
       viewer.addResLabels(sel, {
         fontSize: 11, fontColor: "white",
@@ -635,9 +648,9 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       "Layers combine &mdash; turn any of them on together, and where two claim " +
       "the same residue, charge takes it. <b>" + C.scored + " of " + C.residues +
       "</b> residues are scored at all (" + C.positive + " positive, " +
-      C.negative + " negative, " + C.cdr + " marked CDR). Click a row, or a " +
-      "letter in the sequence under the structure, to see what that residue " +
-      "is and where it sits.";
+      C.negative + " negative, " + C.cdr + " marked CDR). Click any letter in " +
+      "the sequence, scored or not, to see what that residue is and where it " +
+      "sits; the table lists the scored ones by how much they carry.";
 
     markSelected();
     buildRails();
@@ -693,13 +706,10 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     // Clicking the row that is already picked puts it back, so there is a way
     // out that does not need a second control.
     if (picked && picked.c === tr.dataset.c && String(picked.i) === tr.dataset.i) {
-      pick(null);
-      return;
+      pick(null, null);
+    } else {
+      pick(tr.dataset.c, tr.dataset.i);
     }
-    var r = RES.filter(function (x) {
-      return x.c === tr.dataset.c && String(x.i) === tr.dataset.i;
-    })[0];
-    if (r) pick(r);
   });
 
   // ---- viewer
@@ -708,7 +718,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     if (typeof $3Dmol === "undefined") {
       el("view").innerHTML =
         '<p style="padding:1rem;color:var(--ink-2)">The 3D viewer could not ' +
-        "load. The residue table beside this holds the same numbers.</p>";
+        "load. The residue table under it holds the same numbers.</p>";
       viewerDead = true;
       select(0);
       return;
@@ -735,7 +745,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       el("view").innerHTML =
         '<p style="padding:1rem;color:var(--ink-2)">The 3D view needs WebGL, ' +
         "which this browser does not have. Open this file in a normal browser " +
-        "to see the structure; the residue table beside this holds the same " +
+        "to see the structure; the residue table under it holds the same " +
         "numbers.</p>";
     }
     select(0);
