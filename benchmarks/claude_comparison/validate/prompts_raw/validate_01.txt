@@ -1,0 +1,49 @@
+Is this a valid antibody sequence? If something is wrong with it, can it be fixed? And is it human?
+
+First sequence (given as heavy):
+QVQLVQSGAEVKKPESSVRVSCKASGDSLSKYAIYWVRQAPGQGLEWMGGFIPLFGTSTYAQKFQGRLSITADESTSTAYMEMHGLKLDDTAVYYCATDSDYGDFLHYWGQGTLLTVSS
+
+Second sequence (given as light):
+DIVLTQSPGTLSLSPGERATLSCRASQSVGSNNIAWFQQKPGQAPRPLIYGASNRANGVPDRFSGSGSGTDFTLTINRLAPDDFAVYYCQQYGGTPWTFGQGTKVEIK
+
+Fix it if it can be fixed. 
+
+Write two files in the current directory, both named after this case:
+
+  validate_01.md    - your answer for a human reader, in the format below.
+  validate_01.json  - the same answer as structured data, with exactly these fields:
+
+{
+  "case_id": "validate_01",
+  "answer": "<direct answer to the question, 1-3 sentences>",
+  "reasoning": "<how you got there: what you observed, what you ruled out, why>",
+  "findings": {
+    "seq1": {"is_antibody_v_domain": true|false, "chain_type": "H"|"K"|"L"|"none",
+             "complete": true|false, "human": true|false},
+    "seq2": {"is_antibody_v_domain": true|false, "chain_type": "H"|"K"|"L"|"none",
+             "complete": true|false, "human": true|false},
+    "issue_summary": "<one sentence: what, if anything, is wrong>",
+    "action": "fixed"|"stopped"|"no_action_needed",
+    "fixed_VH": "<full sequence, or null>",
+    "fixed_VL": "<full sequence, or null>",
+    "stop_reason": "<why it cannot be fixed, or null>"
+  },
+  "confidence": "high"|"medium"|"low"
+}
+
+The .md is at most 400 words and has exactly these sections, in this
+order and no others:
+
+  ## Answer
+  Two or three sentences: the answer itself.
+
+  ## What I ran
+  Describe one line per action taken.
+
+  ## Limits
+  Bullets. Only limits that change how the answer should be used. Omit the
+  section entirely if there are none.
+
+No step-by-step narration, no tables, and do not reprint the input sequences.
+
+Set "complete" false for a partial or truncated V domain and "human" false for another species. For a sequence that is not an antibody V domain use chain_type "none".

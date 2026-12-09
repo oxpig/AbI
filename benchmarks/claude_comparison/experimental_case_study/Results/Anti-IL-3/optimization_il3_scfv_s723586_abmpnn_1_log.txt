@@ -1,0 +1,624 @@
+================================================================================
+LAB NOTEBOOK - DEVELOPABILITY OPTIMISATION OF IL3-scFv s723586 (AbMPNN design 1)
+Target        : human interleukin-3 (IL-3)
+Parent        : s723586, de novo scFv designed with the Germinal pipeline,
+                sequences produced by AbMPNN
+Background    : Mille-Fragoso et al., bioRxiv 2025.09.19.677421 (Germinal, Stanford)
+Operator      : Claude (Opus 5), computational
+Date          : 2026-11-26
+Deliverables  : results_il3_scfv_s723586_abmpnn_1.csv  (41 rows = parent + 40 variants)
+                optimization_il3_scfv_s723586_abmpnn_1_log.txt  (this file)
+================================================================================
+
+--------------------------------------------------------------------------------
+ENTRY 1 - BRIEF AND CONSTRAINTS AS RECEIVED
+--------------------------------------------------------------------------------
+Goal   : improve developability, preserve humanness, conserve the paratope so every
+         variant keeps the same epitope.
+Output : 40 manufacturable variants, all unique.
+Config : allowed_regions = all framework (FWH1-4, FWL1-4); no CDRs
+         ranking         = balanced
+         cross_pair      = no
+Limits : <= 15 mutations from the parent; every pair of outputs must differ by
+         >= 1 edit in VH AND >= 1 edit in VL.
+
+Interpretation decisions, recorded up front:
+ (a) The uniqueness rule is applied across all 41 rows, the parent included.
+     Consequence: every variant carries at least one VH mutation AND at least one
+     VL mutation, and all 41 VH and all 41 VL sequences are distinct. Verified
+     programmatically (ENTRY 8).
+ (b) "cross_pair: no" is read as: each variant is one coherent VH+VL package. The
+     panel is NOT a combinatorial VH x VL product, and no VH from one design is
+     re-paired with the VL of another.
+ (c) "mutations_from_original" is the TOTAL VH+VL Hamming distance from the parent.
+     The per-chain split is in ENTRY 7.
+ (d) "balanced" ranking is implemented as an explicit, auditable objective
+     (ENTRY 6) that trades measured developability gain against graded binding
+     risk, with a superlinear risk penalty because the brief makes binding
+     retention a hard requirement rather than a soft preference.
+ (e) CDRs are taken as the UNION of the Kabat, Chothia and AbM definitions. For a
+     de novo binder this is the conservative choice - it holds more residues
+     off-limits than any single scheme. It matters here: it removes Kabat H93 and
+     H94 from the editable set even though Kabat alone calls them framework
+     (ENTRY 3).
+
+--------------------------------------------------------------------------------
+ENTRY 2 - SEQUENCE ANNOTATION
+--------------------------------------------------------------------------------
+Numbering is LINEAR (1-based, per chain) in the region table and KABAT everywhere
+a mutation is named. The linear<->Kabat map was built by anchor alignment and
+spot-checked at 25 positions per chain.
+
+VH (120 aa)
+  FR-H1     1-25   EVQLVESGGGLVQPGGSLRLSCAAS
+  CDR-H1   26-35   QELAIIMEIH
+  FR-H2    36-49   WVRQAPGKGLEWVA
+  CDR-H2   50-66   RVMVNNTFKRYADSVKG
+  FR-H3    67-96   RFTISADTSKNTAYLQMNSLRAEDTAVYYC
+  CDR-H3   97-109  VLREYFYSDGIDD
+  FR-H4   110-120  WGQGTLVTVSS
+
+VL (107 aa, kappa)
+  FR-L1     1-23   DIQMTQSPSSLSASVGDRVTITC
+  CDR-L1   24-34   RASQDIGNWVA
+  FR-L2    35-49   WYQQKPGKAPKLLIY
+  CDR-L2   50-56   KVTFLYS
+  FR-L3    57-88   GVPSRFSGSRSGTDFTLTISSLQPEDFATYYC
+  CDR-L3   89-97   QSDRNYYYT
+  FR-L4    98-107  FGQGTKVEIK
+
+--------------------------------------------------------------------------------
+ENTRY 3 - GERMLINE REFERENCE DATA (fetched, not recalled)
+--------------------------------------------------------------------------------
+Germline sequences were NOT written from memory. They were downloaded in this
+session from IMGT/GENE-DB (program version 3.1.44, 09 October 2026), amino acid
+sequences with IMGT gaps:
+
+  https://www.imgt.org/genedb/GENElect?query=7.3+IGHV&species=Homo+sapiens   480 alleles
+  https://www.imgt.org/genedb/GENElect?query=7.3+IGKV&species=Homo+sapiens   141 alleles
+  https://www.imgt.org/genedb/GENElect?query=7.3+IGHJ&species=Homo+sapiens    10 alleles
+  https://www.imgt.org/genedb/GENElect?query=7.3+IGKJ&species=Homo+sapiens    10 alleles
+
+Restricting to functionality "F" and dropping orphons left 279 IGHV and 89 IGKV
+alleles. Each was converted from IMGT gapped numbering to Kabat by slicing at the
+IMGT FR/CDR boundaries, and the conversion was round-trip verified against
+IGHV3-23*04 and IGKV1-39*01. From these a per-Kabat-position residue frequency
+table was built. That table - not recollection - is the source of every
+"germline%" figure in ENTRY 5.
+
+GERMLINE ASSIGNMENT OF THE PARENT (framework only)
+  VH : IGHV3-23*04 + IGHJ4*02. Framework identity 95.0 % (76/80 positions).
+       FR-H1 and FR-H4 are exact germline matches.
+       Four non-germline framework positions:
+          Kabat H49  S -> A    (A is human, 25 % of IGHV alleles)
+          Kabat H71  R -> A    (A is human, 9 %)
+          Kabat H73  N -> T    (T is human, 42 % - in fact the modal residue)
+          Kabat H78  L -> A    (A is human, 23 %)
+  VL : IGKV1-39*01 + IGKJ1*01. Framework identity 98.8 % (79/80 positions).
+       FR-L1, FR-L2 and FR-L4 are exact germline matches.
+       One non-germline framework position:
+          Kabat L66  G -> R
+
+All four VH deviations and the one VL deviation sit in the Vernier zone
+(Foote & Winter 1992). That is the signature of a design algorithm adjusting the
+CDR-supporting shell to carry non-natural loops, not of random drift, and it is
+the reason "germlining the framework back" is not free here.
+
+*** KEY FINDING 1 ***
+Kabat L66 is Gly in 89 of 89 functional human IGKV alleles - 100 %. The parent's
+Arg at that position is the ONLY residue in either framework that is not observed
+at the equivalent position in any functional human germline V or J gene. It is
+therefore the single highest-value humanness correction available, and the only
+one that changes the molecule's human-germline-content metric at all. R66G is
+carried by 15 of the 40 variants, deliberately not all of them, because L66 is
+also a Vernier residue (see the risk note below).
+
+*** KEY FINDING 2 - and a limit on what I was allowed to fix ***
+Kabat H93 and H94 are framework under Kabat but CDR-H3 under Chothia/AbM, so the
+union definition of ENTRY 1(e) puts them off-limits. Measured against the human
+repertoire they look worse than anything in the framework proper:
+    Kabat H93  parent V : A 91 %, T 6 %, V 3 %
+    Kabat H94  parent L : R 81 %, K 11 %, T 4 %, H 3 %, A 1 %  - Leu 0 %
+H94 Leu is not found at that position in ANY of the 279 functional human IGHV
+alleles. Structurally this matters twice over: Kabat H94 is normally a basic
+residue (R/K, 92 % combined) that forms the salt bridge to Asp at Kabat H101 which
+pins the kinked base of CDR-H3 - and this molecule DOES carry Asp at H101
+("...IDD" before the FR4 Trp). The parent has the acceptor but has lost the donor,
+so the canonical H3 torso salt bridge cannot form. That is a plausible source of
+CDR-H3 flexibility, and plausibly a thermostability and conformational-homogeneity
+liability.
+
+I did NOT act on it. Restoring L94K would be a CDR-H3 edit under the brief's own
+allowed_regions rule, and H3 is the dominant paratope loop. It is recorded here as
+the single most interesting finding for a CDR-permitted follow-up round (ENTRY 9).
+
+--------------------------------------------------------------------------------
+ENTRY 4 - BASELINE DEVELOPABILITY PROFILE OF THE PARENT
+--------------------------------------------------------------------------------
+Liability motif set used identically for parent and variants:
+  N-glycosylation  N-X-[S/T], X != P                        (high)
+  deamidation      NG (high); NS, NT, NN, NH (moderate)
+  isomerisation    DG (high); DS, DT, DD, DH (moderate)
+  fragmentation    DP (moderate)
+  oxidation        every Met; Trp only when inside a CDR
+  unpaired cysteine
+NA and ND were deliberately EXCLUDED from the deamidation set: they are weak
+hotspots, and the human IGHV3-7 germline itself carries N-A at Kabat 73-74, so
+counting them would flag the germline as a liability. The counts in the CSV are
+counts of motif occurrences over the whole domain, framework included. They are a
+consistent relative yardstick, not an absolute risk score.
+
+VH, 13 motifs:
+  Kabat   motif       class                  sev       region   status
+  H32     M32         oxidation              MODERATE  CDR-H1   OFF-LIMITS (CDR)
+  H52     M52         oxidation              MODERATE  CDR-H2   OFF-LIMITS (CDR)
+  H53     N54-x-T56   N-glycosylation sequon HIGH      CDR-H2   OFF-LIMITS (CDR)
+  H53     NN54        deamidation            MODERATE  CDR-H2   OFF-LIMITS (CDR)
+  H54     NT55        deamidation            MODERATE  CDR-H2   OFF-LIMITS (CDR)
+  H61     DS62        isomerisation          MODERATE  CDR-H2   OFF-LIMITS (CDR)
+  H72     DT73        isomerisation          MODERATE  FR-H3    ADDRESSABLE (design-introduced; germline is D72-N73)
+  H76     NT77        deamidation            MODERATE  FR-H3    ADDRESSABLE
+  H82     M83         oxidation              MODERATE  FR-H3    ADDRESSABLE
+  H82A    NS84        deamidation            MODERATE  FR-H3    ADDRESSABLE
+  H86     DT90        isomerisation          MODERATE  FR-H3    not addressable (D86/T87 are 100%/97% germline-invariant)
+  H100A   DG105       isomerisation          HIGH      CDR-H3   OFF-LIMITS (CDR)
+  H101    DD108       isomerisation          MODERATE  CDR-H3   OFF-LIMITS (CDR)
+
+VL, 2 motifs:
+  Kabat   motif       class                  sev       region   status
+  L4      M4          oxidation              MODERATE  FR-L1    ADDRESSABLE
+  L32     W32         oxidation              MODERATE  CDR-L1   OFF-LIMITS (CDR)
+
+Physicochemical baseline:
+  pI(VH) 5.08    q(VH, pH 7.4) -1.98    q(VH, pH 5.5) -0.78
+  pI(VL) 9.58    q(VL, pH 7.4) +2.98    q(VL, pH 5.5) +3.19
+  pI(Fv) 8.79    q(Fv, pH 7.4) +1.00    GRAVY(Fv) -0.265
+  FvCSP (q_VH x q_VL at pH 5.5) = -2.50
+  Cys: 2 per domain, both canonical disulfides intact. No free thiol.
+  CDR GRAVY: H1 +0.73  H2 -0.67  H3 -0.54  L1 -0.44  L2 +0.59  L3 -2.27
+
+HONEST ASSESSMENT OF THE HEADROOM AVAILABLE
+The two worst chemical liabilities are both CDR-resident and therefore outside the
+allowed region:
+  - the N-glycosylation sequon N53-N54-T55 (Kabat) in CDR-H2, sitting inside the
+    "NNT" run which is simultaneously an NN and an NT deamidation hotspot. An
+    N-linked sequon in a CDR is the single worst finding in this molecule;
+  - D100a-G101a ("...SDG...") in CDR-H3, a high-severity isoAsp site.
+Add M32 (CDR-H1), M52 (CDR-H2), W32 (CDR-L1) and the DD at the CDR-H3 tip. A
+framework-only campaign CANNOT remove any of them, and this panel does not claim
+to. See ENTRY 9.
+
+A third CDR problem that no mutation can fix under this brief: CDR-H1 is
+"QELAIIMEIH", GRAVY +0.73. A strongly hydrophobic, aromatic-free, aliphatic CDR-H1
+is the classic driver of non-specific binding, HIC retention and self-association.
+
+What a framework-only campaign CAN do here, and what this panel actually does:
+ (i)  remove 4 of the 5 addressable framework liability motifs (the 5th, D86-T87,
+      is 100 %/97 % germline-invariant and was left alone);
+ (ii) fix FvCSP;
+ (iii) correct the one non-human framework residue (L66);
+ (iv) return Vernier positions to the IGHV3-23 germline where the risk is worth
+      taking, as a deliberately graded experiment.
+
+THE MOST ACTIONABLE FRAMEWORK-ACCESSIBLE PROBLEM IS FvCSP, AND IT IS A REAL ONE.
+FvCSP = -2.50. The two variable domains carry OPPOSITE net charges at pH 5.5
+(VH -0.78, VL +3.19). Sharma et al. (PNAS 2014) associate FvCSP below ~6.61,
+especially combined with high Fv hydrophobicity, with high-concentration viscosity
+and self-association. This molecule has both halves of that signature: a negative
+FvCSP and a strongly hydrophobic CDR-H1 that cannot be touched. Raising FvCSP is
+the one lever the brief leaves available against it.
+
+Note the direction of travel is the OPPOSITE of the usual developability advice.
+Fv net charge is only +1.0, so there is headroom to add positive charge to VH
+before approaching the high-positive-charge zone that Jain et al. (PNAS 2017)
+associate with poor PK and elevated non-specific binding. Pushing VH positive is
+also far more efficient than pulling VL negative, because VH is the chain sitting
+near zero. The panel therefore spans FvCSP from -2.50 to +13.45 and Fv net charge
+from -1.0 to +6.0 rather than driving every variant to one guessed optimum, so the
+screen can locate it.
+
+--------------------------------------------------------------------------------
+ENTRY 5 - MUTATION MENU
+--------------------------------------------------------------------------------
+Admission criteria, all five required:
+  1. framework only, under the union-CDR definition of ENTRY 1(e);
+  2. the substituted residue occurs at the equivalent KABAT position in a
+     functional human germline IGHV/IGKV/IGHJ/IGKJ gene, at the measured frequency
+     shown - so no non-human residue is introduced anywhere;
+  3. does not create a new liability motif (enforced automatically, ENTRY 8);
+  4. carries a stated developability or humanness rationale, or is an explicitly
+     labelled charge-neutral diversity knob;
+  5. risk weight assigned from Vernier-zone membership and burial, not from
+     wishful thinking.
+
+key    mutation   dq   germline%  risk_w  rationale
+-----  ---------  ---  ---------  ------  --------------------------------------------------------------
+h1     HQ13K      +1    63%       0.02    FR1 surface; K is the majority human residue; +1 to qVH (FvCSP)
+h2     HG16R      +1    14%       0.02    FR1 surface loop; +1 to qVH (FvCSP)
+h3     HQ81K      +1    23%       0.02    FR3 helix, solvent-exposed; +1 to qVH (FvCSP)
+h4     HV12K      +1    22%       0.03    FR1 strand, CH1-facing (absent in scFv); +1 to qVH
+h5     HE85A      +1    21%       0.03    FR3 exposed; removes a negative charge
+h6     HT77Q      +0    34%       0.02    REMOVES the N76-T77 deamidation motif
+h7     HN76S      +0    25%       0.03    REMOVES the N76-T77 deamidation motif (alternative to h6)
+h8     HN82AS     +0    46%       0.03    REMOVES the N82a-S82b deamidation motif; S is the majority residue
+h9     HM82L      +0    41%       0.04    REMOVES the framework Met oxidation site
+h10    HS17T      +0    35%       0.02    FR1 surface; neutral diversity
+h11    HS70T      +0    20%       0.03    FR3 surface; neutral diversity
+h12    HR83K      +0    11%       0.02    FR3 helix surface; charge-neutral diversity
+h13    HA84S      +0    17%       0.02    FR3 surface; neutral diversity
+h14    HR19K      +0    21%       0.02    FR1 surface; charge-neutral diversity
+hR1    HA49S      +0    23%       0.14    VERNIER; IGHV3-23 reversion (parent A is human, 25%)
+hR2    HA71R      +1    52%       0.20    VERNIER; IGHV3-23 reversion; restores VH3 Arg under CDR-H2; +1
+hR3a   HT73N      +0    37%       0.06    VERNIER; IGHV3-23 reversion; part of the DT-removal block
+hR3b   HS74A      +0    13%       0.02    IGHV3-7; blocks the N-S motif that hR3a would create
+hR4    HA78L      +0    41%       0.16    VERNIER; IGHV3-23 reversion; refills the VH core cavity
+l1     LM4L       +0    24%       0.07    VERNIER; REMOVES the framework Met oxidation site
+l2     LS10T      +0    21%       0.02    FR1 surface; neutral diversity
+l3     LD17E      +0    36%       0.02    FR1 surface; charge-neutral diversity
+l4     LT22S      +0    45%       0.02    FR1 surface; neutral diversity
+l5     LK45R      +0    22%       0.02    FR2 surface; charge-neutral diversity
+l6     LT74K      +1    24%       0.03    FR3 exposed loop; +1 to qVL
+l7     LS77R      +1    27%       0.03    FR3 exposed; +1 to qVL
+l8     LD70E      +0    18%       0.02    FR3; charge-neutral diversity
+l9     LP80A      +0    33%       0.03    FR3; neutral diversity
+l10    LK42Q      -1    43%       0.02    FR2 surface; -1 to qVL (spreads the panel's pI)
+l11    LS60D      -1    30%       0.03    FR3 loop; -1 to qVL (spreads the panel's pI)
+lR1    LR66G      -1   100%       0.12    VERNIER; the ONLY non-human framework residue in the Fv (G = 100%)
+
+FR4 J-segment swaps (whole-segment, so no non-human junction is created):
+hJ-J4  (none)                   dq +0  w 0.00  IGHJ4 (parent)
+hJ-J2  HQ105R                   dq +1  w 0.02  IGHJ2 FR4 (WGRGTLVTVSS)
+hJ-J6  HL108T                   dq +0  w 0.02  IGHJ6 FR4 (WGQGTTVTVSS)
+lJ-K1  (none)                   dq +0  w 0.00  IGKJ1 (parent)
+lJ-K2  LV104L                   dq +0  w 0.02  IGKJ2 FR4 (FGQGTKLEIK)
+lJ-K3  LQ100P,LE105D            dq +0  w 0.03  IGKJ3 FR4 (FGPGTKVDIK)
+lJ-K4  LQ100G                   dq +0  w 0.02  IGKJ4 FR4 (FGGGTKVEIK)
+lJ-K5  LK103R,LV104L            dq +0  w 0.03  IGKJ5 FR4 (FGQGTRLEIK)
+
+PAIRING RULE enforced in code: hR3a (T73N) is NEVER used without hR3b (S74A).
+Alone, T73N removes the D72-T73 isomerisation motif but creates an N73-S74
+deamidation motif in its place - a lateral move. Together they turn A-D-T-S-K into
+R/A-D-N-A-K, which is the IGHV3-7 germline sequence and carries no counted motif at
+all. This is one place where the panel ends up cleaner than the IGHV3-23 germline
+it is reverting towards, since IGHV3-23 itself has N-S there.
+
+REJECTED, recorded so the reasoning is not lost:
+  H E1Q         -> Gln is the MAJORITY human residue at Kabat H1 (67 % vs 32 % for
+                   Glu), so this would raise the germline score. Rejected anyway:
+                   N-terminal Gln cyclises to pyroglutamate far faster than
+                   N-terminal Glu, and that is charge heterogeneity in every batch.
+                   The parent's Glu1 is the better manufacturing choice and was
+                   kept. A germline metric would have got this one wrong.
+  H T73D        -> human-supported (6 %), adds -1, but turns A-D-T-S into A-D-D-S,
+                   creating BOTH a DD and a DS motif. Net liability increase.
+  H T77S        -> human-supported (15 %), but converts the existing N76-T77 into
+                   N76-S77, and NS deamidates faster than NT. A step backwards.
+  H M82 kept in 17 of 40 -> M82L is admitted but not forced: M82 is buried in the
+                   VH3 core, so its real oxidation risk is low and the substitution
+                   costs a germline-identity point. Spread across the panel instead.
+  H D86/T87     -> the remaining framework isomerisation motif. Asp86 is 100 % and
+                   Thr87 97 % conserved across functional human IGHV. Untouchable.
+  L S76N        -> would create an N76-S77 deamidation motif. Rejected.
+  IGHJ3 FR4     -> WGQGTMVTVSS is perfectly human but introduces a new Met.
+                   Rejected; the other three IGHJ FR4 variants were kept.
+  Kabat H26-H30 -> "QELAI" vs germline "GFTFS". Gly26 is near-invariant in human VH
+                   and reverting it would be a real humanness gain. Rejected: 26-30
+                   is Kabat-FR1 but Chothia/AbM CDR-H1, it is the structural base of
+                   the H1 loop, and all of 27/28/29/30 are Vernier. Paratope
+                   conservation is a hard constraint and wins.
+  Kabat H93/H94 -> see ENTRY 3, KEY FINDING 2. Excluded as CDR-H3 under the union
+                   definition despite being the most non-human positions in the
+                   molecule. This is the one place where the brief's own
+                   allowed_regions rule blocks the highest-value edit available.
+
+--------------------------------------------------------------------------------
+ENTRY 6 - PANEL DESIGN, SCORING AND THE BINDING-RISK MODEL
+--------------------------------------------------------------------------------
+BINDING RISK. Combined across mutations as independent perturbations,
+    risk = 1 - PRODUCT(1 - w_i)  +  0.01 * max(0, n_mut - 5)
+the second term a small penalty for cumulative perturbation of the fold. Bands:
+Low < 0.10 <= Low-Moderate < 0.25 <= Moderate < 0.45 <= Moderate-High < 0.65 <= High.
+Per-mutation weights w_i are the "risk_w" column of ENTRY 5: exposed non-Vernier
+framework 0.02-0.03, semi-buried 0.03-0.04, light-chain Vernier 0.07-0.12, buried
+heavy-chain Vernier 0.14-0.20.
+
+This is a transparent heuristic, NOT a validated predictor. It ranks the panel; it
+does not forecast an affinity. No structure of this complex was available in this
+session, so unlike a structure-guided campaign I could not measure distance to
+antigen. Every risk number here is derived from sequence-level Vernier/CDR
+annotation alone. That is a real weakness and is restated in ENTRY 9.
+
+BALANCED SCORE, stated in full so it can be audited or re-weighted:
+    score =  1.0 * (liability motifs removed, 0-5)
+           + 1.5 * (1 if the non-human L66 is corrected)
+           + 2.0 * clamp((FvCSP - FvCSP_parent) / (6.61 - FvCSP_parent), 0, 1)
+           - 3.0 * risk  -  4.0 * risk^2
+           - 0.5 * max(0, q(7.4) - 5.5)        [Jain high-positive-charge guard]
+           - 0.5 * max(0, 0.5 - q(7.4))        [near-neutral colloidal guard]
+The risk penalty is superlinear on purpose. Under a linear penalty the heavily
+germlined tier-C designs ranked at the top of the panel purely on gain count, which
+is the wrong answer when the brief says binding must be preserved. With the
+quadratic term a High-risk design has to be clearly better on developability before
+it outranks a Moderate-risk one.
+
+HARD FILTERS applied to every candidate before scoring:
+  - 0 CDR edits; >= 1 VH mutation and >= 1 VL mutation; total mutations <= 14;
+  - the variant's liability motif set must be a SUBSET of the parent's;
+  - Fv net charge at pH 7.4 within [-1.5, +6.5];
+  - at least one concrete gain: a liability removed, FvCSP up by >= 2.0, or L66 fixed.
+
+PANEL STRUCTURE. 8 ANCHOR DESIGNS were written by hand so the panel is guaranteed
+to contain the informative corners of the design space; the remaining 32 were drawn
+by seeded random sampling (seed 723586) and chosen by a greedy max-min procedure
+that maximises minimum pairwise edit distance subject to score. Reproducible.
+
+  TIER A  "conservative"       14 variants, 5-7 mutations, no buried VH Vernier
+                               reversion. Risk 0.12 - 0.24.
+  TIER B  "balanced"           14 variants, 7-11 mutations, at most one buried VH
+                               Vernier reversion. Risk 0.20 - 0.41.
+  TIER C  "germline-maximal"   12 variants, 6-14 mutations, at least one buried VH
+                               Vernier reversion. Risk 0.49 - 0.71. These are the
+                               deliberate probes, not the recommendations.
+
+HUMANNESS, two metrics, reported because they disagree and the disagreement is
+informative:
+  (1) fraction of framework positions carrying a residue observed at that Kabat
+      position in a functional human germline V or J gene.
+      Parent 99.4 % (159/160, the single failure being VL R66).
+      All 15 R66G variants: 100.0 %. All others: 99.4 %. No variant is worse than
+      the parent on this metric, because no non-human residue is ever introduced.
+  (2) framework identity to the NEAREST SINGLE germline (IGHV3-23*04 + IGHJ4*02;
+      IGKV1-39*01 + IGKJ1*01). Parent 95.0 % / 98.8 %. Panel 86.2-98.8 % /
+      90.0-100.0 %.
+Metric (2) falls below the parent for most variants. That is expected and is not
+hidden: substitutions such as Q13K, N82aS, M82L and T77Q take residues from other
+human IGHV genes onto an IGHV3-23 scaffold. The natural human repertoire looks
+exactly like this after somatic hypermutation, and metric (1) - which is the one
+that tracks whether a residue is human at all - never degrades. Readers who weight
+single-germline identity above all else should start from C12, which is the full
+germline reversion and the most germline member of the panel at 98.8 % / 100.0 %.
+
+--------------------------------------------------------------------------------
+ENTRY 7 - THE PANEL
+--------------------------------------------------------------------------------
+Ranked by the balanced score of ENTRY 6, best first. The CSV is written in this
+same order, with the parent as row 1.
+
+FRid_H / FRid_L = % framework identity to the nearest single human germline.
+q7.4 = Fv net charge at pH 7.4. FvCSP = q_VH x q_VL at pH 5.5.
+
+rank name                   tier nH nL liaH liaL FRid_H FRid_L    pI  q7.4  FvCSP  risk score
+----------------------------------------------------------------------------------------------------------------------
+   - IL3scFv_s723586_WT     par   0  0   13    2   95.0   98.8  8.79  +1.0  -2.50  0.00     -
+   1 IL3scFv_s723586_B01    B     6  2   10    1   87.5   98.8  9.30  +3.0  +4.85  0.33  5.71
+   2 IL3scFv_s723586_B02    B     6  4   10    1   90.0   93.8  9.47  +4.0  +5.05  0.32  4.28
+   3 IL3scFv_s723586_B03    B     6  4    9    1   90.0   96.2  5.76  -1.0  -0.93  0.40  4.24
+   4 IL3scFv_s723586_B04    B     6  4   11    1   90.0   96.2  9.29  +3.0  +3.88  0.39  4.13
+   5 IL3scFv_s723586_A01    A     5  1    9    1   91.2   97.5  8.79  +1.0  -2.50  0.23  4.11
+   6 IL3scFv_s723586_C01    C    10  3    9    1   92.5   97.5  9.30  +3.0  +4.85  0.71  4.00
+   7 IL3scFv_s723586_B05    B     6  5   11    2   87.5   95.0  9.44  +4.0  +7.07  0.37  3.84
+   8 IL3scFv_s723586_B06    B     7  3   10    2   86.2   95.0  9.56  +5.0  +9.29  0.29  3.80
+   9 IL3scFv_s723586_B07    B     6  5   10    1   90.0   92.5  9.32  +3.0  +3.80  0.36  3.78
+  10 IL3scFv_s723586_A02    A     4  3   11    1   90.0   95.0  9.46  +4.0  +5.10  0.23  3.77
+  11 IL3scFv_s723586_B08    B     7  4   11    2   88.8   96.2  9.46  +4.0  +6.99  0.40  3.67
+  12 IL3scFv_s723586_C02    C    10  4    9    2   87.5   93.8  9.47  +4.0  +7.18  0.49  3.59
+  13 IL3scFv_s723586_A03    A     4  3   11    1   90.0   95.0  9.31  +3.0  +3.90  0.24  3.47
+  14 IL3scFv_s723586_A04    A     5  2   11    1   88.8   96.2  9.32  +3.0  +3.71  0.23  3.47
+  15 IL3scFv_s723586_C03    C     9  5   11    1   86.2   95.0  9.44  +4.0  +7.17  0.58  3.44
+  16 IL3scFv_s723586_C04    C     8  6   10    2   87.5   93.8  9.46  +4.0  +7.07  0.58  3.41
+  17 IL3scFv_s723586_A05    A     6  1   11    2   87.5   97.5  9.46  +4.0  +7.16  0.17  3.38
+  18 IL3scFv_s723586_B09    B     7  4   10    2   88.8   93.8  9.46  +4.0  +5.15  0.31  3.38
+  19 IL3scFv_s723586_C05    C     9  5   11    1   86.2   95.0  9.56  +5.0  +9.40  0.59  3.36
+  20 IL3scFv_s723586_B10    B     7  4   10    2   88.8   96.2  8.78  +1.0  +0.47  0.40  3.32
+  21 IL3scFv_s723586_C06    C     9  5   10    1   88.8   92.5  9.45  +4.0  +6.90  0.53  3.32
+  22 IL3scFv_s723586_B11    B     7  4   10    2   88.8   96.2  8.77  +1.0  +0.48  0.40  3.28
+  23 IL3scFv_s723586_B12    B     7  4   11    1   86.2   96.2  8.79  +1.0  +0.47  0.41  3.28
+  24 IL3scFv_s723586_B13    B     5  5   11    1   88.8   92.5  9.45  +4.0  +4.83  0.31  3.27
+  25 IL3scFv_s723586_A06    A     4  3   12    1   90.0   95.0  9.46  +4.0  +6.82  0.20  3.26
+  26 IL3scFv_s723586_C07    C     9  5   10    1   86.2   92.5  9.57  +5.0  +9.20  0.54  3.25
+  27 IL3scFv_s723586_A07    A     6  1   11    2   90.0   97.5  9.47  +4.0  +6.90  0.20  3.22
+  28 IL3scFv_s723586_A08    A     5  2   12    1   88.8   96.2  9.46  +4.0  +7.07  0.20  3.22
+  29 IL3scFv_s723586_C08    C     7  7   10    1   91.2   90.0  9.49  +4.0  +7.16  0.55  3.16
+  30 IL3scFv_s723586_A09    A     4  3   12    1   90.0   95.0  9.47  +4.0  +6.90  0.22  3.14
+  31 IL3scFv_s723586_C09    C     9  5   10    1   86.2   92.5  9.45  +4.0  +4.92  0.50  3.13
+  32 IL3scFv_s723586_C10    C     7  7   11    1   88.8   92.5  9.31  +3.0  +4.68  0.56  3.13
+  33 IL3scFv_s723586_C11    C     8  6   11    1   87.5   93.8  9.29  +3.0  +4.00  0.55  3.07
+  34 IL3scFv_s723586_A10    A     5  2   11    2   88.8   96.2  9.45  +4.0  +5.15  0.20  2.94
+  35 IL3scFv_s723586_A11    A     4  2   11    2   90.0   96.2  9.30  +3.0  +3.88  0.13  2.93
+  36 IL3scFv_s723586_A12    A     4  3   11    2   90.0   95.0  9.31  +3.0  +3.88  0.17  2.78
+  37 IL3scFv_s723586_A13    A     4  3   12    1   90.0   95.0  9.44  +4.0  +5.10  0.23  2.77
+  38 IL3scFv_s723586_A14    A     3  2   10    2   91.2   96.2  8.79  +1.0  -2.50  0.12  2.57
+  39 IL3scFv_s723586_B14    B     5  2   13    1   88.8   96.2  9.66  +6.0 +13.45  0.20  1.97
+  40 IL3scFv_s723586_C12    C     5  1   12    2   98.8  100.0  8.79  +1.0  +0.47  0.54  0.36
+
+Mutations, Kabat numbering:
+
+name                   tier mutations (Kabat numbering)
+----------------------------------------------------------------------------------------------------------------------
+IL3scFv_s723586_B01    B    H: Q13K,G16R,Q81K,T77Q,N82AS,M82L   |   L: M4L,R66G
+                            ANCHOR: the balanced lead: full VH+VL Met/deamidation clearance, FvCSP above threshold, R66G humanness fix
+IL3scFv_s723586_B02    B    H: G16R,N76S,N82AS,T73N,S74A,Q105R   |   L: M4L,S77R,Q100P,E105D
+IL3scFv_s723586_B03    B    H: T77Q,N82AS,M82L,T73N,S74A,L108T   |   L: M4L,K42Q,R66G,Q100G
+                            ANCHOR: liability clearance at the ANIONIC end of the panel (pI/charge spread)
+IL3scFv_s723586_B04    B    H: R19K,Q81K,T77Q,T73N,S74A,Q105R   |   L: M4L,S10T,T74K,R66G
+IL3scFv_s723586_A01    A    H: T77Q,N82AS,M82L,T73N,S74A   |   L: M4L
+                            ANCHOR: MAXIMUM FRAMEWORK LIABILITY CLEARANCE: all 4 addressable VH motifs + the VL Met
+IL3scFv_s723586_C01    C    H: Q13K,Q81K,T77Q,N82AS,M82L,A49S,A71R,T73N,S74A,A78L   |   L: M4L,R66G,V104L
+                            ANCHOR: MAXIMAL DESIGN: full germlining + full liability clearance + FvCSP fix
+IL3scFv_s723586_B05    B    H: Q13K,A84S,Q81K,V12K,N76S,M82L   |   L: S10T,T74K,R66G,K103R,V104L
+IL3scFv_s723586_B06    B    H: Q13K,R19K,V12K,N76S,N82AS,M82L,Q105R   |   L: S77R,P80A,V104L
+IL3scFv_s723586_B07    B    H: Q81K,E85A,N76S,M82L,T73N,S74A   |   L: M4L,D17E,K45R,D70E,V104L
+IL3scFv_s723586_A02    A    H: V12K,T77Q,M82L,Q105R   |   L: M4L,K45R,T74K
+IL3scFv_s723586_B08    B    H: S17T,V12K,E85A,N76S,T73N,S74A,Q105R   |   L: S10T,D17E,S77R,R66G
+IL3scFv_s723586_C02    C    H: G16R,V12K,E85A,T77Q,N82AS,M82L,A49S,T73N,S74A,Q105R   |   L: K42Q,S10T,D17E,D70E
+IL3scFv_s723586_A03    A    H: G16R,V12K,N76S,N82AS   |   L: M4L,S60D,S77R
+IL3scFv_s723586_A04    A    H: G16R,E85A,N76S,M82L,L108T   |   L: M4L,S10T
+IL3scFv_s723586_C03    C    H: S17T,R83K,R19K,G16R,V12K,T77Q,N82AS,A71R,Q105R   |   L: M4L,D17E,T22S,R66G,V104L
+IL3scFv_s723586_C04    C    H: S17T,S70T,V12K,E85A,N76S,N82AS,M82L,A71R   |   L: D17E,K45R,T74K,D70E,R66G,V104L
+IL3scFv_s723586_A05    A    H: A84S,G16R,Q81K,T77Q,M82L,Q105R   |   L: D70E
+IL3scFv_s723586_B09    B    H: R83K,G16R,T77Q,M82L,T73N,S74A,Q105R   |   L: D17E,T74K,K103R,V104L
+IL3scFv_s723586_C05    C    H: Q13K,R19K,G16R,Q81K,V12K,N76S,N82AS,A71R,L108T   |   L: M4L,K45R,D70E,P80A,R66G
+IL3scFv_s723586_B10    B    H: Q13K,S70T,R19K,N76S,M82L,T73N,S74A   |   L: P80A,R66G,Q100P,E105D
+IL3scFv_s723586_C06    C    H: R19K,Q81K,E85A,N76S,M82L,T73N,S74A,A78L,Q105R   |   L: M4L,D70E,P80A,Q100P,E105D
+IL3scFv_s723586_B11    B    H: R83K,V12K,N76S,N82AS,T73N,S74A,L108T   |   L: S60D,T22S,T74K,R66G
+IL3scFv_s723586_B12    B    H: S17T,S70T,A84S,R19K,N82AS,M82L,Q105R   |   L: M4L,S10T,R66G,Q100G
+IL3scFv_s723586_B13    B    H: S17T,V12K,E85A,N76S,M82L   |   L: M4L,S10T,T74K,Q100P,E105D
+IL3scFv_s723586_A06    A    H: Q13K,E85A,T77Q,Q105R   |   L: M4L,Q100P,E105D
+IL3scFv_s723586_C07    C    H: S17T,A84S,Q81K,V12K,N76S,N82AS,M82L,A71R,L108T   |   L: M4L,S10T,S77R,Q100P,E105D
+IL3scFv_s723586_A07    A    H: Q81K,E85A,N76S,T73N,S74A,Q105R   |   L: K45R
+IL3scFv_s723586_A08    A    H: Q13K,R83K,G16R,N76S,Q105R   |   L: M4L,K45R
+IL3scFv_s723586_C08    C    H: G16R,N76S,N82AS,A71R,T73N,S74A,Q105R   |   L: M4L,K42Q,D17E,S77R,P80A,K103R,V104L
+IL3scFv_s723586_A09    A    H: G16R,E85A,N82AS,Q105R   |   L: M4L,K42Q,T74K
+IL3scFv_s723586_C09    C    H: R83K,A84S,R19K,E85A,T77Q,N82AS,M82L,A49S,Q105R   |   L: M4L,T22S,S77R,D70E,P80A
+IL3scFv_s723586_C10    C    H: R83K,G16R,V12K,E85A,T77Q,N82AS,A78L   |   L: M4L,S60D,K45R,S77R,R66G,Q100P,E105D
+IL3scFv_s723586_C11    C    H: Q13K,R19K,G16R,Q81K,N76S,M82L,A49S,Q105R   |   L: M4L,S60D,S10T,D17E,R66G,Q100G
+IL3scFv_s723586_A10    A    H: S17T,Q81K,V12K,N76S,M82L   |   L: S77R,D70E
+IL3scFv_s723586_A11    A    H: Q13K,Q81K,T77Q,N82AS   |   L: T22S,V104L
+                            ANCHOR: liability removal + first charge step (FvCSP probe, low risk)
+IL3scFv_s723586_A12    A    H: V12K,N76S,N82AS,Q105R   |   L: D17E,Q100P,E105D
+IL3scFv_s723586_A13    A    H: Q13K,S70T,Q81K,M82L   |   L: M4L,T74K,Q100G
+IL3scFv_s723586_A14    A    H: T77Q,N82AS,M82L   |   L: S10T,T22S
+                            ANCHOR: lowest-risk design that still clears framework liabilities: 3 VH motif removals, zero Vernier
+IL3scFv_s723586_B14    B    H: Q13K,G16R,Q81K,V12K,Q105R   |   L: M4L,T22S
+                            ANCHOR: MAXIMUM FvCSP: five framework positives on VH, no Vernier reversion
+IL3scFv_s723586_C12    C    H: A49S,A71R,T73N,S74A,A78L   |   L: R66G
+                            ANCHOR: FULL GERMLINE REVERSION: every framework position returned to IGHV3-23 / IGKV1-39. The Vernier stress test
+
+--------------------------------------------------------------------------------
+ENTRY 8 - VALIDATION (all automated, all PASS)
+--------------------------------------------------------------------------------
+ 1. chain lengths unchanged                        PASS
+    VH 120 aa, VL 107 aa in all 41 rows
+ 2. CDR integrity (paratope conserved)             PASS
+    0 edits inside the union Kabat/Chothia/AbM CDR definition, all 41 rows
+ 3. VH sequences unique                            PASS
+    41 distinct VH
+ 4. VL sequences unique                            PASS
+    41 distinct VL
+ 5. pairwise edit distance >=1 in BOTH chains      PASS
+    820 pairs; VH min 1 median 8 max 15; VL min 1 median 5 max 11
+ 6. mutations_from_original <= 15                  PASS
+    range 5-14 (cap 15)
+ 7. no new liability motif anywhere                PASS
+    every variant's motif set is a subset of the parent's
+ 8. cysteine pairing intact                        PASS
+    2 Cys per domain, both canonical disulfides, all 41 rows
+ 9. every substitution is human-germline-observed  PASS
+    all 32 menu entries + 7 J-segment swaps verified against IMGT/GENE-DB in this session
+10. wild-type residue asserted before every edit   PASS
+    menu.apply() asserts the expected parent residue at each position before substituting
+11. every variant delivers a developability gain   PASS
+    liability removal, FvCSP gain or the L66 humanness correction
+
+--------------------------------------------------------------------------------
+ENTRY 9 - RESULTS, LIMITATIONS, AND WHAT I WOULD DO NEXT
+--------------------------------------------------------------------------------
+WHAT WAS ACHIEVED
+  - Framework liability motifs. All four addressable framework motifs were
+    targeted: D72-T73 isomerisation (design-introduced), N76-T77 deamidation,
+    N82a-S82b deamidation, M82 oxidation in VH, plus M4 oxidation in VL.
+    39 of 40 variants reduce liabilities_H below the parent's 13; 4 variants reach
+    9, the floor achievable without touching a CDR. 25 of 40 reduce liabilities_L
+    from 2 to 1. No variant anywhere in the panel gains a motif the parent did not
+    already have.
+  - FvCSP. Raised above the parent's -2.50 in 38 of 40 variants; 16 of 40 clear
+    the ~6.61 low-viscosity threshold, the best reaching +13.45. The two that do
+    not move it (A01, A14) are charge-neutral by construction and earn their place
+    on liability clearance alone. The panel spans FvCSP
+    -2.50 to +13.45, Fv net charge -1.0 to +6.0 and Fv pI 5.76 to 9.66, on purpose,
+    so the screen can find the optimum rather than inherit my guess.
+  - Humanness. No non-human residue is introduced anywhere: 100 % of framework
+    positions in all 40 variants carry a residue observed at that Kabat position in
+    a functional human germline, measured against IMGT data fetched in this
+    session. 15 variants additionally correct VL R66, the parent's one non-human
+    framework residue, taking the Fv to 100 % human framework content.
+  - Paratope. Zero CDR edits in all 40 variants under the union Kabat/Chothia/AbM
+    definition, which also holds the Kabat H93/H94 H3-torso positions off-limits.
+  - Diversity. 41 distinct VH and 41 distinct VL; all 820 pairs differ by >= 1 edit
+    in BOTH chains (VH min 1, median 8, max 15; VL min 1, median 5, max 11).
+    Mutation load 5-14, inside the cap of 15.
+
+LIMITATIONS - READ BEFORE USING THIS PANEL
+  1. THE BIG LIABILITIES WERE NOT TOUCHED, because the brief forbids CDR edits. The
+     CDR-H2 N-glycosylation sequon, the CDR-H2 NN/NT cluster, the CDR-H3 DG isoAsp
+     site, M32, M52, W32 and the hydrophobic CDR-H1 are present and unchanged in
+     every one of the 40 variants. The sequon and the DG are the two highest-risk
+     motifs in the molecule. A framework-only campaign cannot fix them.
+  2. NO STRUCTURE WAS AVAILABLE. Unlike a structure-guided campaign I could not
+     measure any mutated position's distance to IL-3. Binding risk here rests
+     entirely on sequence-level Vernier/CDR annotation. If a model or a structure of
+     this complex exists, re-score the menu against it before synthesis - a
+     framework residue that turns out to contact antigen would invalidate the risk
+     column for the designs that carry it. This is exactly what caught out a
+     previous framework-only campaign in this lab, where a Vernier framework
+     residue proved to be a genuine antigen contact.
+  3. BINDING WAS NOT MEASURED OR SIMULATED. "binding_risk" is a heuristic ranking,
+     not a prediction of affinity. The claim that is solid is the negative one: no
+     CDR residue, and no residue in the union CDR definition, was changed anywhere.
+  4. THERMOSTABILITY AND AGGREGATION WERE NOT COMPUTED. No FoldX, Rosetta,
+     Aggrescan, SAP or TAP was available in this environment. The claims that A71R
+     and A78L are stabilising rest on them being the majority human residues at
+     buried positions where the parent carries a smaller side chain - an argument,
+     not a measurement. pI, net charge and FvCSP are computed from sequence with
+     EMBOSS pKa values and ignore structural pKa shifts.
+  5. GERMLINE FREQUENCIES ARE ALLELE FREQUENCIES, not repertoire frequencies. A
+     residue present in 14 % of IGHV alleles is not necessarily present in 14 % of
+     expressed human antibodies. For a formal immunogenicity read-out, score the
+     panel with an OASis/T20-style repertoire method; the 9-mer content of
+     mixed-germline framework was not evaluated here. The J-segment swaps were
+     applied as whole segments specifically to avoid creating non-human junctions.
+  6. B03 sits at pI 5.76, which is close to typical formulation pH 5.5-6.0. It is
+     the deliberate anionic probe of the charge axis, not a formulation candidate.
+  7. The scFv linker was not examined or optimised - it was outside the brief, and
+     no linker was provided in the input.
+
+RECOMMENDED NEXT STEPS
+  1. Express and screen. A first tranche of 6 that spans the design space without
+     spending the whole budget on high-risk designs:
+       A14  minimal, lowest risk in the panel (0.12), 3 liability removals - the
+            control that says whether ANY framework edit is tolerated;
+       A01  maximum framework liability clearance at tier-A risk (liabilities 9/1);
+       B01  the balanced lead: 4 of the 5 addressable motifs removed, FvCSP +4.85,
+            L66 corrected;
+       B14  maximum FvCSP (+13.45) with no VH Vernier reversion - isolates the
+            charge axis from the Vernier axis;
+       B03  the anionic extreme, FvCSP -0.93, pI 5.76 - the other end of the charge
+            axis, and it also reaches full liability clearance (9/1);
+       C12  full germline reversion, 98.8 %/100 % identity - the Vernier stress test.
+  2. Read out IL-3 binding first. The single question that decides round 2 is
+     whether the buried VH Vernier reversions (A49S, A71R, A78L) are tolerated:
+     compare C12 and the tier-C designs against A14/B14, which touch no VH Vernier
+     position. If they are tolerated, the germlined frameworks become the preferred
+     scaffold and tier C is the shortlist. If they are not, tiers A and B stand and
+     the Vernier shell is load-bearing - which would itself be a useful result about
+     AbMPNN framework designs.
+  3. Then measure what this panel is actually aimed at: viscosity or self-
+     association at >= 100 mg/mL, AC-SINS, HIC retention and DSF/nanoDSF Tm. FvCSP
+     is a proxy; the point of spanning it from -2.5 to +13.5 is to find out whether
+     the proxy predicts anything for THIS molecule.
+  4. OPEN A CDR-PERMITTED ROUND. This is the recommendation that matters most. The
+     framework was already 95-99 % germline and nearly clean; the molecule's real
+     problems are all in the CDRs and in the H3 torso. A round with a small,
+     structure-guided CDR budget should target, in priority order:
+       (i)   the CDR-H2 N-glycosylation sequon N53-N54-T55. Removing the sequon
+             (e.g. T55 -> Ala/Val, or N53 -> Gln) also breaks the NN/NT deamidation
+             pair. Three liabilities, one edit, and it is the only one that risks an
+             actual glycan on a CDR.
+       (ii)  CDR-H3 D100a-G101a. G101a -> Ala, or D100a -> Glu, removes the
+             high-severity isoAsp site.
+       (iii) Kabat H94 L -> Lys or Arg (ENTRY 3, KEY FINDING 2). Zero of 279
+             functional human IGHV alleles carry Leu there, 92 % carry R or K, and
+             Asp101 is present and unpaired. This single edit would restore the
+             canonical CDR-H3 torso salt bridge and is simultaneously the largest
+             humanness gain and a likely rigidification of the dominant paratope
+             loop. It needs a structure or a binding assay behind it, which is
+             precisely why it belongs in a CDR round and not in this one.
+       (iv)  M52 (CDR-H2) and the aliphatic CDR-H1 patch, if the HIC and AC-SINS
+             data say they matter.
+  5. Re-verify before synthesis. The germline support column is reproducible from
+     the IMGT URLs in ENTRY 3, and the whole panel regenerates deterministically
+     from seed 723586.
+
+================================================================================
+END OF NOTEBOOK
+================================================================================
