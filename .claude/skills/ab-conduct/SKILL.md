@@ -112,6 +112,15 @@ Tool backends are Python functions in `claude_agent.py`. Always use the project 
 cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import execute_<tool_name>; import json; print(json.dumps(execute_<tool_name>(...), indent=2))"
 ```
 
+## Offer a Report With a Final Candidate Set
+
+Whenever you hand the user the candidates they asked for, ask whether they want
+the HTML report built from them — the candidate page, the TAP patch map, or
+neither. Offer it with `AskUserQuestion` and render only what they pick;
+`ab-visualize` has the commands, and `ab-diversity-select` has the wording.
+A results CSV is not a thing anyone reads, and a report nobody asked for is a
+file nobody opens.
+
 ## Ask Before You Edit a Sequence
 
 Any change to a sequence that did not come out of a tool needs the user's approval first — one you would type yourself, or a mutation a tool made that you would revert. Show the change, say why, and ask. Being right is not permission.
