@@ -219,6 +219,12 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   // ground stays grey so anything coloured is a residue TAP actually scored.
   var HYDRO = ["#f0d9a8", "#e8b45c", "#dd8c2a", "#c35f17", "#9e3310"];
   var GROUND = "#9aa6a0", POS = "#2563d4", NEG = "#cf3620", CDRC = "#12a08c";
+  // Heavy and light get two shades of the unscored ground rather than two
+  // colours: you need to see where one chain ends, and that is all. Anything
+  // with more contrast would compete with the patches, which are the point of
+  // the page. K is a light chain too.
+  var GROUND_BY = { H: "#9aa6a0", L: "#aaa59b", K: "#aaa59b" };
+  var groundOf = function (ch) { return GROUND_BY[ch] || GROUND; };
   var MARK = "#ffffff";                  // the picked residue, on top of all of it
 
   // Current antibody and the things derived from it. One viewer serves every
@@ -460,7 +466,9 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       claimed.push(parseInt(parts[1], 10));
     });
     var translucent = surface && on("cdr");
-    viewer.setStyle({}, { cartoon: { color: GROUND } });
+    AB.chains.forEach(function (ch) {
+      viewer.setStyle({ chain: ch }, { cartoon: { color: groundOf(ch) } });
+    });
     if (on("cdr")) {
       var cdrBy = {};
       CDR.forEach(function (r) {
@@ -475,9 +483,14 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     if (surface) {
       // The ground surface covers only what no layer claimed, so a coloured
       // patch is never drawn underneath an opaque grey shell.
-      viewer.addSurface($3Dmol.SurfaceType.VDW,
-        { opacity: translucent ? 0.55 : 0.9, color: GROUND },
-        claimed.length ? { resi: claimed, invert: true } : {});
+      // One ground surface per chain, so the two read apart. `not` rather than
+      // `invert`: invert flips the whole selection, chain included, which
+      // would paint each chain's shade over the other one.
+      AB.chains.forEach(function (ch) {
+        viewer.addSurface($3Dmol.SurfaceType.VDW,
+          { opacity: translucent ? 0.55 : 0.9, color: groundOf(ch) },
+          claimed.length ? { chain: ch, not: { resi: claimed } } : { chain: ch });
+      });
       Object.keys(by).forEach(function (color) {
         Object.keys(by[color]).forEach(function (ch) {
           viewer.addSurface($3Dmol.SurfaceType.VDW,
@@ -516,7 +529,9 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     if (on("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
     if (on("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
     if (on("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
-    bits.push('<span><i style="background:' + GROUND + '"></i>not scored</span>');
+    bits.push('<span>' + AB.chains.map(function (ch) {
+      return '<i style="background:' + groundOf(ch) + '"></i>' + ch;
+    }).join("") + "&nbsp;not scored</span>");
     if (picked) bits.push('<span><i style="background:' + MARK +
       ';outline:1px solid var(--line)"></i>picked residue</span>');
     if (!claimed.length && !on("cdr")) bits = ["<span>No layer selected.</span>"];
