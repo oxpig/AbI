@@ -90,6 +90,11 @@ collecting (per the CLAUDE.md "surface non-trivial parameters" rule).
    always the nearest thing to the parental; the family sets deliberately move
    further away, for breadth. Anyone who wants that will say so.
 
+   Record it as `vgene_breadth`: `"default"`, `"standard"`, `"max"`, or the
+   named families in `vgene_families`. `ab-opt-humanize` reads exactly these,
+   and `"default"` means it runs the auto-selected gene and stops — so the
+   token has to match.
+
 ### Call 2 — constraints & tools
 
 5. **Mutation budget vs parental** (header `Mut budget`, single) — "Cap on

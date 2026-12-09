@@ -70,7 +70,16 @@ asks otherwise: a pair whose CNN_P clears the bar can still hide one weak chain.
 4. **Prefer the candidate closest to the parental** (fewest mutations vs
    parental) among those that clear it.
 
-**Framework diversity — use multiple therapeutic V-gene families:**
+**Framework diversity — as far as `intake_config["vgene_breadth"]` asked.**
+Intake asks which framework humanisation should aim at, so honour the answer
+rather than sweeping regardless:
+
+- **`"default"`** — run step 1 and stop. The user asked for the nearest
+  V-gene; the family runs would hand back a pool they declined.
+- **`"standard"`** — steps 1-3, the therapeutic set below.
+- **`"max"`** — steps 1-3 across every viable family.
+- **named families** — steps 1-3, restricted to the ones named.
+
 1. Run `humatch_humanise` with default settings (auto-selected V-gene)
 2. Re-run with explicit `target_gene_H`/`target_gene_L` for additional families:
    - Heavy: **hv1, hv3, hv4** (IGHV3 most frequent in therapeutics, then IGHV1, IGHV4; Jayaram et al. 2021 PNAS)
