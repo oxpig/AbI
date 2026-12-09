@@ -463,7 +463,11 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     showReadout();
     draw();                              // draw() rebuilds the strip too
     if (picked && viewer) {
-      viewer.zoomTo({ chain: picked.c, resi: [parseInt(picked.i, 10)] }, 600);
+      // Fit the residue plus everything within 12 A of it, not the residue
+      // alone: fitting one side chain fills the frame with it and you lose
+      // the patch it belongs to, which is the whole reason for looking.
+      viewer.zoomTo({ chain: picked.c, resi: [parseInt(picked.i, 10)],
+                      expand: 12 }, 600);
     } else if (viewer) {
       viewer.zoomTo({}, 600);
     }
