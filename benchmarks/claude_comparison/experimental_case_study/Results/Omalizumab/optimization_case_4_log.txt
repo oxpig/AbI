@@ -1,0 +1,416 @@
+====================================================================================================
+OPTIMIZATION LOG  --  CASE 4
+Therapeutic optimisation of a murine Fv: humanisation + developability + diversity panel
+Date: 2026-11-24      Analyst: Claude (Claude Code)      case_id = 4
+Deliverable: results_case_4.csv (1 parental row + 40 engineered variants)
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+0.  HEADLINE  --  READ THIS FIRST
+----------------------------------------------------------------------------------------------------
+
+Goals 1 and 3 are met in full: all 40 variants are fully humanised (every framework
+residue is a residue observed in the human germline repertoire at that position), and
+the panel splits 20 'close-to-original' / 20 'diverse' exactly as specified.
+
+Goal 2 ('no developability issues for all 40 sequences') is NOT fully achievable under
+the diversity configuration supplied, and I have not pretended otherwise. The parental
+antibody carries three high-risk sequence liabilities and ALL THREE SIT INSIDE CDRs:
+
+    CDR-H2  S-I-T-Y-[DG]-S-S-N-Y-N-P-S-L-K-N      Asp-Gly isomerisation hotspot
+    CDR-L1  K-A-S-Q-S-V-D-Y-[DG]-[DS]-Y-M-N       Asp-Gly isomerisation hotspot
+    CDR-L3  Q-Q-S-H-E-[DP]-Y-T                    Asp-Pro acid-labile clip site
+
+The config states allowed_regions = all framework, no CDRs, and the close-to-original
+rule states CDRs untouched. Those three motifs are therefore out of bounds by
+construction and are carried, unchanged, by every one of the 40 outputs. This is
+reported honestly in liabilities_H (=1) and liabilities_L (=2) on every row rather
+than being hidden by a narrower liability definition.
+
+What I DID achieve on developability: the engineered FRAMEWORKS are completely clean.
+Zero high-risk motifs were introduced anywhere in FWH1-4 / FWL1-4 in any of the 40
+designs, and humanisation actively REMOVED two parental framework liabilities (see 4).
+Framework liability count for all 40 designs = 0 / 0.
+
+If the no-CDR constraint can be relaxed, section 11 gives the three CDR repair edits
+I would test; they are the only route to a liability-free molecule.
+
+----------------------------------------------------------------------------------------------------
+1.  INPUT AND DOMAIN ANNOTATION
+----------------------------------------------------------------------------------------------------
+
+Tooling check: ANARCI and abnumber are not installed in this environment, so numbering
+was done by direct alignment against germline references held in the analysis script
+(/tmp scratchpad, design.py). Kabat CDR definitions were used throughout, because the
+'CDRs untouched' constraint is only well defined against a stated scheme and Kabat is
+the conservative (widest) choice for H1/H2.
+
+Parental VH, 121 aa.  Parental VL, 111 aa.  Both are intact V domains: canonical
+cysteines present and paired (H22/H96, L23/L88), complete J-region FR4 on both chains,
+no non-standard characters, no internal truncation.
+
+  region   len   parental
+  FWH1      30   DVQLQESGPGLVKPSQSLSLACSVTGYSIT
+  CDRH1      6   SGYSWN
+  FWH2      14   WIRQFPGNKLEWMG
+  CDRH2     16   SITYDGSSNYNPSLKN
+  FWH3      32   RISVTRDTSQNQFFLKLNSATAEDTATYYCAR
+  CDRH3     12   GSHYFGHWHFAV
+  FWH4      11   WGAGTTVTVSS
+
+  FWL1      23   DIQLTQSPASLAVSLGQRATISC
+  CDRL1     15   KASQSVDYDGDSYMN
+  FWL2      15   WYQQKPGQPPILLIY
+  CDRL2      7   AASYLGS
+  FWL3      32   EIPARFSGSGSGTDFTLNIHPVEEEDAATFYC
+  CDRL3      9   QQSHEDPYT
+  FWL4      10   FGAGTKLEIK
+
+Origin: both chains are murine. Framework identity to the nearest human germline is
+71.3% (VH) and 76.2% (VL) -- far below the ~85% that would suggest an already-chimeric
+or partially humanised construct. Humanisation is genuinely required; the parental is
+an immunogenicity (ADA) risk as supplied.
+
+----------------------------------------------------------------------------------------------------
+2.  ACCEPTOR FRAMEWORK SELECTION
+----------------------------------------------------------------------------------------------------
+
+Heavy chain -> IGHV4-59*01 + IGHJ4*02.
+  The parental FWH1 'DVQLQESGPGLVKPSQSLSLACSVT' is a near-exact homologue of the human
+  VH4 FWH1 'QVQLQESGPGLVKPSETLSLTCTVS'; FWH3 and FWH4 align 1:1 with no indels. The
+  parental is a classic murine VH2/VH4-type chain and IGHV4-59 is its direct human
+  structural counterpart, so this is a homology-matched (not merely best-scoring) graft.
+  Rejected: IGHV4-34*01. Its FWH1 carries the AVY/QW hydrophobic motif that is causally
+  linked to polyreactivity and autoreactivity; it is a poor choice for a therapeutic and
+  was excluded from the acceptor set and from the diversification pool.
+
+Light chain -> IGKV4-1*01 + IGKJ2*01.
+  CDR-L1 is 15 residues (long), which rules out the IGKV1/IGKV3 families on loop-length
+  grounds. FWL1 'DIQLTQSPASLAVSLGQRATISC' vs IGKV4-1 'DIVMTQSPDSLAVSLGERATINC' is a very
+  close match, and -- critically -- EVERY light-chain Vernier position (L2, L4, L36, L46,
+  L47, L49, L64, L66, L68, L69, L71, L98) is already identical between the parental and
+  IGKV4-1 except L4 (Leu->Met). The light chain graft is therefore structurally almost
+  free; essentially all of the binding risk in this programme sits on the heavy chain.
+  Parental FR4 'FGAGTKLEIK' maps to IGKJ2 'FGQGTKLEIK' (single difference).
+
+Straight CDR graft (reference scaffold 'hu0', not itself an output row):
+  VH  QVQLQESGPGLVKPSETLSLTCTVSGGSISSGYSWNWIRQPPGKGLEWIGSITYDGSSNYNPSLKNRVTISVDTSKNQFSLKLSSVTAADTAVYYCARGSHYFGHWHFAVWGQGTLVTVSS
+  VL  DIVMTQSPDSLAVSLGERATINCKASQSVDYDGDSYMNWYQQKPGQPPKLLIYAASYLGSGVPDRFSGSGSGTDFTLTISSLQAEDVAVYYCQQSHEDPYTFGQGTKLEIK
+  Framework identity to acceptor: 100.0% (VH) / 100.0% (VL). Fv pI 5.36 (parental 5.09).
+
+----------------------------------------------------------------------------------------------------
+3.  HUMANNESS RULE APPLIED TO EVERY EDIT  (goal 1)
+----------------------------------------------------------------------------------------------------
+
+'Fully humanised' was enforced mechanically, not by eye. A panel of human germline
+framework sequences was assembled (14 IGHV, 8 IGHV-FR2, 9 IGHV-FR3, 4 IGHJ, 7 IGKV,
+4 IGKV-FR2, 6 IGKV-FR3, 5 IGKJ). An edit was admitted ONLY if the proposed residue is
+observed in at least one human germline gene at that same aligned position. The script
+re-asserts this residue-by-residue over all 8 framework regions of all 40 finals and
+aborts on any violation. All 40 passed.
+
+This matters because the usual humanisation shortcut -- back-mutating a Vernier residue
+to the murine residue -- can reintroduce non-human sequence. Here every back-mutation
+used is simultaneously (a) the parental residue and (b) a bona fide human germline
+residue at that position, so binding is rescued without spending humanness.
+
+Levers REJECTED by this rule (parental residue has no human germline precedent at that
+position, so it was NOT used anywhere in the panel):
+  H1  Asp   no human IGHV begins with Asp                -> Gln1 retained
+  H21 Ala                                                -> Thr21 retained
+  H23 Ser                                                -> Thr23 retained
+  H25 Thr  (Ser25 is invariant in human IGHV)            -> Ser25 retained
+  H40 Phe / H43 Asn / H44 Lys                            -> human FWH2 retained
+  H68 Ser / H75 Gln / H79 Phe / H82c Ala                 -> human FWH3 retained
+  H69 Val  <-- NOTE: a true Vernier position. Ile69 (human) is kept in all 40. The
+            Ile->Val difference is conservative and sub-A in side-chain volume, but it
+            is a real unrestored Vernier contact and is priced into binding_risk
+            (+3 on every variant, including the safest).
+  L9  Ala / L45 Ile / L60 Ala / L76 His / L77 Pro / L80 Glu / L83 Ala / L86 Phe
+  L74 Asn  <-- rejected twice over: not human here, AND it would create a new Asn
+            deamidation motif. Good riddance.
+  H75 Ser  <-- rejected mid-run; the panel allows only Lys/Thr at H75. Replaced with
+            H75T (Thr, IGHV1/IGHV5/IGHV7 germline) in the diverse set.
+  H77 Thr  <-- human-legal but rejected on developability: N76-T77 creates an 'NT'
+            deamidation motif. Dropped.
+
+----------------------------------------------------------------------------------------------------
+4.  DEVELOPABILITY SCAN  (goal 2)
+----------------------------------------------------------------------------------------------------
+
+Motifs screened, per chain, position-annotated by region:
+  HIGH risk (counted in liabilities_H / liabilities_L):
+    N-{not P}-[S/T]  N-glycosylation sequon
+    NG               Asn-Gly deamidation hotspot
+    DG               Asp-Gly isomerisation hotspot
+    DP               acid-labile Asp-Pro clip
+    unpaired cysteine
+  MODERATE (monitored, reported here, not counted): NS NT NN NH ND DS DD DT NA SN
+  Also computed: isoelectric point and net charge at pH 7.4, GRAVY hydropathy.
+
+PARENTAL, high risk:
+  VH  DG at 55   CDR-H2     isomerisation
+  VL  DG at 32   CDR-L1     isomerisation
+  VL  DP at 98   CDR-L3     acid-labile clip
+  -> liabilities_H = 1, liabilities_L = 2
+PARENTAL, moderate:
+  VH  SN 58 (CDR-H2), DT 73 (FWH3), NS 84 (FWH3), DT 90 (FWH3)
+  VL  DS 34 (CDR-L1)
+No N-glycosylation sequons anywhere (CDR-H2 'N-P-S' is NOT a sequon: proline at X).
+No unpaired cysteines. Both chains have exactly two cysteines.
+
+WHAT HUMANISATION FIXED (framework, for free):
+  - FWH3 'LNSATAED' -> 'LSSVTAAD' : removes the NS deamidation motif at H82a.
+    I deliberately declined the H82a Ser->Asn back-mutation that would have restored it,
+    even though IGHV6-1 makes Asn82a human-legal. Humanness was not worth a new hotspot.
+  - FWL3 'HPVEEEDAA' -> 'SSLQAEDVA' : removes the parental EEED acidic patch, a
+    charge-patch / viscosity and self-association liability.
+  - FWL1 N22 -> optionally Ser (lever L22S) removes one more deamidation-prone Asn.
+
+WHAT HUMANISATION COULD NOT FIX: the three CDR motifs above. They are untouchable under
+allowed_regions = framework-only. Every one of the 40 outputs therefore reports
+liabilities_H = 1 and liabilities_L = 2. These columns are constant by necessity, not by
+oversight.
+
+FRAMEWORK LIABILITY COUNT FOR ALL 40 DESIGNS: 0 high-risk motifs in FWH1-4 and FWL1-4.
+The only moderate framework motifs present across the whole panel are DT in FWH1/FWH3
+and DS in FWL1 -- all three are germline-encoded in human IGHV/IGKV (the 'ADTAVYYC'
+motif is in essentially every human VH), so they are accepted as repertoire-normal.
+
+BIOPHYSICS across the 40:
+  Fv pI        4.80 - 7.07   (parental 5.09, straight graft 5.36)
+  net charge   -6.50 .. -0.51 e at pH 7.4
+  GRAVY (VH)   -0.388 .. -0.193 ; all negative, no hydrophobicity flag
+  As whole IgG1 the constant domains dominate and these map to roughly pI 6.5-8.5, i.e.
+  inside the preferred therapeutic window. The acidic tail of the panel (HU4-DIV-10,
+  Fv pI 4.80, q -6.5; HU4-DIV-17, pI 5.06) is the one thing I would watch in a real
+  programme -- low pI tracks with faster clearance -- so those two are flagged here
+  rather than silently shipped.
+
+ONE STRUCTURAL CAVEAT I AM NOT HIDING: CDR-H3 is 'GSHYFGHWHFAV' -- three histidines plus
+Trp and two Phe in twelve residues. That is an unusually aromatic, pH-sensitive paratope
+and is a plausible self-association / pH-dependent-binding risk in its own right. It is
+a CDR, so it is out of scope here, but it should be on the developability radar.
+
+----------------------------------------------------------------------------------------------------
+5.  BINDING-RISK MODEL  (the binding_risk column)
+----------------------------------------------------------------------------------------------------
+
+binding_risk is reported as 'score (band) | note'. Score is a transparent additive
+penalty, not an ML prediction, and should be read as a RANKING aid only:
+
+  base graft risk                                      +8
+  H69 Ile (no human Val available, always unrestored)  +3
+  Vernier / canonical position left at human germline:
+      H71 not Arg   +16   (dominant CDR-H2 conformational determinant)
+      H27 not Tyr   +14   (Chothia CDR-H1 loop residue 26-32)
+      H30 not Thr   +8    (Vernier, CDR-H1 base)
+      H48 not Met   +7    (Vernier, packs under CDR-H2)
+      H67 not Ile   +5    (Vernier)
+      L4  not Leu   +7    (the only light-chain Vernier difference)
+      L22 not Ser   +3    (FWL1/CDR-L1 junction)
+  each explore-mode (non-parental) framework edit:
+      at a Vernier-adjacent position                   +6
+      within 3 residues of a CDR boundary              +3
+      elsewhere on the surface                         +1
+  non-IGHJ4 / non-IGKJ2 FR4 swap                       +1 each
+
+  bands: <28 low | 28-44 moderate | 45-64 elevated | >=65 high
+
+Note the deliberate asymmetry: H71 and H27 carry the largest weights because the murine
+Arg71 is the classic CDR-H2 canonical-class residue for this VH family, and residue 27
+is inside the Chothia H1 loop even though Kabat calls it framework. A graft that leaves
+both at germline is the single most common cause of a dead humanised antibody, so the
+model prices that accordingly.
+
+----------------------------------------------------------------------------------------------------
+6.  'CLOSE-TO-ORIGINAL' SET  (20 variants, HU4-CLS-01..20, balanced ranking)
+----------------------------------------------------------------------------------------------------
+
+Rule applied: framework-only edits, CDRs untouched, STRICTLY FEWER THAN 10 total edits
+from the humanised graft (VH + VL combined). Achieved range: 2 - 8 edits. Verified by
+assertion for every row.
+
+Edit pool (all are simultaneously parental residues AND human germline residues):
+  VH  H27Y  H30T  H48M  H67I  H70T  H71R  H85E  H89T
+  VL  L3Q   L4L   L17Q  L22S  L58I  L78V  L79E  L85T
+
+Construction: a systematic Vernier ladder. HU4-CLS-01 restores only the two highest-value
+contacts (H71R + L4L) and each subsequent design adds or permutes restorations, so the
+set reads as a dose-response on back-mutation rather than 20 arbitrary points. Every
+design carries L4L, the one light-chain Vernier difference, because it is free.
+
+HU4-CLS-05 through -08 are the recommended leads: the full heavy Vernier set
+(H27Y+H30T+H48M+H67I+H71R) plus L4L, binding_risk 14 (low), 7-8 edits from the graft.
+HU4-CLS-01 (risk 48) and HU4-CLS-12 (no H71R) are retained on purpose as the germline
+controls that tell you experimentally whether H71 and the H1 base actually matter.
+
+  name         VH back-mutations            VL back-mutations       dHu  dPar   risk  VHid%   FvpI
+  ------------------------------------------------------------------------------------------------
+  HU4-CLS-01   H71R                         L4L                       2    42     48   98.9   5.70
+  HU4-CLS-02   H71R+H27Y                    L4L+L22S                  4    40     31   97.7   5.70
+  HU4-CLS-03   H71R+H27Y+H30T               L4L+L3Q                   5    39     26   96.6   5.70
+  HU4-CLS-04   H71R+H27Y+H30T+H48M          L4L+L17Q                  6    38     19   95.4   6.05
+  HU4-CLS-05   H71R+H27Y+H30T+H48M+H67I     L4L+L58I                  7    37     14   94.3   5.70
+  HU4-CLS-06   H71R+H27Y+H30T+H48M+H67I+H70T L4L+L78V                  8    36     14   93.1   5.70
+  HU4-CLS-07   H71R+H27Y+H30T+H48M+H67I+H85E L4L+L79E                  8    36     14   93.1   5.12
+  HU4-CLS-08   H71R+H27Y+H30T+H48M+H67I+H89T L4L+L85T                  8    36     14   93.1   5.70
+  HU4-CLS-09   H71R+H27Y+H30T+H67I          L4L+L3Q+L22S              7    37     18   95.4   5.70
+  HU4-CLS-10   H71R+H27Y+H48M+H67I          L4L+L22S+L58I             7    37     19   95.4   5.70
+  HU4-CLS-11   H71R+H30T+H48M+H67I          L4L+L22S+L78V             7    37     25   95.4   5.70
+  HU4-CLS-12   H27Y+H30T+H48M+H67I          L4L+L22S+L85T             7    37     27   95.4   5.36
+  HU4-CLS-13   H71R+H27Y+H30T+H48M+H70T     L4L+L3Q+L17Q              8    36     19   94.3   6.05
+  HU4-CLS-14   H71R+H27Y+H30T+H48M+H85E     L4L+L3Q+L58I              8    36     19   94.3   5.38
+  HU4-CLS-15   H71R+H27Y+H30T+H48M+H89T     L4L+L17Q+L85T             8    36     19   94.3   6.05
+  HU4-CLS-16   H71R+H27Y+H30T+H67I+H70T     L4L+L3Q+L78V              8    36     21   94.3   5.70
+  HU4-CLS-17   H71R+H27Y+H48M+H67I+H85E     L4L+L17Q+L79E             8    36     22   94.3   5.38
+  HU4-CLS-18   H71R+H30T+H48M+H67I+H89T     L4L+L22S+L79E             8    36     25   94.3   5.38
+  HU4-CLS-19   H71R+H27Y+H67I               L4L+L3Q+L85T              6    38     29   96.6   5.70
+  HU4-CLS-20   H71R+H27Y+H30T+H67I+H85E     L4L+L58I+L85T             8    36     21   94.3   5.38
+
+----------------------------------------------------------------------------------------------------
+7.  'DIVERSE' SET  (20 variants, HU4-DIV-01..20, explore ranking)
+----------------------------------------------------------------------------------------------------
+
+Same hard constraints (framework only, CDRs untouched, fully humanised) but ranked for
+exploration rather than safety, and with no cap on edit count. Three orthogonal axes of
+diversity were used so the set is not just 'more of the same':
+
+  (a) cross-germline framework shuffling -- framework positions moved to residues taken
+      from OTHER human germline genes (IGHV4-4, 4-31, 4-39, 4-61, IGHV1/2/5/6/7;
+      IGKV1-39, 1-5, 3-20, 2-28), never to invented residues;
+  (b) J-segment swapping -- FWH4 across IGHJ2/3/4/6, FWL4 across IGKJ1/2/4/5. This is a
+      genuinely orthogonal diversity axis that costs almost nothing structurally;
+  (c) surface charge modulation -- H83R, H85E, L74K, L77R, L80P etc. spread Fv pI over
+      4.80-7.07, which is the lever you actually want if the molecule later shows
+      viscosity or clearance problems.
+
+Explore levers used (all human-germline verified):
+  VH  H2L H16Q H16D H23A H29V H40A H43Q H44A H75T H83R H84S  + IGHJ2/3/6
+  VL  L9S L12S L13L L21L L42K L43A L45R L45Q L60S L74K L77R L80P L83F + IGKJ1/4/5
+Several diverse designs also carry one or two Vernier back-mutations, which is why the
+binding_risk band spans elevated (46) to high (85) rather than sitting flat.
+
+Honest statement of what 'explore' costs: these are NOT drop-in replacements for the
+close set. Risk scores 46-85 mean a real chance of reduced affinity, and HU4-DIV-04,
+-07, -09, -12, -13, -16, -18, -19 (score >=69) should be treated as hypothesis-testing
+constructs, not candidates. Their value is mapping which framework positions the paratope
+actually tolerates. Humanness is NOT the thing being traded away -- framework identity to
+the single nearest germline falls to 90.8-98.9% only because residues are drawn from
+several human genes at once; every individual residue remains human.
+
+  name         VH explore set                     VL explore set                  dHu  risk   FvpI  J H/L
+  ----------------------------------------------------------------------------------------------------
+  HU4-DIV-01   H16Q+H71R+H27Y                     L45R+L60S                         7    46   6.46  IGHJ3/IGKJ1
+  HU4-DIV-02   H16D+H23A+H27Y+H71R                L42K+L43A                         8    47   6.05  IGHJ6/IGKJ5
+  HU4-DIV-03   H2L+H29V+H40A+H71R                 L9S+L77R                          9    69   7.07  IGHJ2/IGKJ4
+  HU4-DIV-04   H16Q+H43Q+H44A+H75T+H83R           L12S+L13L+L80P                    9    80   5.33  IGHJ4/IGKJ1
+  HU4-DIV-05   H27Y+H30T+H48M+H84S+H85E           L21L+L74K+L83F                    9    49   5.38  IGHJ3/IGKJ2
+  HU4-DIV-06   H16D+H23A+H29V+H67I+H71R+H83R      L45Q+L60S+L85T                   10    59   6.05  IGHJ4/IGKJ5
+  HU4-DIV-07   H2L+H40A+H44A+H75T                 L9S+L42K+L43A+L77R                9    85   6.05  IGHJ6/IGKJ2
+  HU4-DIV-08   H16Q+H27Y+H43Q+H84S+H89T           L13L+L45R+L80P                   10    64   5.33  IGHJ4/IGKJ4
+  HU4-DIV-09   H29V+H48M+H70T+H83R+H85E           L12S+L21L+L74K                    9    74   6.06  IGHJ2/IGKJ2
+  HU4-DIV-10   H16D+H23A+H30T+H67I+H75T           L3Q+L45Q+L83F                     9    64   4.80  IGHJ4/IGKJ1
+  HU4-DIV-11   H2L+H16Q+H27Y+H71R+H84S            L4L+L9S+L60S+L80P                10    46   7.06  IGHJ3/IGKJ2
+  HU4-DIV-12   H40A+H43Q+H44A+H48M+H89T           L17Q+L42K+L43A+L85T              10    70   5.69  IGHJ4/IGKJ5
+  HU4-DIV-13   H29V+H30T+H70T+H75T+H83R+H85E      L21L+L45R+L74K+L77R              11    75   5.71  IGHJ6/IGKJ2
+  HU4-DIV-14   H16D+H23A+H27Y+H67I+H84S+H89T      L12S+L13L+L58I+L83F              12    59   5.34  IGHJ4/IGKJ4
+  HU4-DIV-15   H2L+H48M+H71R+H75T+H83R            L9S+L45Q+L60S+L78V               10    60   6.46  IGHJ2/IGKJ2
+  HU4-DIV-16   H16Q+H29V+H40A+H70T+H84S+H85E      L42K+L43A+L74K+L80P              11    82   6.05  IGHJ4/IGKJ1
+  HU4-DIV-17   H23A+H27Y+H30T+H43Q+H89T           L13L+L21L+L45R+L85T              10    57   5.06  IGHJ3/IGKJ2
+  HU4-DIV-18   H2L+H16D+H44A+H67I+H83R+H85E       L9S+L12S+L58I+L77R               11    79   6.05  IGHJ4/IGKJ5
+  HU4-DIV-19   H16Q+H48M+H70T+H75T+H84S+H89T      L3Q+L60S+L74K+L83F               11    71   6.05  IGHJ6/IGKJ2
+  HU4-DIV-20   H23A+H29V+H40A+H43Q+H71R+H83R+H85E L4L+L42K+L43A+L45Q+L80P          13    60   5.71  IGHJ2/IGKJ2
+
+----------------------------------------------------------------------------------------------------
+8.  QC  --  EVERY CHECK BELOW IS AN ASSERTION IN THE SCRIPT, NOT AN EYEBALL
+----------------------------------------------------------------------------------------------------
+
+  [PASS] 41 rows written: 1 parental + 40 engineered.
+  [PASS] 40/40 unique VH sequences; 40/40 unique VL sequences.
+  [PASS] All 780 variant pairs differ by >=1 substitution in the HEAVY chain AND >=1 in
+         the LIGHT chain (full pairwise Hamming sweep, not just a set-uniqueness check).
+  [PASS] No variant reproduces the parental VH or the parental VL.
+  [PASS] CDR_edits_H = 0 and CDR_edits_L = 0 for all 40 (CDRs byte-identical to parental).
+  [PASS] Close set: all 20 have <10 edits from the humanised graft (range 2-8).
+  [PASS] Every framework residue in all 40 is human-germline-observed at that position.
+  [PASS] Zero high-risk liability motifs introduced into any framework region.
+  [PASS] All lengths preserved: VH 121 aa, VL 111 aa (no indels anywhere).
+  [PASS] Cysteines: 2 per chain, canonical positions, none unpaired.
+  [PASS] Every lever verified to be a real change (no silent no-ops).
+  Script aborts on failure of any of the above; it ran clean.
+
+Column semantics, stated explicitly to avoid ambiguity:
+  mutations_from_original = total amino-acid substitutions vs the PARENTAL sequence in
+      row 1, summed over VH and VL. Close set 36-42, diverse set 39-47. The
+      separate '<10 from the humanised variant' constraint is the dHu column in the
+      tables above (close 2-8, diverse 7-13); it is not a CSV column because the
+      requested header does not include one.
+  liabilities_H / liabilities_L = count of HIGH-risk motifs in that chain (see 4).
+  binding_risk = 'score (band) | which key positions were left at human germline'.
+  CDR_edits_H / CDR_edits_L = substitutions inside Kabat CDRs vs parental; 0 by design.
+
+----------------------------------------------------------------------------------------------------
+9.  RECOMMENDED ORDER OF WORK
+----------------------------------------------------------------------------------------------------
+
+  1. Express HU4-CLS-05, -06, -07, -08 first (risk 14, low). These are the leads.
+  2. Express HU4-CLS-01 and HU4-CLS-12 alongside them as the H71 / H1-base germline
+     controls. If CLS-01 binds as well as CLS-05, you can drop five back-mutations and
+     gain humanness for free -- worth knowing early.
+  3. Run the diverse set as a tolerance map, not as candidates. Score by binding first;
+     only the survivors are worth biophysical work.
+  4. Regardless of which clone wins, run a forced-degradation study (40 C, pH 5 and
+     pH 7.4, 2-4 weeks) with binding readout. The three CDR liabilities carried by every
+     variant make this non-optional, not a formality.
+
+----------------------------------------------------------------------------------------------------
+10. LIMITATIONS
+----------------------------------------------------------------------------------------------------
+
+  - No ANARCI/abnumber and no live IMGT query in this environment. Numbering, CDR
+    boundaries and germline assignment come from reference sequences embedded in the
+    script. The family-level calls (IGHV4, IGKV4) are unambiguous given the alignment
+    quality; allele-level calls (*01 vs another *0x) depend on those embedded references.
+  - binding_risk is a weighted heuristic over Vernier/canonical positions, not a
+    structural or ML prediction. No structure of this Fv was available. Treat the
+    scores as a rank ordering to prioritise expression, nothing more.
+  - No immunogenicity (MHC-II / T-cell epitope) prediction was run. 'Fully humanised'
+    here means germline-residue-verified framework composition, which is the standard
+    sequence-level criterion, but it does not exclude a T-cell epitope formed by the
+    murine CDRs -- and the CDRs are unchanged in all 40 by instruction.
+  - pI/charge are computed on the Fv only. Whole-IgG values will differ.
+  - Aggregation, viscosity and expression titre cannot be predicted from sequence at
+    useful accuracy and were not claimed.
+
+----------------------------------------------------------------------------------------------------
+11. THE CONSTRAINT CONFLICT, AND WHAT I WOULD DO ABOUT IT
+----------------------------------------------------------------------------------------------------
+
+Stated plainly: 'no developability issues for all 40 final sequences' and 'CDRs
+untouched / allowed_regions = framework only' cannot both hold for this antibody,
+because all three high-risk liabilities are CDR-resident. I kept the configuration you
+specified -- you said to use it and not to ask -- and reported the residual liabilities
+truthfully rather than redefining 'liability' until the column read zero.
+
+If you can relax the CDR constraint, these are the three edits to test, in priority
+order. Each is a single substitution and each has precedent in approved antibodies:
+
+  1. CDR-L3  D->E  in 'QQSHE[D]PYT'    removes the Asp-Pro clip. Conservative,
+                                        isosteric, retains the negative charge.
+     alternative: P->A, if the Asp is the contact residue.
+  2. CDR-H2  G->A  in 'SITYD[G]SSNY'   removes the Asp-Gly isomerisation hotspot.
+                                        Position 55 is often solvent-exposed and
+                                        tolerant; G->A is the standard fix.
+     alternative: D->E (slower isomerisation, keeps charge).
+  3. CDR-L1  G->A  in 'VDYD[G]DSYMN'   same fix, same logic. This one is the most
+                                        likely of the three to cost affinity, so test
+                                        it last and in isolation.
+
+A second panel of ~6-8 variants combining the humanised frameworks from HU4-CLS-05/06/07
+with these three CDR repairs, singly and in combination, would give you a genuinely
+liability-free molecule to compare against. Say the word and I will build it.
+
+====================================================================================================
+END OF LOG
+====================================================================================================

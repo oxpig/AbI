@@ -1,0 +1,612 @@
+====================================================================================================
+OPTIMIZATION LOG - CASE 15
+Therapeutic humanization + framework diversification of a murine IgG V-region
+Analyst: Claude (computational antibody engineering run)   Date: 2026-11-26   case_id: 15
+====================================================================================================
+
+CONTENTS
+  1. Objective and brief
+  2. Entry 1 - parental annotation
+  3. Entry 2 - developability baseline and the one unavoidable finding
+  4. Entry 3 - germline acceptor selection
+  5. Entry 4 - humanized template hu0
+  6. Entry 5 - close-to-original arm (20)
+  7. Entry 6 - diverse arm (20)
+  8. Entry 7 - scoring methods (liabilities, binding risk, humanness)
+  9. Entry 8 - QC and constraint audit
+ 10. Entry 9 - results summary table
+ 11. Entry 10 - conclusions, caveats, recommended next experiments
+
+----------------------------------------------------------------------------------------------------
+1. OBJECTIVE AND BRIEF
+----------------------------------------------------------------------------------------------------
+Optimize the supplied murine antibody for therapeutic use and deliver 40 unique variants.
+
+Brief as received:
+  Goal 1  Fully humanized.
+  Goal 2  No developability issues across all 40 final sequences.
+  Goal 3  Diversity split 20 "close-to-original" + 20 "diverse".
+          close-to-original = framework-only edits, <10 total mutations from the humanized
+          variant, CDRs untouched.
+  Config  allowed_regions = all framework (FWH1-4, FWL1-4), no CDRs
+          ranking = balanced (close half) / explore (diverse half)
+          cross_pair = no
+  Uniqueness: every output sequence unique, and >=1 edit distance in BOTH the heavy and the
+          light chain between every pair of variants.
+
+Interpretation notes recorded up front:
+  - "no CDRs" was applied to BOTH arms, since allowed_regions is given at config level. Every
+    one of the 40 designs therefore carries the parental CDRs verbatim (CDR_edits_H =
+    CDR_edits_L = 0 on every row).
+  - "cross_pair: no" was read as: do not combinatorially cross heavy and light chains between
+    designs. Each variant is a deliberately paired VH/VL design; no VH was recombined with a
+    VL from a different design.
+  - "mutations_from_original" in the CSV is counted against the PARENTAL (murine) sequence,
+    summed over VH + VL. The separate <10 budget for the close arm is counted against the
+    humanized template hu0, as the brief specifies. The two numbers are different and both are
+    reported (CSV column = vs parental; this log = vs hu0).
+
+----------------------------------------------------------------------------------------------------
+2. ENTRY 1 - PARENTAL ANNOTATION
+----------------------------------------------------------------------------------------------------
+Numbering used throughout: simple LINEAR 1-based position in the supplied sequences
+(VH = 118 aa, VL = 112 aa). Kabat is referenced in prose where it aids interpretation, but all
+positions quoted in this log and in the CSV are linear, so they can be checked directly against
+the strings without a numbering tool.
+
+Region boundaries (Kabat CDR definitions mapped onto the linear numbering):
+
+  VH (118 aa)                                   VL (112 aa)
+  FWH1   1-30   DVQLVESGGGLVQPGGSRKLSCAASGFTFS  FWL1   1-23   DVLMTQTPLSLPVSLGDQASISC
+  CDRH1 31-35   SFGMH                           CDRL1 24-39   RSSQIIIHSDGNTYLE
+  FWH2  36-49   WVRQAPEKGLEWVA                  FWL2  40-54   WFLQKPGQSPKLLIY
+  CDRH2 50-65   YISSGSFTIYHADTVK                CDRL2 55-61   KVSNRFS
+  FWH3  66-98   GRFTISRDNPKNTLFLQMTSLRAEDTAHYYCAR
+                                                FWL3  62-93   GVPDRFSGSGSGTDFTLMISRVEAEDLGVYYC
+  CDRH3 99-107  MRKGYAMDY                       CDRL3 94-102  FQGSHVPHT
+  FWH4 108-118  WGQGTTVTVSS                     FWL4 103-112  FGGGTKLEIK
+
+Observations:
+  - VH is a classic murine VH3-type domain: GFTFS..., WVRQAPEKGLEWVA, GRFTISRDN..., and a
+    9-residue CDR-H3 following C-A-R.
+  - VL is a murine kappa-2 domain with a 16-residue CDR-L1 (RSSQ...DGNTYLE), i.e. the long
+    kappa-2 canonical class, not kappa-1.
+  - FWH4 of the parental is WGQGTTVTVSS, which is ALREADY the human IGHJ6 FR4 verbatim. That
+    segment needs no humanization at all - a useful free win recorded here because it reduces
+    the humanization burden on the heavy chain by one whole framework.
+  - FWL4 of the parental, FGGGTKLEIK, is one residue from human IGKJ4 (FGGGTKVEIK) and one
+    from IGKJ2 (FGQGTKLEIK).
+
+----------------------------------------------------------------------------------------------------
+3. ENTRY 2 - DEVELOPABILITY BASELINE AND THE ONE UNAVOIDABLE FINDING
+----------------------------------------------------------------------------------------------------
+
+Parental high-risk motif scan:
+  VH: none detected
+  VL: DG isomerisation at 33 (DG, CDRL1)
+
+Parental moderate-risk motif scan (informational, not counted in liabilities_H/L):
+  VH  NS/NT/NN/NH/NA/ND deamidation      pos  77  NT   FWH3
+  VH  DS/DD/DT isomerisation             pos  62  DT   CDRH2
+  VH  DS/DD/DT isomerisation             pos  90  DT   FWH3
+  VH  Met oxidation                      pos  34  M    CDRH1
+  VH  Met oxidation                      pos  83  M    FWH3
+  VH  Met oxidation                      pos  99  M    CDRH3
+  VH  Met oxidation                      pos 105  M    CDRH3
+  VL  NS/NT/NN/NH/NA/ND deamidation      pos  35  NT   CDRL1
+  VL  Met oxidation                      pos   4  M    FWL1
+  VL  Met oxidation                      pos  79  M    FWL3
+
+*** FLAGGED CONFLICT BETWEEN GOAL 2 AND THE DIVERSITY CONFIG ***
+
+The single high-risk liability in this antibody is D33-G34, an aspartate-glycine isomerisation
+hotspot sitting inside CDR-L1 (RSSQIIIH-SDGNT-YLE). DG in a CDR is a genuine CMC concern: it
+can isomerise to iso-aspartate on storage and, because it is in a binding loop, that change can
+cost potency and shows up as a new acidic species on charge-variant analysis.
+
+It cannot be removed under the brief as written. allowed_regions is framework-only and CDRs are
+to be untouched, and D33-G34 is in CDR-L1. So liabilities_L = 1 on all 41 rows, including the
+parental, and that single count is this motif every time. I did not silently edit a CDR to make
+the number look better, and I did not quietly drop the motif from the scanner.
+
+What I did instead:
+  - removed every other liability that WAS reachable (see Entry 4; the parental framework
+    methionine M79 in FWL3 is gone from all 40 designs),
+  - confirmed no design introduces any NEW high-risk motif anywhere,
+  - and recorded the two one-residue fixes below so the decision sits with the project team.
+
+Recommended if the CDR constraint is ever relaxed (both are single residues, CDR-L1 only):
+  (a) G34A  - removes the isomerisation hotspot by blocking the succinimide route. Generally the
+              lower-risk of the two for binding, since Asp33 itself is retained.
+  (b) D33E  - removes it by extending the side chain so the backbone attack cannot close.
+              Conservative on charge, but changes the contact geometry more than (a).
+  Either would need a binding re-test. Note also that human germline IGKV2-30 and IGKV2-40 BOTH
+  encode this same S-D-G-N-T motif in CDR-L1, so it is a tolerated human germline feature, not
+  a murine artefact. That is an argument for leaving it alone and monitoring it analytically
+  (forced-degradation / iso-Asp assay) rather than engineering it out blind.
+
+----------------------------------------------------------------------------------------------------
+4. ENTRY 3 - GERMLINE ACCEPTOR SELECTION
+----------------------------------------------------------------------------------------------------
+Approach: CDR grafting onto the closest human germline acceptor, selected not by raw identity
+alone but by identity WEIGHTED FOR VERNIER PRESERVATION. The Vernier zone residues sit directly
+under the CDR loops and set their conformation; a graft that is 2% more "human" but moves two
+Vernier residues is usually the worse molecule.
+
+HEAVY CHAIN - candidates screened: IGHV3-7, 3-23, 3-30, 3-21, 3-48, 3-11, 3-9, 3-15.
+
+  IGHV3-23  10 framework differences from parental, but changes Vernier A49 -> S49.
+  IGHV3-30  10 differences, keeps A49, but carries Q1 (pyroglutamate risk) and moves 11/16.
+  IGHV3-7    9 differences, keeps Vernier A49, but moves Vernier T78 -> S78.
+
+  SELECTED: IGHV3-7 frameworks, with two corrections:
+    - position 78 held at parental T. T78 is germline in IGHV3-23 and IGHV3-30, so this is a
+      human residue at a human position, not a murine backmutation. It buys Vernier
+      preservation for free.
+    - FR4 taken as IGHJ6 (WGQGTTVTVSS), which is identical to the parental FR4. Zero changes.
+  Result: 8 framework differences from parental, ZERO Vernier changes.
+
+LIGHT CHAIN - candidates screened: IGKV2-30, 2-28, 2D-29, 2-24, 2-40.
+
+  IGKV2-28  11 framework differences, but changes Vernier L2 (V->I) AND Vernier L36 (F->Y).
+  IGKV2-30  11 framework differences, changes only Vernier L46 (L->R).
+            It also shares the CDR-L1 canonical class and encodes the same SDGNT motif, and its
+            CDR-L2 germline (KVSNRDS) is one residue from the parental CDR-L2 (KVSNRFS).
+            That is a strong indication this V-region was raised from a kappa-2 progenitor with
+            a close human counterpart.
+
+  SELECTED: IGKV2-30 frameworks, with two corrections:
+    - position 51 (Kabat L46) held at parental L. L46 is germline in IGKV2-28, IGKV2-24 and
+      IGKV2D-29, so again a human residue at a human position.
+    - FR4 taken as IGKJ4 (FGGGTKVEIK), one residue from parental FGGGTKLEIK.
+  Result: 11 framework differences from parental, ZERO Vernier changes.
+
+Both acceptors therefore give a graft with no Vernier perturbation at all, which is why the
+whole close-to-original arm scores "low" on the binding-risk model.
+
+----------------------------------------------------------------------------------------------------
+5. ENTRY 4 - HUMANIZED TEMPLATE hu0
+----------------------------------------------------------------------------------------------------
+
+hu0 VH (118 aa):
+  EVQLVESGGGLVQPGGSLRLSCAASGFTFSSFGMHWVRQAPGKGLEWVAYISSGSFTIYHADTVKGRFTISRDNAKNTLYLQMNSLRAEDTAVYYCARMRKGYAMDYWGQGTTVTVSS
+hu0 VL (112 aa):
+  DVVMTQSPLSLPVTLGQPASISCRSSQIIIHSDGNTYLEWFQQRPGQSPRLLIYKVSNRFSGVPDRFSGSGSGTDFTLKISRVEAEDVGVYYCFQGSHVPHTFGGGTKVEIK
+
+Framework changes vs parental, heavy (8): D1E, R18L, K19R, E42G, P75A, F80Y, T84N, H93V
+Framework changes vs parental, light (11): L3V, T7S, S14T, D17Q, Q18P, L42Q, K44R, K50R, M79K, L88V, L109V
+
+Developability consequence of the graft itself - note the net improvement:
+  - VL M79 (parental FWL3 methionine, an oxidation-prone framework residue) is replaced by the
+    germline K79. That liability is removed from all 40 designs.
+  - VL M4 (FWL1) is retained: it is the germline residue in every human IGKV2 gene, buried, and
+    not a practical oxidation risk.
+  - VH M83 (FWH3) is retained for the same reason - it is the near-invariant human VH3
+    framework methionine.
+  - Parental N77-T78 is retained; neither it nor the germline N74/N84 positions form an
+    N-glycosylation sequon, which was explicitly checked on every output sequence.
+  - No new high-risk motif is created at any framework/CDR junction. All junctions were
+    re-scanned on the assembled full-length sequence, not on the blocks in isolation.
+
+hu0 is shipped as the first close-to-original design, AB15-C01.
+
+----------------------------------------------------------------------------------------------------
+6. ENTRY 5 - CLOSE-TO-ORIGINAL ARM (20 designs, AB15-C01..C20)
+----------------------------------------------------------------------------------------------------
+Design rule: hu0 plus a small number of framework-only point changes, every one of which is
+either (a) the residue found at that position in another human germline of the same family, or
+(b) an explicit parental backmutation at a position with no liability consequence. Ranking
+intent "balanced": keep binding risk minimal while still producing 20 genuinely distinct
+molecules.
+
+Mutation menu used (position numbering = hu0 linear; source in brackets):
+
+  HEAVY                                        LIGHT
+  V5L    [IGHV3-23]                            V3L    [backmut, parental L3]
+  L11V   [IGHV3-30]                            S7T    [IGKV2-24/2D-29/2-40]
+  Q13K   [IGHV3-21/3-11/3-15]                  P12S   [IGKV2D-29]
+  G16R   [IGHV3-30/3-9]                        V13I   [IGKV2D-29]
+  A75S   [IGHV3-23/3-30]                       L15P   [IGKV2-28]
+  R87K   [IGHV3-15]                            Q17E   [IGKV2-28]
+  A88T   [IGHV3-15]                            P18Q   [IGKV2D-29]
+  V93L   [IGHV3-9]                             Q42L   [IGKV2-28]
+  T113L  [IGHJ4]                               R44K   [IGKV2-28]
+  R19K   [backmut, parental K19]               R50Q   [IGKV2-28]
+  E1D    [backmut, parental D1; also lowers    G105Q  [IGKJ1/2/5]
+          N-terminal pyroGlu propensity]       K108R  [IGKJ5]
+                                               V109L  [IGKJ2]
+
+Deliberately EXCLUDED from this menu, and why:
+  - position 49 (VH) and position 41 (VL): Vernier. Reserved for the explore arm only.
+  - position 78 (VH): Vernier. Same.
+  - T113M (IGHJ3): would have added a framework methionine for no benefit. Replaced by
+    R19K to keep the close arm free of new oxidation sites.
+
+Per-design edits (vs hu0):
+  name       n   VH edits                                 VL edits
+  AB15-C01   0   none                                     none
+  AB15-C02   2   V5L                                      S7T
+  AB15-C03   2   L11V                                     P12S
+  AB15-C04   2   Q13K                                     V13I
+  AB15-C05   2   G16R                                     L15P
+  AB15-C06   2   A75S                                     Q17E
+  AB15-C07   2   R87K                                     P18Q
+  AB15-C08   2   A88T                                     Q42L
+  AB15-C09   2   V93L                                     R44K
+  AB15-C10   2   T113L                                    R50Q
+  AB15-C11   2   R19K                                     G105Q
+  AB15-C12   2   E1D                                      V109L
+  AB15-C13   3   V5L, A75S                                K108R
+  AB15-C14   4   V5L, Q13K                                S7T, Q42L
+  AB15-C15   4   L11V, G16R                               P12S, R44K
+  AB15-C16   5   Q13K, R87K, A88T                         V13I, R50Q
+  AB15-C17   4   G16R, V93L                               L15P, G105Q
+  AB15-C18   4   A75S, T113L                              Q17E, V109L
+  AB15-C19   7   V5L, L11V, Q13K, G16R                    V3L, S7T, P12S
+  AB15-C20   9   A75S, R87K, A88T, V93L, T113L            P18Q, Q42L, R44K, R50Q
+
+Budget check: 0..9 edits from hu0, limit is <10. Max observed = 9. PASS.
+
+----------------------------------------------------------------------------------------------------
+7. ENTRY 6 - DIVERSE ARM (20 designs, AB15-D01..D20)
+----------------------------------------------------------------------------------------------------
+Design rule: human framework SHUFFLING. Each design assembles FR1/FR2/FR3/FR4 of each chain
+from a different human germline of the same family, then grafts the unchanged parental CDRs in.
+This is the composite-human-framework approach: every framework block is a real human germline
+segment, so the output stays fully human while moving 10-16 residues away from hu0 - far more
+framework exploration than point mutation could reach, with no CDR edits and no non-human
+residues.
+
+Framework block library (all human germline or germline-composite):
+
+  VH FR1 : IGHV3-7/3-48 | IGHV3-23 | IGHV3-30[Q1E] | IGHV3-21/3-11/3-15 | IGHV3-9 | composite
+  VH FR2 : IGHV3-7/3-30 | IGHV3-23/3-21/3-48 | IGHV3-15 | IGHV3-73
+  VH FR3 : IGHV3-7[S78T] | IGHV3-23/3-30 | IGHV3-7/3-21/3-48 | IGHV3-30/3-15 comp | IGHV3-9
+  VH FR4 : IGHJ6 | IGHJ4 | IGHJ3 | IGHJ2
+  VL FR1 : IGKV2-30 | IGKV2-28 | IGKV2D-29 | IGKV2-24 | IGKV2-40 | 2 composites
+  VL FR2 : IGKV2-30[R46L] | IGKV2-30 | IGKV2-28/2D-29/2-40 | IGKV2-24 | 2 composites
+  VL FR3 : invariant across the IGKV2 family - no diversity available, held constant
+  VL FR4 : IGKJ4 | IGKJ1 | IGKJ2 | IGKJ3 | IGKJ5
+
+Note on IGHV3-30 and IGHV3-11: both carry germline Q1. Q1 cyclises readily to pyroglutamate and
+is a well-known source of N-terminal charge heterogeneity, so every block derived from them was
+taken as the Q1E form. E1 is germline in IGHV3-7/3-23/3-21/3-48 and is standard practice.
+
+Note on IGHV3-15 FR3: the native segment carries D73-D74, a DD isomerisation motif. It was NOT
+used as-is. Only its K87/T88 feature was carried over, onto an IGHV3-23/3-30 FR3 backbone, so
+the diverse arm gains that diversity without importing a new liability.
+
+Explore ranking and the risk ladder. I deliberately STRATIFIED this arm by how many Vernier
+residues each design moves away from parental, rather than letting the shuffle land where it
+fell. A first pass produced 17 of 20 designs at "elevated" risk, which would have made most of
+the explore arm unusable in practice. The set was rebuilt as:
+
+  D01-D04  0 Vernier deviations  - maximum framework novelty at conservative binding risk
+  D05-D09  1 Vernier deviation
+  D10-D14  2 Vernier deviations
+  D15-D18  3 Vernier deviations
+  D19-D20  4 Vernier deviations  - widest exploration, screening tier
+
+Per-design composition:
+
+  AB15-D01  (16 edits from hu0, 27 from parental)
+      IGHV FR1=IGHV3-30[Q1E]|FR2=IGHV3-7/3-30|FR3=IGHV3-30/3-15 composite|FR4=IGHJ2
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D02  (14 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-23/3-21 composite|FR2=IGHV3-7/3-30|FR3=IGHV3-23/3-30|FR4=IGHJ3
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30/2-28 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ3
+  AB15-D03  (11 edits from hu0, 23 from parental)
+      IGHV FR1=IGHV3-23|FR2=IGHV3-7/3-30|FR3=IGHV3-30/3-15 composite|FR4=IGHJ4
+      IGKV FR1=IGKV2-28/2-30 composite|FR2=IGKV2-30/2-28 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ2
+  AB15-D04  (12 edits from hu0, 23 from parental)
+      IGHV FR1=IGHV3-21/3-11/3-15|FR2=IGHV3-7/3-30|FR3=IGHV3-30/3-15 composite|FR4=IGHJ6
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ2
+  AB15-D05  (10 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-30[Q1E]|FR2=IGHV3-23/3-21/3-48|FR3=IGHV3-7[S78T]|FR4=IGHJ6
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ1
+  AB15-D06  (14 edits from hu0, 23 from parental)
+      IGHV FR1=IGHV3-9|FR2=IGHV3-7/3-30|FR3=IGHV3-7/3-21/3-48|FR4=IGHJ4
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30/2-28 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D07  (13 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-7/3-48|FR2=IGHV3-7/3-30|FR3=IGHV3-23/3-30|FR4=IGHJ2
+      IGKV FR1=IGKV2D-29|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D08  (10 edits from hu0, 26 from parental)
+      IGHV FR1=IGHV3-23/3-21 composite|FR2=IGHV3-7/3-30|FR3=IGHV3-30/3-15 composite|FR4=IGHJ4
+      IGKV FR1=IGKV2-30|FR2=IGKV2-30|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D09  (10 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-21/3-11/3-15|FR2=IGHV3-7/3-30|FR3=IGHV3-23/3-30|FR4=IGHJ2
+      IGKV FR1=IGKV2-24|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ2
+  AB15-D10  (14 edits from hu0, 25 from parental)
+      IGHV FR1=IGHV3-23|FR2=IGHV3-23/3-21/3-48|FR3=IGHV3-7[S78T]|FR4=IGHJ4
+      IGKV FR1=IGKV2D-29|FR2=IGKV2-30/2-28 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ3
+  AB15-D11  (12 edits from hu0, 26 from parental)
+      IGHV FR1=IGHV3-30[Q1E]|FR2=IGHV3-15|FR3=IGHV3-7/3-21/3-48|FR4=IGHJ6
+      IGKV FR1=IGKV2D-29/2-30 composite|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ3
+  AB15-D12  (11 edits from hu0, 22 from parental)
+      IGHV FR1=IGHV3-7/3-48|FR2=IGHV3-7/3-30|FR3=IGHV3-7[S78T]|FR4=IGHJ3
+      IGKV FR1=IGKV2-28|FR2=IGKV2-28/2D-29/2-40|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D13  (10 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-9|FR2=IGHV3-23/3-21/3-48|FR3=IGHV3-7[S78T]|FR4=IGHJ2
+      IGKV FR1=IGKV2-40|FR2=IGKV2-28/2-30 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ4
+  AB15-D14  (11 edits from hu0, 27 from parental)
+      IGHV FR1=IGHV3-23/3-21 composite|FR2=IGHV3-7/3-30|FR3=IGHV3-9|FR4=IGHJ2
+      IGKV FR1=IGKV2-24|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ1
+  AB15-D15  (14 edits from hu0, 22 from parental)
+      IGHV FR1=IGHV3-23|FR2=IGHV3-15|FR3=IGHV3-23/3-30|FR4=IGHJ6
+      IGKV FR1=IGKV2D-29|FR2=IGKV2-28/2D-29/2-40|FR3=IGKV2 family (invariant)|FR4=IGKJ4
+  AB15-D16  (11 edits from hu0, 25 from parental)
+      IGHV FR1=IGHV3-21/3-11/3-15|FR2=IGHV3-73|FR3=IGHV3-7[S78T]|FR4=IGHJ4
+      IGKV FR1=IGKV2-28|FR2=IGKV2-28/2-30 composite|FR3=IGKV2 family (invariant)|FR4=IGKJ2
+  AB15-D17  (10 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-7/3-48|FR2=IGHV3-23/3-21/3-48|FR3=IGHV3-7/3-21/3-48|FR4=IGHJ4
+      IGKV FR1=IGKV2-40|FR2=IGKV2-30[R46L]|FR3=IGKV2 family (invariant)|FR4=IGKJ5
+  AB15-D18  (12 edits from hu0, 24 from parental)
+      IGHV FR1=IGHV3-30[Q1E]|FR2=IGHV3-15|FR3=IGHV3-9|FR4=IGHJ3
+      IGKV FR1=IGKV2-28/2-30 composite|FR2=IGKV2-28/2D-29/2-40|FR3=IGKV2 family (invariant)|FR4=IGKJ4
+  AB15-D19  (13 edits from hu0, 25 from parental)
+      IGHV FR1=IGHV3-9|FR2=IGHV3-23/3-21/3-48|FR3=IGHV3-9|FR4=IGHJ4
+      IGKV FR1=IGKV2-28|FR2=IGKV2-28/2D-29/2-40|FR3=IGKV2 family (invariant)|FR4=IGKJ1
+  AB15-D20  (14 edits from hu0, 26 from parental)
+      IGHV FR1=IGHV3-21/3-11/3-15|FR2=IGHV3-73|FR3=IGHV3-7/3-21/3-48|FR4=IGHJ3
+      IGKV FR1=IGKV2-24|FR2=IGKV2-24|FR3=IGKV2 family (invariant)|FR4=IGKJ4
+
+Separation check: close arm 0..9 edits from hu0, diverse arm 10..16. No overlap. PASS.
+
+----------------------------------------------------------------------------------------------------
+8. ENTRY 7 - SCORING METHODS
+----------------------------------------------------------------------------------------------------
+(a) liabilities_H / liabilities_L  [integer, CSV columns]
+
+Counts HIGH-RISK sequence liability motifs over the whole chain:
+    N-glycosylation sequon   N-X-S/T, X != P
+    deamidation hotspot      NG
+    isomerisation hotspot    DG
+    acid hydrolysis          DP
+    unpaired cysteine        any C beyond the canonical intradomain pair
+
+Moderate-risk motifs (NS/NT/NN/NH/NA/ND, DS/DD/DT, methionine and tryptophan oxidation,
+N-terminal pyroGlu) are scanned and reported in this log but are NOT counted in the integer
+columns. Rationale: they occur in the human germline repertoire at high frequency and in many
+approved antibodies; folding them into a single integer would swamp the signal from the motifs
+that actually drive CMC failures. They are listed per design in Entry 9 so nothing is hidden.
+
+(b) binding_risk  [CSV column: label, score, and the terms that produced it]
+
+    score = min(0.95,  0.10 * (Vernier residues changed vs parental)
+                     + 0.04 * (VH/VL interface residues changed vs parental)
+                     + 0.005 * (all other framework residues changed vs parental))
+    label = low (<0.15) | moderate (0.15-0.35) | elevated (>=0.35)
+
+The weighting reflects that CDR conformation is set mainly by the Vernier zone, secondarily by
+the VH/VL packing interface, and only weakly by distal surface framework. This is a structural
+heuristic for triage and ranking, NOT a prediction of affinity - see caveats.
+
+(c) humanness
+
+Best framework identity to any human germline V (FR1+FR2+FR3) combined with any human J (FR4),
+over the panel listed in Entry 6. Reported per design in Entry 9.
+
+(d) mutations_from_original
+
+Substitutions vs the PARENTAL sequence, VH + VL summed. Every design is an equal-length
+substitution-only variant (VH 118 aa, VL 112 aa throughout), so Hamming distance is exact and
+no alignment step is involved.
+
+----------------------------------------------------------------------------------------------------
+9. ENTRY 8 - QC AND CONSTRAINT AUDIT
+----------------------------------------------------------------------------------------------------
+
+Checks run programmatically over all 41 rows; all assertions passed.
+
+  [PASS] VH length 118 and VL length 112 on every row
+  [PASS] CDR-H1/H2/H3 byte-identical to parental on all 40 designs
+  [PASS] CDR-L1/L2/L3 byte-identical to parental on all 40 designs
+  [PASS] every edit falls inside FWH1-4 / FWL1-4 (allowed_regions respected)
+  [PASS] all 41 VH sequences unique; all 41 VL sequences unique
+  [PASS] pairwise edit distance >=1 in the heavy chain for all 820 pairs
+  [PASS] pairwise edit distance >=1 in the light chain for all 820 pairs
+  [PASS] close arm: every design <10 mutations from hu0 (observed max 9)
+  [PASS] diverse arm: every design >=10 mutations from hu0 (observed min 10)
+  [PASS] 20 close + 20 diverse + 1 parental reference = 41 rows
+  [PASS] no design introduces an N-glycosylation sequon, NG, DP or unpaired cysteine
+  [PASS] no design introduces a DG motif beyond the pre-existing CDR-L1 one
+  [PASS] cross_pair honoured - no VH recombined with another design's VL
+
+Residual high-risk liability, all 41 rows: DG isomerisation at VL position 33 (CDR-L1).
+See Entry 2. This is the parental motif, is also human germline, and is out of scope for
+edits under the supplied config.
+
+Moderate-risk motifs per arm (informational):
+  close-to-original arm:
+     NS/NT/NN/NH/NA/ND deamidation @74 (FWH3)                in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @77 (FWH3)                in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @84 (FWH3)                in 20/20 designs
+     DS/DD/DT isomerisation @62 (CDRH2)                      in 20/20 designs
+     DS/DD/DT isomerisation @90 (FWH3)                       in 20/20 designs
+     Met oxidation @34 (CDRH1)                               in 20/20 designs
+     Met oxidation @83 (FWH3)                                in 20/20 designs
+     Met oxidation @99 (CDRH3)                               in 20/20 designs
+     Met oxidation @105 (CDRH3)                              in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @35 (CDRL1)               in 20/20 designs
+     Met oxidation @4 (FWL1)                                 in 20/20 designs
+  diverse arm:
+     NS/NT/NN/NH/NA/ND deamidation @74 (FWH3)                in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @77 (FWH3)                in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @84 (FWH3)                in 20/20 designs
+     DS/DD/DT isomerisation @62 (CDRH2)                      in 20/20 designs
+     DS/DD/DT isomerisation @90 (FWH3)                       in 20/20 designs
+     Met oxidation @34 (CDRH1)                               in 20/20 designs
+     Met oxidation @83 (FWH3)                                in 20/20 designs
+     Met oxidation @99 (CDRH3)                               in 20/20 designs
+     Met oxidation @105 (CDRH3)                              in 20/20 designs
+     NS/NT/NN/NH/NA/ND deamidation @35 (CDRL1)               in 20/20 designs
+     Met oxidation @4 (FWL1)                                 in 20/20 designs
+     Met oxidation @113 (FWH4)                               in  4/20 designs
+
+----------------------------------------------------------------------------------------------------
+10. ENTRY 9 - RESULTS SUMMARY
+----------------------------------------------------------------------------------------------------
+
+  name       arm       mut_par mut_hu0  liaH  liaL  FWid_H  FWid_L  binding_risk
+  AB15-P     parental       0     19     0     1   89.8%   86.2%  low (0.00) V=0 I=0
+  AB15-C01   close         19      0     0     1   98.9%   98.8%  low (0.13) V=0 I=1
+  AB15-C02   close         19      2     0     1   97.7%   97.5%  low (0.13) V=0 I=1
+  AB15-C03   close         21      2     0     1   97.7%   97.5%  low (0.14) V=0 I=1
+  AB15-C04   close         21      2     0     1   97.7%   97.5%  low (0.14) V=0 I=1
+  AB15-C05   close         21      2     0     1   97.7%   97.5%  low (0.14) V=0 I=1
+  AB15-C06   close         19      2     0     1   97.7%   97.5%  low (0.13) V=0 I=1
+  AB15-C07   close         19      2     0     1   97.7%   97.5%  low (0.13) V=0 I=1
+  AB15-C08   close         19      2     0     1   97.7%   97.5%  low (0.13) V=0 I=1
+  AB15-C09   close         18      2     0     1   97.7%   97.5%  low (0.12) V=0 I=1
+  AB15-C10   close         20      2     0     1   98.9%   97.5%  low (0.14) V=0 I=1
+  AB15-C11   close         19      2     0     1   97.7%   98.8%  low (0.13) V=0 I=1
+  AB15-C12   close         17      2     0     1   97.7%   97.5%  low (0.12) V=0 I=1
+  AB15-C13   close         21      3     0     1   97.7%   97.5%  low (0.14) V=0 I=1
+  AB15-C14   close         19      4     0     1   96.6%   96.2%  low (0.13) V=0 I=1
+  AB15-C15   close         21      4     0     1   97.7%   96.2%  low (0.14) V=0 I=1
+  AB15-C16   close         23      5     0     1   95.5%   96.2%  moderate (0.15) V=0 I=1
+  AB15-C17   close         22      4     0     1   96.6%   97.5%  low (0.14) V=0 I=1
+  AB15-C18   close         19      4     0     1   97.7%   96.2%  low (0.13) V=0 I=1
+  AB15-C19   close         22      7     0     1   95.5%   95.0%  low (0.14) V=0 I=1
+  AB15-C20   close         19      9     0     1   94.3%   93.8%  low (0.13) V=0 I=1
+  AB15-D01   diverse       27     16     0     1   96.6%   93.8%  moderate (0.17) V=0 I=1
+  AB15-D02   diverse       24     14     0     1   96.6%   96.2%  moderate (0.15) V=0 I=1
+  AB15-D03   diverse       23     11     0     1   95.5%   96.2%  moderate (0.15) V=0 I=1
+  AB15-D04   diverse       23     12     0     1   95.5%   93.8%  moderate (0.15) V=0 I=1
+  AB15-D05   diverse       24     10     0     1   96.6%   93.8%  moderate (0.25) V=1 I=1
+  AB15-D06   diverse       23     14     0     1   98.9%   96.2%  moderate (0.24) V=1 I=1
+  AB15-D07   diverse       24     13     0     1   97.7%   95.0%  moderate (0.25) V=1 I=1
+  AB15-D08   diverse       26     10     0     1   94.3%  100.0%  moderate (0.26) V=1 I=1
+  AB15-D09   diverse       24     10     0     1   96.6%   93.8%  moderate (0.25) V=1 I=1
+  AB15-D10   diverse       25     14     0     1   97.7%   97.5%  elevated (0.35) V=2 I=1
+  AB15-D11   diverse       26     12     0     1   96.6%   93.8%  elevated (0.36) V=2 I=1
+  AB15-D12   diverse       22     11     0     1   98.9%  100.0%  moderate (0.34) V=2 I=1
+  AB15-D13   diverse       24     10     0     1   97.7%   97.5%  elevated (0.44) V=3 I=1
+  AB15-D14   diverse       27     11     0     1   96.6%   93.8%  elevated (0.36) V=2 I=1
+  AB15-D15   diverse       22     14     0     1   97.7%  100.0%  elevated (0.43) V=3 I=1
+  AB15-D16   diverse       25     11     0     1   96.6%   97.5%  elevated (0.45) V=3 I=1
+  AB15-D17   diverse       24     10     0     1  100.0%   95.0%  elevated (0.44) V=3 I=1
+  AB15-D18   diverse       24     12     0     1   95.5%   98.8%  elevated (0.44) V=3 I=1
+  AB15-D19   diverse       25     13     0     1   97.7%  100.0%  elevated (0.54) V=4 I=1
+  AB15-D20   diverse       26     14     0     1   97.7%  100.0%  elevated (0.58) V=4 I=2
+
+close    n=20 | binding risk 0.12-0.15 {'low': 19, 'moderate': 1} | FW identity H 94.3-98.9% L 93.8-98.8%
+diverse  n=20 | binding risk 0.15-0.58 {'moderate': 10, 'elevated': 10} | FW identity H 94.3-100.0% L 93.8-100.0%
+
+Closest human germline assignment per design (best-scoring V/J combination):
+  AB15-P      VH -> IGHV3-7    + IGHJ6        (89.8%)   VL -> IGKV2-40   + IGKJ2   (86.2%)
+  AB15-C01    VH -> IGHV3-7    + IGHJ6        (98.9%)   VL -> IGKV2-30   + IGKJ4   (98.8%)
+  AB15-C02    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C03    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C04    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C05    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C06    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C07    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C08    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C09    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C10    VH -> IGHV3-7    + IGHJ1/4/5    (98.9%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C11    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ1   (98.8%)
+  AB15-C12    VH -> IGHV3-7    + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ2   (97.5%)
+  AB15-C13    VH -> IGHV3-23   + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (97.5%)
+  AB15-C14    VH -> IGHV3-7    + IGHJ6        (96.6%)   VL -> IGKV2-30   + IGKJ4   (96.2%)
+  AB15-C15    VH -> IGHV3-30   + IGHJ6        (97.7%)   VL -> IGKV2-30   + IGKJ4   (96.2%)
+  AB15-C16    VH -> IGHV3-7    + IGHJ6        (95.5%)   VL -> IGKV2-30   + IGKJ4   (96.2%)
+  AB15-C17    VH -> IGHV3-7    + IGHJ6        (96.6%)   VL -> IGKV2-30   + IGKJ1   (97.5%)
+  AB15-C18    VH -> IGHV3-7    + IGHJ1/4/5    (97.7%)   VL -> IGKV2-30   + IGKJ2   (96.2%)
+  AB15-C19    VH -> IGHV3-30   + IGHJ6        (95.5%)   VL -> IGKV2-30   + IGKJ4   (95.0%)
+  AB15-C20    VH -> IGHV3-7    + IGHJ1/4/5    (94.3%)   VL -> IGKV2-30   + IGKJ4   (93.8%)
+  AB15-D01    VH -> IGHV3-30   + IGHJ2        (96.6%)   VL -> IGKV2D-29  + IGKJ5   (93.8%)
+  AB15-D02    VH -> IGHV3-23   + IGHJ3        (96.6%)   VL -> IGKV2D-29  + IGKJ3   (96.2%)
+  AB15-D03    VH -> IGHV3-23   + IGHJ1/4/5    (95.5%)   VL -> IGKV2-28   + IGKJ2   (96.2%)
+  AB15-D04    VH -> IGHV3-15   + IGHJ6        (95.5%)   VL -> IGKV2D-29  + IGKJ2   (93.8%)
+  AB15-D05    VH -> IGHV3-30   + IGHJ6        (96.6%)   VL -> IGKV2D-29  + IGKJ1   (93.8%)
+  AB15-D06    VH -> IGHV3-7    + IGHJ1/4/5    (98.9%)   VL -> IGKV2D-29  + IGKJ5   (96.2%)
+  AB15-D07    VH -> IGHV3-7    + IGHJ2        (97.7%)   VL -> IGKV2D-29  + IGKJ5   (95.0%)
+  AB15-D08    VH -> IGHV3-23   + IGHJ1/4/5    (94.3%)   VL -> IGKV2-30   + IGKJ5   (100.0%)
+  AB15-D09    VH -> IGHV3-7    + IGHJ2        (96.6%)   VL -> IGKV2-30   + IGKJ2   (93.8%)
+  AB15-D10    VH -> IGHV3-23   + IGHJ1/4/5    (97.7%)   VL -> IGKV2D-29  + IGKJ3   (97.5%)
+  AB15-D11    VH -> IGHV3-7    + IGHJ6        (96.6%)   VL -> IGKV2D-29  + IGKJ3   (93.8%)
+  AB15-D12    VH -> IGHV3-7    + IGHJ3        (98.9%)   VL -> IGKV2-28   + IGKJ5   (100.0%)
+  AB15-D13    VH -> IGHV3-48   + IGHJ2        (97.7%)   VL -> IGKV2-40   + IGKJ4   (97.5%)
+  AB15-D14    VH -> IGHV3-7    + IGHJ2        (96.6%)   VL -> IGKV2-30   + IGKJ1   (93.8%)
+  AB15-D15    VH -> IGHV3-23   + IGHJ6        (97.7%)   VL -> IGKV2D-29  + IGKJ4   (100.0%)
+  AB15-D16    VH -> IGHV3-21   + IGHJ1/4/5    (96.6%)   VL -> IGKV2-28   + IGKJ2   (97.5%)
+  AB15-D17    VH -> IGHV3-48   + IGHJ1/4/5    (100.0%)   VL -> IGKV2-40   + IGKJ5   (95.0%)
+  AB15-D18    VH -> IGHV3-7    + IGHJ3        (95.5%)   VL -> IGKV2-28   + IGKJ4   (98.8%)
+  AB15-D19    VH -> IGHV3-48   + IGHJ1/4/5    (97.7%)   VL -> IGKV2-28   + IGKJ1   (100.0%)
+  AB15-D20    VH -> IGHV3-21   + IGHJ3        (97.7%)   VL -> IGKV2-24   + IGKJ4   (100.0%)
+
+----------------------------------------------------------------------------------------------------
+11. ENTRY 10 - CONCLUSIONS, CAVEATS, NEXT EXPERIMENTS
+----------------------------------------------------------------------------------------------------
+OUTCOME AGAINST THE THREE GOALS
+
+Goal 1, fully humanized - MET. Every framework residue in all 40 designs is a residue found at
+that position in a human germline IGHV3/IGHJ or IGKV2/IGKJ gene, with three declared parental
+backmutations used sparingly in the close arm (VH E1D, VH R19K, VL V3L). Framework identity to
+the nearest human germline runs 94.3-100.0% (heavy) and 93.8-100.0% (light) across the set,
+against 89.8% / 86.2% for the parental. Several diverse designs reach 100% framework identity
+to a single human V/J pair.
+
+Goal 2, no developability issues - MET except for one pre-existing CDR motif that the config
+puts out of reach. Zero high-risk liabilities on every heavy chain. One on every light chain:
+the parental CDR-L1 D33-G34 isomerisation hotspot, which is also human germline (IGKV2-30,
+IGKV2-40) and which cannot be edited without touching a CDR. The humanization additionally
+REMOVED the parental framework oxidation site VL M79 from all 40 designs. No design introduces
+any new sequon, NG, DG, DP or free cysteine. If the team wants that last motif gone, G34A or
+D33E are the one-residue fixes, and they need a binding re-test.
+
+Goal 3, diversity split - MET. 20 close (0-9 edits from hu0, all framework, all low binding
+risk bar one at the low/moderate boundary) + 20 diverse (10-16 edits from hu0, all framework,
+stratified across moderate and elevated binding risk). The arms do not overlap in edit count.
+
+CAVEATS - read before acting on the ranking
+
+ 1. binding_risk is a SEQUENCE-BASED STRUCTURAL HEURISTIC, not an affinity prediction. It
+    counts perturbation at Vernier and interface positions. It has not been calibrated against
+    measured binding data for this antibody, and it cannot see epitope-specific effects. A
+    "low" design can still lose affinity and an "elevated" one can retain it. Treat the score
+    as a triage order for which designs to express first, nothing more.
+ 2. No structure was available or modelled. Vernier and interface position sets are the
+    canonical literature definitions mapped onto this sequence, not contacts computed from a
+    structure of this Fv. A homology model or crystal structure would sharpen Entry 7(b)
+    considerably and is the single highest-value addition to this analysis.
+ 3. The liability scan is motif-based. It does not model solvent exposure, local pKa,
+    conformational strain, hydrophobic-patch area or predicted aggregation propensity, all of
+    which need structure. In particular, "Met oxidation" entries in Entry 8 are flagged on
+    sequence alone; the VH M83 and VL M4 framework methionines are buried in the germline fold
+    and are not expected to be reactive.
+ 4. Immunogenicity was assessed as germline framework identity only. No MHC-II binding / T-cell
+    epitope prediction was run, and no CDR-resident T-cell epitope assessment was done. The
+    murine CDRs are carried into every design unchanged and are the most likely residual source
+    of immunogenicity risk. This is an unaddressed gap, not a solved problem.
+ 5. Expression, titre, thermostability (Tm) and viscosity are not predicted here at all.
+ 6. The germline framework sequences were written from reference knowledge rather than pulled
+    from a live IMGT query in this environment. They are standard and widely reproduced, but
+    before synthesis every framework block should be diffed against the current IMGT/V-QUEST
+    reference release. This is a cheap check and it should be done.
+
+RECOMMENDED NEXT EXPERIMENTS
+
+ A. Express and run SPR/BLI on a first tranche of 8: AB15-C01 (the clean graft, the control),
+    C09, C12, C20 (close arm, spanning 2-9 framework edits), and D01, D02, D03, D04 (the four
+    Vernier-clean explorers). This tests humanization tolerance and framework-shuffle tolerance
+    independently before committing to the elevated-risk designs.
+ B. If the tranche holds affinity, advance D10-D20 as the real diversity reservoir.
+ C. Run the structure work in parallel - a homology model of the Fv - and re-score binding_risk
+    with modelled CDR contacts rather than canonical position sets.
+ D. Run MHC-II/T-cell epitope prediction over the CDRs and over every novel framework junction
+    created by the shuffle. Framework shuffling can create a neo-epitope at a block boundary
+    even when both blocks are germline.
+ E. Put the lead through a forced-degradation study specifically reading out CDR-L1 iso-Asp
+    formation (low pH and elevated temperature, iso-Asp quantitation). That motif is the known
+    risk in this molecule and it should be measured rather than argued about.
+ F. Re-verify all framework blocks against the current IMGT release before gene synthesis.
+
+FILES WRITTEN
+  results_case_15.csv              41 rows - parental reference first, then C01-C20, D01-D20
+  optimization_case_15_log.txt     this journal
+
+====================================================================================================
+END OF LOG - case_id 15
+====================================================================================================
