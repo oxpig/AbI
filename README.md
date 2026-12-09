@@ -427,10 +427,24 @@ tests/                   skill-check + benchmark prompts, regression + timing
 outputs/                 run directories (state.json, results, structures, logs)
 ```
 
-The benchmark suite, datasets and supplementary results are on the
-[`research`](https://github.com/oxpig/AbI/tree/research) branch. They are not
-on `main` because installing the plugin downloads all of `main`, and no code
-here imports them.
+## The research branch
+
+Everything behind the paper — the benchmark suite, the datasets, the
+supplementary results and the campaign records — lives on the
+[`research`](https://github.com/oxpig/AbI/tree/research) branch, not here.
+
+That is deliberate. Installing the plugin downloads the whole of `main`, and
+no code here imports any of it; keeping it on its own branch cut the install
+from 8.2 MB to 1.4 MB. Nothing is hidden by it — the branch is public, and its
+own README says what each directory holds.
+
+```bash
+git clone --branch research https://github.com/oxpig/AbI.git AbI-research
+```
+
+Benchmark *prompts* that double as a skill check stay here, in `tests/`. It is
+the results, assets and datasets that live on `research`. If you are adding
+benchmark output, add it there.
 
 ## Third-party code
 
