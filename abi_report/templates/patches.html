@@ -115,6 +115,19 @@ table.cmp td.nostruct { color: var(--ink-3); }
   padding: .1rem .55rem; cursor: pointer; }
 .readout button:hover { color: var(--ink); border-color: var(--ink-3); }
 [hidden] { display: none !important; }
+.seq { padding: .55rem .9rem .7rem; border-top: 1px solid var(--line);
+  overflow-x: auto; }
+.seq .srow { white-space: nowrap; font-family: var(--mono); font-size: 11px;
+  line-height: 1.45; }
+.seq .srow.ruler { color: var(--ink-3); }
+.seq .slbl { display: inline-block; width: 1.5rem; color: var(--ink-3); }
+.seq i { font-style: normal; display: inline-block; width: 8.2px;
+  text-align: center; }
+.seq i.s { cursor: pointer; border-radius: 2px; }
+.seq i.on { color: #fff; }
+.seq i.cdr { box-shadow: inset 0 -2px 0 var(--accent); }
+.seq i.s:hover { outline: 1px solid var(--ink-3); outline-offset: -1px; }
+.seq i.pick { outline: 2px solid var(--ink); outline-offset: -1px; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 thead th { position: sticky; top: 0; background: var(--panel); text-align: left;
   font: 600 .68rem/1 var(--sans); text-transform: uppercase; letter-spacing: .08em;
@@ -173,6 +186,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       <div class="readout" id="readout" hidden></div>
       <div id="view"></div>
       <p class="note" id="viewmsg" hidden style="margin:0;padding:.9rem"></p>
+      <div class="seq" id="seq"></div>
       <div class="legend" id="legend"></div>
     </div>
     <div class="card ledger">
@@ -230,7 +244,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
   // Current antibody and the things derived from it. One viewer serves every
   // antibody in the run; selecting one swaps the model rather than building a
   // second viewer, which would leave the first alive and stacked underneath.
-  var AB = null, RES = [], CDR = [], C = {}, hMin = 0, hMax = 1, cur = -1;
+  var AB = null, RES = [], CDR = [], SEQ = [], C = {}, hMin = 0, hMax = 1, cur = -1;
   var viewer = null, viewerDead = false, picked = null, surface = true;
 
   function hydroColor(h) {
@@ -431,7 +445,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       } else { x.removeAttribute("aria-selected"); }
     });
     showReadout();
-    draw();
+    draw();                              // draw() rebuilds the strip too
     if (picked && viewer) {
       viewer.zoomTo({ chain: picked.c, resi: [parseInt(picked.i, 10)] }, 600);
     } else if (viewer) {
@@ -454,7 +468,73 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     return out;
   }
 
+  // ---- the sequence under the structure. The ledger is TAP's scored set
+  // only, so the whole chain never appeared anywhere; this is where a patch
+  // sits in the sequence, coloured by the same layers as the 3D view.
+  function buildSeq() {
+    if (!SEQ.length) { el("seq").innerHTML = ""; return; }
+    var map = colorMap(), html = "", chain = null, ruler = "", letters = "";
+    function flush() {
+      if (chain === null) return;
+      html += '<div class="srow ruler"><span class="slbl">' + chain +
+        "</span>" + ruler + '</div><div class="srow"><span class="slbl"></span>' +
+        letters + "</div>";
+      ruler = letters = "";
+    }
+    SEQ.forEach(function (r) {
+      if (r.c !== chain) { flush(); chain = r.c; }
+      var n = parseInt(r.i, 10);
+      ruler += "<i>" + (n % 10 === 0 ? String(n).slice(-2, -1) || "|" : "\u00b7") +
+        "</i>";
+      var bg = r.s ? map[r.c + ":" + r.i] : null;
+      var cls = (r.s ? "s" : "") + (bg ? " on" : "") + (r.cdr ? " cdr" : "") +
+        (picked && picked.c === r.c && String(picked.i) === String(r.i) ? " pick" : "");
+      letters += '<i class="' + cls + '" data-c="' + r.c + '" data-i="' + r.i +
+        '" title="' + r.c + r.i + " " + r.a +
+        (r.cdr ? " \u00b7 CDR" : "") + (r.s ? "" : " \u00b7 not scored") +
+        '"' + (bg ? ' style="background:' + bg + '"' : "") + ">" + r.a + "</i>";
+    });
+    flush();
+    el("seq").innerHTML = html;
+  }
+
+  el("seq").addEventListener("click", function (e) {
+    var i = e.target.closest("i[data-c]");
+    if (!i || !i.classList.contains("s")) return;        // unscored: no data
+    if (picked && picked.c === i.dataset.c && String(picked.i) === i.dataset.i) {
+      pick(null);
+      return;
+    }
+    var r = RES.filter(function (x) {
+      return x.c === i.dataset.c && String(x.i) === i.dataset.i;
+    })[0];
+    if (r) pick(r);
+  });
+
+  // The legend describes the layers, not the drawing, so it is built
+  // outside draw() -- a browser with no WebGL still gets it.
+  function buildLegend() {
+    if (!AB) return;
+    var claimed = Object.keys(colorMap());
+    var bits = [];
+    if (on("psh")) bits.push('<span class="scale"><i class="ramp"></i>' +
+      hMin.toFixed(2) + " → " + hMax.toFixed(2) +
+      " per residue type (the PSH input, not the PSH score)</span>");
+    if (on("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
+    if (on("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
+    if (on("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
+    bits.push('<span>' + AB.chains.map(function (ch) {
+      return '<i style="background:' + groundOf(ch) + '"></i>' + ch;
+    }).join("") + "&nbsp;not scored</span>");
+    if (picked) bits.push('<span><i style="background:' + MARK +
+      ';outline:1px solid var(--line)"></i>picked residue</span>');
+    if (!claimed.length && !on("cdr")) bits = ["<span>No layer selected.</span>"];
+    el("legend").innerHTML = bits.join("");
+  }
+
   function draw() {
+    buildSeq();
+    buildLegend();
     if (!viewer || !AB || !AB.payload.pdb) return;
     viewer.removeAllSurfaces();
     viewer.removeAllLabels();
@@ -522,20 +602,6 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       });
     }
 
-    var bits = [];
-    if (on("psh")) bits.push('<span class="scale"><i class="ramp"></i>' +
-      hMin.toFixed(2) + " → " + hMax.toFixed(2) +
-      " per residue type (the PSH input, not the PSH score)</span>");
-    if (on("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
-    if (on("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
-    if (on("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
-    bits.push('<span>' + AB.chains.map(function (ch) {
-      return '<i style="background:' + groundOf(ch) + '"></i>' + ch;
-    }).join("") + "&nbsp;not scored</span>");
-    if (picked) bits.push('<span><i style="background:' + MARK +
-      ';outline:1px solid var(--line)"></i>picked residue</span>');
-    if (!claimed.length && !on("cdr")) bits = ["<span>No layer selected.</span>"];
-    el("legend").innerHTML = bits.join("");
     viewer.render();
   }
 
@@ -546,6 +612,7 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
     AB = ABS[i];
     RES = AB.payload.residues;
     CDR = AB.payload.cdr;
+    SEQ = AB.payload.seq || [];
     C = AB.counts;
     var hs = RES.map(function (r) { return r.h; })
                 .filter(function (h) { return h > 0; });
@@ -568,8 +635,9 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       "Layers combine &mdash; turn any of them on together, and where two claim " +
       "the same residue, charge takes it. <b>" + C.scored + " of " + C.residues +
       "</b> residues are scored at all (" + C.positive + " positive, " +
-      C.negative + " negative, " + C.cdr + " marked CDR). Click a row to see " +
-      "what that residue is and where it sits.";
+      C.negative + " negative, " + C.cdr + " marked CDR). Click a row, or a " +
+      "letter in the sequence under the structure, to see what that residue " +
+      "is and where it sits.";
 
     markSelected();
     buildRails();
@@ -580,12 +648,15 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
       el("viewmsg").textContent = "No structure inlined for " + AB.name +
         " - it is past the --max-structures cap. Its flags and residues above " +
         "are complete; re-render with a higher cap to see it in 3D.";
-      el("legend").innerHTML = "";
+      buildSeq();
+      buildLegend();
       if (viewer) { viewer.removeAllModels(); viewer.removeAllLabels();
                     viewer.removeAllSurfaces(); viewer.render(); }
       return;
     }
     el("viewmsg").hidden = true;
+    buildSeq();
+    buildLegend();
     if (!viewer) return;                 // no WebGL; boot has said so
     viewer.removeAllModels();
     viewer.removeAllLabels();

@@ -73,9 +73,12 @@ candidates is the most developable. `--name` narrows it to a single antibody;
 file — the ones past the cap keep their flags and residues and lose only the
 3D view.
 
-Clicking a residue in the ledger names it, says whether it is CDR or
-framework, gives its hydrophobicity and charge and which patch it belongs to,
-and marks it on the structure. Clicking it again puts it back.
+Under the structure sits the whole sequence, both chains, each residue
+coloured by the same layers as the 3D view — so you can see where a patch
+falls in the chain, which the ledger cannot show because it lists only TAP's
+scored set. Clicking a residue there or in the ledger names it, says whether
+it is CDR or framework, gives its hydrophobicity and charge and which patch
+claimed it, and marks it on the structure. Clicking it again puts it back.
 
 Report which residues drive each flagged metric. Grey on that page means **not
 scored**, not zero: TAP scores patches in the CDR vicinity only, so a grey

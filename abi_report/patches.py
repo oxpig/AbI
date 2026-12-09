@@ -16,6 +16,7 @@ it opens from a file:// URL with no network and no server.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import abi_tap_annotation
@@ -105,6 +106,32 @@ def metrics_for(entry: dict, limits: dict) -> list:
 DEFAULT_MAX_STRUCTURES = 25
 
 
+#: Three-letter to one-letter, for the sequence strip under the structure.
+#: Anything unrecognised shows as X rather than breaking the row.
+AA3TO1 = {
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q",
+    "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I", "LEU": "L", "LYS": "K",
+    "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W",
+    "TYR": "Y", "VAL": "V",
+}
+
+
+def _pos_num(position) -> int:
+    """The numeric part of a residue position.
+
+    TAP's annotation carries positions as strings, so sorting them as they
+    come puts 100 between 1 and 11 and hands back a scrambled chain.
+    """
+    match = re.match(r"-?\d+", str(position).strip())
+    return int(match.group()) if match else 0
+
+
+def _seq_key(r):
+    """Heavy chain first, then up the chain, so the strip reads H then L."""
+    return (0 if r["chain"] == "H" else 1, r["chain"],
+            _pos_num(r["position"]), str(r["position"]))
+
+
 def build_one(name: str, model: dict, results: dict, limits: dict) -> dict:
     """One antibody's flags, counts and patch residues."""
     structure = model.get("model") or model["annotated_model"]
@@ -127,6 +154,14 @@ def build_one(name: str, model: dict, results: dict, limits: dict) -> dict:
                           "h": round(r["hydrophobicity"], 3)} for r in scored],
             "cdr": [{"c": r["chain"], "i": r["position"]}
                     for r in rows if r["cdr"]],
+            # Every residue, scored or not, so the page can show the whole
+            # chain under the structure. The ledger lists only what TAP
+            # scored, which is the CDR vicinity -- about a quarter of an Fv --
+            # and that is no way to see where a patch sits in the sequence.
+            "seq": [{"c": r["chain"], "i": r["position"],
+                     "a": AA3TO1.get(str(r["residue"]).upper(), "X"),
+                     "cdr": bool(r["cdr"]), "s": bool(r["annotated"])}
+                    for r in sorted(rows, key=_seq_key)],
         },
     }
 
