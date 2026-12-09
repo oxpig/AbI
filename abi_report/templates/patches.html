@@ -408,8 +408,22 @@ footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
         $3Dmol.setSyncSurface(true);
       }
     } catch (e) { /* leave the worker path in place */ }
-    viewer = $3Dmol.createViewer(document.getElementById("view"),
-      { backgroundAlpha: 0 });
+    // createViewer throws where the browser has no WebGL - a preview pane, or
+    // hardware acceleration off - and an uncaught throw here takes the rest of
+    // the page with it. The residue table is the same information, so say that
+    // and leave it standing.
+    try {
+      viewer = $3Dmol.createViewer(document.getElementById("view"),
+        { backgroundAlpha: 0 });
+    } catch (e) { viewer = null; }
+    if (!viewer) {
+      document.getElementById("view").innerHTML =
+        '<p style="padding:1rem;color:var(--ink-2)">The 3D view needs WebGL, ' +
+        "which this browser does not have. Open this file in a normal browser " +
+        "to see the structure; the residue table beside this holds the same " +
+        "numbers.</p>";
+      return;
+    }
     viewer.addModel(DATA.payload.pdb, "pdb");
     viewer.zoomTo();
     draw();

@@ -405,10 +405,25 @@ function scores(v) {
 // The viewer is created once and its models swapped. Re-creating it per click
 // left the previous models alive, so opaque copies of the candidate stacked up
 // and buried the translucent reference underneath.
+// Returns null where the browser has no WebGL. createViewer throws there, and
+// an uncaught throw here aborted the rest of this script: the sort, overlay and
+// colour handlers at the bottom never got attached, so the whole page went dead
+// rather than only the 3D panel. Everything that uses the viewer checks for
+// null and carries on without it.
+let viewerDead = false;
 function getViewer() {
-  if (!viewer) {
+  if (viewer || viewerDead) return viewer;
+  try {
     viewer = $3Dmol.createViewer(document.getElementById("view"),
                                  { backgroundColor: "white" });
+  } catch (e) { viewer = null; }
+  if (!viewer) {
+    viewerDead = true;
+    document.getElementById("view").innerHTML =
+      '<p style="padding:16px;color:var(--fg2)">The 3D view needs WebGL, which ' +
+      "this browser does not have - a preview pane, or hardware acceleration " +
+      "switched off. Open this file in a normal browser to see the structure. " +
+      "Everything else on the page works.</p>";
   }
   return viewer;
 }
@@ -428,6 +443,7 @@ function draw(v, keepView) {
   msg.style.display = "none";
 
   const vw = getViewer();
+  if (!vw) return;                 // no WebGL: getViewer has said so in the panel
   vw.removeAllModels();
   // Labels belong to the viewer, not to a model, so removeAllModels leaves them
   // on screen. Without this every pick stacked another label on the last and
@@ -488,6 +504,7 @@ function focusResidue(chain, imgt, labelText) {
   // layered on top of each other - keeping the current camera.
   draw(DATA.variants[current], true);
   const vw = getViewer();
+  if (!vw) return;
   const sel = { chain: chain, resi: imgt };
   if (candModelIdx !== null) sel.model = candModelIdx;
   vw.addStyle(sel, { stick: { color: "#111111", radius: 0.36 } });
