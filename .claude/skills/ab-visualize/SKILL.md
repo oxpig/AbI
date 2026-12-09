@@ -1,0 +1,161 @@
+---
+name: ab-visualize
+description: >-
+  Build a self-contained HTML report for an AbI run: the candidate table
+  with humanness, TAP, liability and mutation columns, the substitutions marked
+  by structural risk, and a 3D viewer showing each candidate superposed on the
+  parental. Use when the user asks to see, visualise, plot or review candidates,
+  wants a report to send someone, asks "show me the structures" or "which
+  mutations are risky", or at the end of a selection run. Also use to look back
+  at an older run in outputs/ — it discovers runs by schema, so it works on runs
+  made before this skill existed. Also renders TAP's patch map from a TAP output
+  directory: use when the user asks why a developability flag is amber or red,
+  which residues caused it, or to see a hydrophobic or charge patch on the
+  structure. Read-only: it renders what a run produced and changes nothing.
+---
+
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
+# Visualise a run
+
+Produces one `report.html` that opens anywhere — offline, emailed, or archived
+beside the run. 3Dmol.js, the PDB coordinates and the risk calls are all
+inlined; there is no server, no CDN and no PyMOL.
+
+**Before the first tool call in this skill**, load the paths:
+
+```bash
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
+```
+
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
+
+## Render
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report "$RUN_DIR" -o report.html
+```
+
+The argument is a run directory **or** a single results CSV. Nothing keys off
+filenames: a CSV counts as a variant table when it has a `name` column plus
+`VH`/`VL`, and the structure directory is whichever sibling holds the most PDBs
+matching those variants. That is why it works on old runs whose layouts differ.
+
+Useful flags, all optional:
+
+| Flag | When |
+|---|---|
+| `--list` | several tables in one run; shows them with variant and PDB counts |
+| `--roles roles.json` | point at a specific roles file from `ab-diversity-select` |
+| `--parental ref.pdb` | superpose onto a particular reference structure |
+| `--ref NAME` | name the reference variant, when it is not in `config.py` |
+| `--max-structures N` | default 40; above that, coordinates are dropped for the least risky and the page says so |
+
+## TAP's patch map
+
+When the question is about a **developability flag** rather than a candidate
+set — "why is PNC amber", "show me the hydrophobic patch", "which residues
+caused this" — render the patch map instead. The argument is a TAP output
+directory, the one holding `Final_Models`:
+
+```bash
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report --patches "$TAP_OUTPUT_DIR" -o patches.html
+```
+
+It draws the five flags against TAP's own thresholds and the patch residues on
+the structure. `--name` picks one antibody out of a batch run.
+
+Report which residues drive each flagged metric. Grey on that page means **not
+scored**, not zero: TAP scores patches in the CDR vicinity only, so a grey
+framework residue has no hydrophobicity figure rather than a low one.
+
+## Read the output before reporting it
+
+The command prints what it could and could not do. Pass those on — they change
+how much the report is worth:
+
+- **`roles: none found`** → the risk colouring is off. The page still shows
+  candidates and structures, but nothing distinguishes a substitution at the
+  VH–VL interface from one on the surface. If `ab-diversity-select` ran
+  structurally, point `--roles` at its `roles.json` and render again.
+- **`no parental row found`** → differences have no baseline. Supply `--ref`.
+- **`N/M variants have no PDB`** → those rows appear in the table but cannot be
+  inspected in 3D. Say how many.
+- **several tables found** → it rendered the one with the most structures. If
+  that is not the one the user means, re-run against the CSV directly.
+
+## Open it, don't just name the path
+
+A page the user has to go and find is a page they will not look at. **Send the
+rendered file to the user**, every time, for every page this skill produces —
+`report.html` and `patches.html` alike, including the automatic render at the
+end of a selection. In the Claude Code desktop app that is one call:
+
+```
+SendUserFile(files=["patches.html"], display="render", status="normal")
+```
+
+`display="render"` is the whole point: it shows the page. Without it, or
+through anything that opens a file in an editor or file pane, the user gets
+half a megabyte of HTML source and tells you that is not what they asked for.
+
+Three wrong turns, all of which have been taken:
+
+- **Opening it in a file pane or editor.** That renders source, not a page.
+- **Sending the user to `xdg-open`, `scp` or a browser.** Compute nodes have no
+  display, and none of it is needed — the page goes into the conversation.
+- **Rebuilding a viewer inline** because the page "could not be shown". The
+  page exists on disk and already has the structure in it. Send that file.
+
+In a client with no way to show a file at all, publish it; give the path only
+when there is nothing else.
+
+### What the page may not rely on
+
+Because the page is shown inside the conversation, it renders in a sandboxed
+frame with an **opaque origin**, the same condition as opening it from
+`file://`. Three things are refused there, all silently:
+
+- **WebWorkers from a blob URL.** This is not hypothetical: 3Dmol computes VDW
+  surfaces in exactly such a worker, so the cartoon drew and the surface never
+  appeared. `patches.html` now calls `$3Dmol.setSyncSurface(true)`
+  unconditionally for that reason — do not put a `location.protocol` guard
+  back on it.
+- **Anything over the network** — a CDN script, a font, a fetch. Everything is
+  inlined, and must stay inlined.
+- **Storage and clipboard.**
+
+So a change to the viewer is only verified once it has been looked at **the way
+the user will see it**, in the conversation. Opening the file in a browser on a
+workstation proves nothing about the frame it will actually render in, and a
+fix conditioned on `file://` protects only the case nobody is looking at.
+
+## Tell the user what to look at
+
+Then two or three sentences of substance — not a description of the page.
+What is worth saying:
+
+- Which candidates carry substitutions at the **VH–VL interface** or inside
+  **CDRs**, since those are the ones that risk binding.
+- Where humanness was bought with a large mutation count, visible as a high
+  CNN score beside a high mutation column.
+- Any candidate whose predicted model error is high enough that its structure
+  should not be over-read.
+
+Do not narrate the table. The user can sort it themselves.
+
+## Automatic use
+
+`ab-diversity-select` calls this at the end of a selection, so a run produces a
+report without being asked. Elsewhere, offer it rather than assuming: a user
+who asked a sequence question does not necessarily want a 3 MB file.
+
+## Why the structures are superposed
+
+ABodyBuilder2 folds every sequence independently, so two predicted Fvs come out
+in unrelated coordinate frames and overlaying them raw shows nothing but that
+fact. Each candidate is rigid-body fitted onto the parental on **framework CA
+atoms only** — including the CDRs would let a genuinely different loop drag the
+alignment and smear the difference across the whole domain. The reported RMSD is
+therefore how well the scaffolds agree, not how similar the loops are.

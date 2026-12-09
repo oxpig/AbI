@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAP patch map</title>
+<style>
+/* Layout: a calibrated instrument panel - metric rails stacked above the
+   structure, with the residue ledger beside it on wide screens. */
+:root {
+  --bg: #f4f5f3; --panel: #fff; --ink: #15201c; --ink-2: #4c5a54;
+  --ink-3: #7d8a84; --line: #d9ded9; --accent: #0f6d61; --green: #2f8f53;
+  --amber: #c98a12; --red: #c04434; --band: #e7eae6;
+  --shadow: 0 1px 2px rgba(21,32,28,.06), 0 8px 24px rgba(21,32,28,.05);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111512; --panel: #181d1a; --ink: #e8ece9; --ink-2: #a7b2ac;
+    --ink-3: #74807a; --line: #2a322d; --accent: #4fc4b1; --green: #4caf6e;
+    --amber: #e0a63a; --red: #e06a58; --band: #222a25;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 2.5rem max(16px, 2vw) 3.5rem; }
+h1 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.1rem); line-height: 1.15;
+  margin: 0 0 .4rem; letter-spacing: -.02em; text-wrap: balance; }
+.sub { color: var(--ink-2); margin: 0 0 .35rem; max-width: 62ch; }
+.meta { font-family: var(--mono); font-size: .76rem; color: var(--ink-3);
+  text-transform: uppercase; letter-spacing: .08em; margin: 0 0 2.2rem;
+  word-break: break-all; }
+h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .1em;
+  color: var(--ink-3); margin: 2.4rem 0 .9rem; font-weight: 600; }
+.rails { display: grid; gap: .1rem; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); overflow: hidden; }
+.rail { display: grid; grid-template-columns: 1fr 7rem; gap: .2rem 1rem;
+  padding: .85rem 1.1rem; border-top: 1px solid var(--line); align-items: baseline; }
+.rail:first-child { border-top: 0; }
+.rail-name { font-weight: 500; }
+.rail-key { font-family: var(--mono); font-size: .72rem; color: var(--ink-3);
+  letter-spacing: .06em; margin-right: .5rem; }
+.rail-val { font-family: var(--mono); font-variant-numeric: tabular-nums;
+  text-align: right; font-weight: 600; white-space: nowrap; }
+.flag { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%;
+  margin-left: .45rem; }
+.flag.green { background: var(--green); } .flag.amber { background: var(--amber); }
+.flag.red { background: var(--red); } .flag.grey { background: var(--ink-3); }
+.bar { grid-column: 1 / -1; position: relative; height: 1.45rem; margin-top: .2rem; }
+.bar .track { position: absolute; inset: .5rem 0 auto; height: .42rem;
+  border-radius: 999px; overflow: hidden; display: flex; background: var(--band); }
+.bar .seg { height: 100%; }
+.bar .mark { position: absolute; top: .1rem; width: 2px; height: 1.2rem;
+  background: var(--ink); border-radius: 1px; transform: translateX(-1px); }
+.bar .mark::after { content: ""; position: absolute; left: -3px; top: -3px;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.bar .edge { position: absolute; top: 1.15rem; font-family: var(--mono);
+  font-size: .64rem; color: var(--ink-3); transform: translateX(-50%); white-space: nowrap; }
+.note { color: var(--ink-2); font-size: .88rem; margin: .9rem 0 0; max-width: 70ch; }
+.note b { color: var(--ink); font-weight: 600; }
+.stage { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 1rem; align-items: start; }
+@media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
+.modes { display: flex; flex-wrap: wrap; gap: .35rem; padding: .7rem;
+  border-bottom: 1px solid var(--line); }
+button.mode { font: 500 .8rem/1 var(--sans); color: var(--ink-2);
+  background: transparent; border: 1px solid var(--line); border-radius: 999px;
+  padding: .45rem .8rem; cursor: pointer; display: inline-flex;
+  align-items: center; gap: .4rem; }
+button.mode:hover { color: var(--ink); border-color: var(--ink-3); }
+button.mode[aria-pressed="true"] { background: var(--accent);
+  border-color: var(--accent); color: #fff; }
+button.mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch { width: .55rem; height: .55rem; border-radius: 2px; }
+#view { position: relative; width: 100%; aspect-ratio: 4 / 3.2; min-height: 300px; }
+.legend { display: flex; flex-wrap: wrap; gap: .1rem .9rem; padding: .7rem .9rem;
+  border-top: 1px solid var(--line); font-family: var(--mono);
+  font-size: .7rem; color: var(--ink-3); }
+.legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.legend i { width: .6rem; height: .6rem; border-radius: 2px; display: inline-block; }
+.scale { display: flex; align-items: center; gap: .4rem; }
+.scale .ramp { width: 72px; height: .5rem; border-radius: 2px;
+  background: linear-gradient(90deg, #f0d9a8, #dd8c2a, #9e3310); }
+.ledger { max-height: 460px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+thead th { position: sticky; top: 0; background: var(--panel); text-align: left;
+  font: 600 .68rem/1 var(--sans); text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-3); padding: .7rem .6rem; border-bottom: 1px solid var(--line); }
+thead th.num, td.num { text-align: right; }
+tbody td { padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+tbody tr { cursor: pointer; }
+tbody tr:hover td, tbody tr[aria-selected="true"] td { background: var(--band); }
+td.id { font-family: var(--mono); font-weight: 500; white-space: nowrap; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tag { font-family: var(--mono); font-size: .66rem; letter-spacing: .04em;
+  padding: .1rem .3rem; border-radius: 3px; background: var(--band); color: var(--ink-2); }
+.tag.cdr { background: rgba(15,109,97,.16); color: var(--accent); }
+.pos { color: #2563d4; } .neg { color: var(--red); }
+footer { margin-top: 2.6rem; padding-top: 1.2rem; border-top: 1px solid var(--line);
+  color: var(--ink-3); font-size: .82rem; max-width: 76ch; }
+footer p { margin: 0 0 .7rem; }
+footer p:last-child { margin-bottom: 0; }
+footer b { color: var(--ink-2); }
+footer code { font-family: var(--mono); font-size: .95em; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">TAP patch map</h1>
+  <p class="sub" id="summary"></p>
+  <p class="meta" id="provenance"></p>
+
+  <h2>Flags against the clinical-stage distribution</h2>
+  <div class="rails" id="rails"></div>
+  <p class="note">Thresholds are TAP's own, calibrated on the variable regions
+  of 934 post-Phase-I clinical-stage therapeutics. A value sitting on a
+  threshold is flagged amber. The structure below shows what these scores were
+  computed <b>from</b> — read the note under it before comparing the two.</p>
+
+  <h2>Where the patches are</h2>
+  <div class="stage">
+    <div class="card">
+      <div class="modes" id="modes"></div>
+      <div id="view"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card ledger">
+      <table>
+        <thead><tr>
+          <th>Residue</th><th>Type</th>
+          <th class="num">Hydroph.</th><th class="num">Charge</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="note" id="vicinity"></p>
+
+  <footer>
+  <p>Rendered from the annotated model TAP writes on every successful run
+  (<code>Final_Models/*_Annotated.pdb</code>): charge in the occupancy column,
+  hydrophobicity in the B-factor column, CDR atoms as <code>HETATM</code>.
+  Grey means <b>not scored</b> rather than zero &mdash; TAP annotates the CDR
+  vicinity, not the whole Fv.</p>
+
+  <p><b>What this is, exactly.</b> The CDR-vicinity set and the charges are
+  TAP's own, residue for residue. The hydrophobicity shading is not: that
+  column holds one value per amino-acid type, so it shows <i>where hydrophobic
+  residues sit</i> &mdash; the input PSH is computed from &mdash; and not the
+  surface-proximity score that earned the PSH flag. The CDR tag is TAP's
+  hardcoded IMGT marking, which is a different set from the CDR count in its
+  own results table; expect the two numbers to differ by a residue or two.</p>
+  </footer>
+</div>
+
+<script id="tapdata" type="application/json">/*PATCH_DATA*/</script>
+<script>/*VIEWER_LIBRARY*/</script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("tapdata").textContent);
+  var RES = DATA.payload.residues, CDR = DATA.payload.cdr, C = DATA.counts;
+
+  document.getElementById("title").textContent = DATA.name + " — TAP patch map";
+  document.title = DATA.name + " - TAP patch map";
+  var ambers = DATA.metrics.filter(function (m) { return m.flag === "amber"; });
+  var reds = DATA.metrics.filter(function (m) { return m.flag === "red"; });
+  var verdict = reds.length
+    ? reds.length + " flag(s) red: " + reds.map(function (m) { return m.key; }).join(", ")
+    : ambers.length
+      ? ambers.length + " flag(s) amber: " + ambers.map(function (m) { return m.key; }).join(", ")
+      : "Every flag green.";
+  document.getElementById("summary").textContent =
+    verdict + " The residues behind each one are on the structure below.";
+  document.getElementById("provenance").textContent =
+    DATA.chains.join(" + ") + " chains · " + C.residues +
+    " residues · ABodyBuilder2 model · " + DATA.run;
+  document.getElementById("vicinity").innerHTML =
+    "Layers combine &mdash; turn any of them on together, and where two claim " +
+    "the same residue, charge takes it. <b>" + C.scored + " of " + C.residues +
+    "</b> residues are scored at all (" + C.positive + " positive, " +
+    C.negative + " negative, " + C.cdr + " marked CDR). Click a row to centre it.";
+
+  // ---- metric rails: each on its own span, so the marker's position means
+  // the value rather than a shared scale that would squash SFvCSP flat.
+  function span(m) {
+    var pts = [m.value];
+    ["red_below", "amber_up_to", "amber_from", "red_above"].forEach(function (k) {
+      if (m[k] !== null && m[k] !== undefined) pts.push(m[k]);
+    });
+    var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
+    var pad = (hi - lo) * 0.18 || 1;
+    return { lo: lo - pad, hi: hi + pad };
+  }
+  var pct = function (s, v) { return ((v - s.lo) / (s.hi - s.lo)) * 100; };
+  var has = function (v) { return v !== null && v !== undefined; };
+
+  document.getElementById("rails").innerHTML = DATA.metrics.map(function (m) {
+    var s = span(m), segs = [], edges = [], cuts = [];
+    function seg(from, to, color) {
+      var a = Math.max(0, pct(s, from)), b = Math.min(100, pct(s, to));
+      if (b > a) segs.push('<div class="seg" style="width:' + (b - a).toFixed(2) +
+        '%;background:' + color + '"></div>');
+    }
+    var low = has(m.red_below) && has(m.amber_up_to);
+    var high = has(m.amber_from) && has(m.red_above);
+    if (low) { seg(s.lo, m.red_below, "var(--red)");
+               seg(m.red_below, m.amber_up_to, "var(--amber)");
+               cuts.push(m.red_below, m.amber_up_to); }
+    seg(low ? m.amber_up_to : s.lo, high ? m.amber_from : s.hi, "var(--green)");
+    if (high) { seg(m.amber_from, m.red_above, "var(--amber)");
+                seg(m.red_above, s.hi, "var(--red)");
+                cuts.push(m.amber_from, m.red_above); }
+    cuts.forEach(function (c) {
+      edges.push('<span class="edge" style="left:' + pct(s, c).toFixed(2) +
+        '%">' + c + "</span>");
+    });
+    var v = m.value;
+    var shown = Math.abs(v) >= 100 ? v.toFixed(1)
+      : Math.abs(v) >= 10 ? v.toFixed(2)
+      : (v === Math.round(v) ? v : v.toFixed(4));
+    return '<div class="rail"><div class="rail-name"><span class="rail-key">' +
+      m.key + "</span>" + m.name + '</div><div class="rail-val">' + shown +
+      '<span class="flag ' + m.flag + '"></span></div><div class="bar">' +
+      '<div class="track">' + segs.join("") + "</div>" +
+      '<div class="mark" style="left:' + pct(s, v).toFixed(2) + '%"></div>' +
+      edges.join("") + "</div></div>";
+  }).join("");
+
+  // ---- colours: saturated enough to read through a surface; the unscored
+  // ground stays grey so anything coloured is a residue TAP actually scored.
+  var HYDRO = ["#f0d9a8", "#e8b45c", "#dd8c2a", "#c35f17", "#9e3310"];
+  var GROUND = "#9aa6a0", POS = "#2563d4", NEG = "#cf3620", CDRC = "#12a08c";
+  var hs = RES.map(function (r) { return r.h; }).filter(function (h) { return h > 0; });
+  var hMin = hs.length ? Math.min.apply(null, hs) : 0;
+  var hMax = hs.length ? Math.max.apply(null, hs) : 1;
+  function hydroColor(h) {
+    var t = hMax > hMin ? (h - hMin) / (hMax - hMin) : 0.5;
+    return HYDRO[Math.min(HYDRO.length - 1, Math.max(0, Math.floor(t * HYDRO.length)))];
+  }
+
+  var LAYERS = [
+    { id: "psh", label: "Hydrophobic residues", swatch: "#dd8c2a", on: true,
+      color: function (r) { return r.h > 0 ? hydroColor(r.h) : null; } },
+    { id: "pnc", label: "Negative patch", swatch: NEG, on: true,
+      color: function (r) { return r.q < 0 ? NEG : null; } },
+    { id: "ppc", label: "Positive patch", swatch: POS, on: false,
+      color: function (r) { return r.q > 0 ? POS : null; } },
+    { id: "cdr", label: "CDR backbone", swatch: CDRC, on: false, geometry: true }
+  ];
+  var ORDER = ["pnc", "ppc", "psh"];     // later entries lose a shared residue
+  var surface = true, viewer = null, picked = null;
+  var on = function (id) {
+    return LAYERS.some(function (l) { return l.id === id && l.on; });
+  };
+
+  document.getElementById("modes").innerHTML = LAYERS.map(function (l) {
+    return '<button class="mode" type="button" data-id="' + l.id +
+      '" aria-pressed="' + l.on + '"><i class="swatch" style="background:' +
+      l.swatch + '"></i>' + l.label + "</button>";
+  }).join("") +
+    '<button class="mode" type="button" id="surfbtn" aria-pressed="true">Surface</button>';
+
+  function colorMap() {
+    var out = {};
+    ORDER.forEach(function (id) {
+      var layer = LAYERS.filter(function (l) { return l.id === id; })[0];
+      if (!layer.on) return;
+      RES.forEach(function (r) {
+        var key = r.c + ":" + r.i;
+        if (out[key]) return;              // an earlier layer claimed it
+        var c = layer.color(r);
+        if (c) out[key] = c;
+      });
+    });
+    return out;
+  }
+
+  function draw() {
+    if (!viewer) return;
+    viewer.removeAllSurfaces();
+    var map = colorMap(), by = {}, claimed = [];
+    Object.keys(map).forEach(function (key) {
+      var parts = key.split(":"), color = map[key];
+      by[color] = by[color] || {};
+      by[color][parts[0]] = (by[color][parts[0]] || []).concat([parseInt(parts[1], 10)]);
+      claimed.push(parseInt(parts[1], 10));
+    });
+    var translucent = surface && on("cdr");
+
+    viewer.setStyle({}, { cartoon: { color: GROUND } });
+    if (on("cdr")) {
+      var cdrBy = {};
+      CDR.forEach(function (r) {
+        cdrBy[r.c] = (cdrBy[r.c] || []).concat([parseInt(r.i, 10)]);
+      });
+      Object.keys(cdrBy).forEach(function (ch) {
+        viewer.setStyle({ chain: ch, resi: cdrBy[ch] },
+          { cartoon: { color: CDRC, thickness: 1.0 } });
+      });
+    }
+
+    if (surface) {
+      // The ground surface covers only what no layer claimed, so a coloured
+      // patch is never drawn underneath an opaque grey shell.
+      viewer.addSurface($3Dmol.SurfaceType.VDW,
+        { opacity: translucent ? 0.55 : 0.9, color: GROUND },
+        claimed.length ? { resi: claimed, invert: true } : {});
+      Object.keys(by).forEach(function (color) {
+        Object.keys(by[color]).forEach(function (ch) {
+          viewer.addSurface($3Dmol.SurfaceType.VDW,
+            { opacity: translucent ? 0.72 : 1.0, color: color },
+            { chain: ch, resi: by[color][ch] });
+        });
+      });
+    } else {
+      Object.keys(by).forEach(function (color) {
+        Object.keys(by[color]).forEach(function (ch) {
+          viewer.setStyle({ chain: ch, resi: by[color][ch] },
+            { cartoon: { color: color }, stick: { color: color, radius: 0.2 } });
+        });
+      });
+    }
+    if (picked) {
+      viewer.addStyle({ chain: picked.c, resi: [parseInt(picked.i, 10)] },
+        { stick: { color: "#ffffff", radius: 0.32 } });
+    }
+
+    var bits = [];
+    if (on("psh")) bits.push('<span class="scale"><i class="ramp"></i>' +
+      hMin.toFixed(2) + " → " + hMax.toFixed(2) +
+      " per residue type (the PSH input, not the PSH score)</span>");
+    if (on("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
+    if (on("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
+    if (on("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
+    bits.push('<span><i style="background:' + GROUND + '"></i>not scored</span>');
+    if (!claimed.length && !on("cdr")) bits = ["<span>No layer selected.</span>"];
+    document.getElementById("legend").innerHTML = bits.join("");
+    viewer.render();
+  }
+
+  document.getElementById("modes").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.id === "surfbtn") {
+      surface = !surface;
+      b.setAttribute("aria-pressed", String(surface));
+      b.textContent = surface ? "Surface" : "Cartoon";
+    } else if (b.dataset.id) {
+      LAYERS.forEach(function (l) { if (l.id === b.dataset.id) l.on = !l.on; });
+      b.setAttribute("aria-pressed", String(on(b.dataset.id)));
+    }
+    draw();
+  });
+
+  // ---- ledger
+  var sorted = RES.slice().sort(function (a, b) {
+    return (Math.abs(b.q) * 10 + b.h) - (Math.abs(a.q) * 10 + a.h);
+  });
+  document.getElementById("rows").innerHTML = sorted.map(function (r) {
+    var q = r.q === 0 ? '<span style="color:var(--ink-3)">&mdash;</span>'
+      : '<span class="' + (r.q > 0 ? "pos" : "neg") + '">' +
+        (r.q > 0 ? "+" : "") + r.q.toFixed(2) + "</span>";
+    return '<tr data-c="' + r.c + '" data-i="' + r.i + '"><td class="id">' +
+      r.c + r.i + ' <span class="tag' + (r.cdr ? " cdr" : "") + '">' +
+      (r.cdr ? "CDR" : "fw") + "</span></td><td>" + r.n +
+      '</td><td class="num">' + (r.h > 0 ? r.h.toFixed(3) : "&mdash;") +
+      '</td><td class="num">' + q + "</td></tr>";
+  }).join("");
+
+  document.getElementById("rows").addEventListener("click", function (e) {
+    var tr = e.target.closest("tr"); if (!tr || !viewer) return;
+    Array.prototype.forEach.call(this.querySelectorAll("tr"), function (x) {
+      x.removeAttribute("aria-selected");
+    });
+    tr.setAttribute("aria-selected", "true");
+    picked = { c: tr.dataset.c, i: tr.dataset.i };
+    draw();
+    viewer.zoomTo({ chain: picked.c, resi: [parseInt(picked.i, 10)] }, 600);
+  });
+
+  // ---- viewer
+  function boot() {
+    if (typeof $3Dmol === "undefined") {
+      document.getElementById("view").innerHTML =
+        '<p style="padding:1rem;color:var(--ink-2)">The 3D viewer could not ' +
+        "load. The residue table beside this holds the same numbers.</p>";
+      return;
+    }
+    // 3Dmol builds VDW surfaces in a WebWorker spawned from a blob URL, which
+    // is refused wherever the page has an opaque origin -- opened from
+    // file://, and equally inside the sandboxed frame a chat client renders it
+    // in. The exception is swallowed, so the cartoon draws and the surface
+    // silently never appears. Take the library's synchronous path always: it
+    // costs a fraction of a second on an Fv, and gating it on the protocol
+    // only protects the one case the user is least likely to be looking at.
+    try {
+      if ($3Dmol.setSyncSurface) {
+        $3Dmol.setSyncSurface(true);
+      }
+    } catch (e) { /* leave the worker path in place */ }
+    viewer = $3Dmol.createViewer(document.getElementById("view"),
+      { backgroundAlpha: 0 });
+    viewer.addModel(DATA.payload.pdb, "pdb");
+    viewer.zoomTo();
+    draw();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else { boot(); }
+})();
+</script>
+</body>
+</html>

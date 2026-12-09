@@ -10,14 +10,29 @@ description: >-
   standalone task.
 ---
 
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
 # Antibody structure analysis (predict + interpret)
+
+**Before the first tool call in this skill**, load the paths — a session
+started in the user's own folder does not otherwise know where AbI lives,
+and this is the only line that works for both a cloned repository and a plugin
+install:
+
+```bash
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
+```
+
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
+
 
 Predict an Fv structure and read three things off it: how confident the model is,
 where the paratope (antigen-binding surface) sits, and how flexible the CDR loops
 are. Describe-only — it models and reports, it does not redesign the sequence.
 
 All tools are functions in `claude_agent.py`, run from a run dir:
-`cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "from claude_agent import <fn>; ..."`
+`cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "from claude_agent import <fn>; ..."`
 
 ## Steps
 

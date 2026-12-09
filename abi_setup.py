@@ -1,0 +1,538 @@
+"""One-command setup for AbI.
+
+Detects the machine, installs the right environment, fetches every asset that
+can be fetched, verifies the result by running real tools, and prints what
+this machine can and cannot do.
+
+    python3 abi_setup.py              detect, install, fetch, verify
+    python3 abi_setup.py --check      report only; change nothing
+    python3 abi_setup.py --extra cpu  force the CPU environment
+    python3 abi_setup.py --oas-tier small
+
+Runs on any Python 3.8+, including before the project environment exists:
+it shells out to `uv` and then to the environment uv builds. Nothing here
+imports the project's dependencies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent
+
+# Where the environment is built. It defaults to .venv beside the code, but
+# must be settable: installed as a Claude Code plugin, the code lives in a
+# cache directory that is REPLACED on every plugin update, so an environment
+# built there would be orphaned the first time the plugin updates. The command
+# passes ${CLAUDE_PLUGIN_DATA}, which survives updates.
+VENV = Path(os.environ.get("ABI_VENV") or (HOME / ".venv"))
+VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _set_env_dir(path):
+    global VENV, VENV_PY
+    VENV = Path(path).expanduser().resolve()
+    VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+def say(message=""):
+    print(message, flush=True)
+
+
+def head(title):
+    say()
+    say(title)
+    say("-" * len(title))
+
+
+def run(cmd, **kwargs):
+    """Run a command, streaming its output. Returns the CompletedProcess."""
+    return subprocess.run(cmd, cwd=str(HOME), **kwargs)
+
+
+def capture(cmd, timeout=60):
+    """Run a command and return (ok, stdout). Never raises."""
+    try:
+        done = subprocess.run(cmd, cwd=str(HOME), capture_output=True,
+                              text=True, timeout=timeout)
+        return done.returncode == 0, done.stdout.strip()
+    except Exception:
+        return False, ""
+
+
+# ---------------------------------------------------------------------------
+# Detection
+# ---------------------------------------------------------------------------
+
+def adopt_recorded_env():
+    """Point at an environment a previous setup recorded, if this path has none.
+
+    A plugin install builds into the plugin's data directory, but someone who
+    already ran setup from a checkout has a working environment somewhere else
+    and `config.json` records its interpreter. Without this, `--check` reports
+    that nothing is built while the skills -- which source `env.sh` -- happily
+    use that very interpreter, so the two halves of the same plugin disagree
+    and the user is told to build a second multi-GB environment they do not
+    need.
+
+    The recorded path is only adopted when the interpreter is actually there,
+    so a deleted checkout falls through to the honest "not built yet".
+    """
+    if VENV_PY.exists():
+        return None
+    path = Path.home() / ".config" / "abi" / "config.json"
+    try:
+        recorded = json.loads(path.read_text()).get("python")
+    except (OSError, ValueError):
+        return None
+    if not recorded or not Path(recorded).exists():
+        return None
+    # Not resolve(): a venv's bin/python is a symlink to the interpreter uv
+    # manages, and following it lands outside the environment entirely.
+    _set_env_dir(Path(recorded).parent.parent)
+    return VENV if VENV_PY.exists() else None
+
+
+def detect():
+    found = {
+        "os": platform.system(),
+        "arch": platform.machine(),
+        "python": platform.python_version(),
+        "uv": shutil.which("uv"),
+        "docker": shutil.which("docker"),
+        "apptainer": shutil.which("apptainer") or shutil.which("singularity"),
+        "venv": VENV_PY.exists(),
+    }
+
+    ok, out = capture(["nvidia-smi", "--query-gpu=name,memory.total",
+                       "--format=csv,noheader"], timeout=20)
+    found["gpu"] = out.splitlines()[0].strip() if ok and out else None
+
+    # A Mac never gets CUDA, whatever else is installed.
+    if found["os"] == "Darwin":
+        found["gpu"] = None
+    return found
+
+
+def report_detection(found):
+    head("This machine")
+    say(f"  os/arch     {found['os']} {found['arch']}")
+    say(f"  python      {found['python']}")
+    say(f"  uv          {found['uv'] or 'not installed'}")
+    say(f"  gpu         {found['gpu'] or 'none detected'}")
+    containers = [n for n in ("docker", "apptainer") if found[n]]
+    say(f"  containers  {', '.join(containers) if containers else 'none'}")
+    say(f"  environment {VENV if found['venv'] else 'not built yet'}")
+
+
+def choose_extra(found, forced=None):
+    if forced:
+        return forced
+    return "gpu" if found["gpu"] else "cpu"
+
+
+# ---------------------------------------------------------------------------
+# Steps
+# ---------------------------------------------------------------------------
+
+def ensure_uv(found):
+    if found["uv"]:
+        return True
+    head("Installing uv")
+    say("  uv is the package manager AbI installs with.")
+    done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
+    if done.returncode != 0:
+        say("  Could not install uv automatically. Install it yourself with:")
+        say("    curl -LsSf https://astral.sh/uv/install.sh | sh")
+        return False
+    found["uv"] = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    say(f"  installed: {found['uv']}")
+    return True
+
+
+#   {'Threads', str(n_threads)}   a set
+#   {'Threads': str(n_threads)}   what OpenMM wants
+IMMUNEBUILDER_THREADS_BUG = ("{'Threads', str(n_threads)}",
+                             "{'Threads': str(n_threads)}")
+
+
+def _immunebuilder_refine_py():
+    hits = sorted(VENV.glob("lib/python3*/site-packages/ImmuneBuilder/refine.py"))
+    return hits[0] if hits else None
+
+
+def immunebuilder_threads_bug_present():
+    path = _immunebuilder_refine_py()
+    return bool(path) and IMMUNEBUILDER_THREADS_BUG[0] in path.read_text()
+
+
+def patch_immunebuilder_threads(quiet=False):
+    """Fix ImmuneBuilder 1.2's set-instead-of-dict in refine.py.
+
+    `strained_sidechain_bonds_fixer` builds OpenMM's platform properties as
+    `{'Threads', str(n_threads)}` -- a set, not a dict. Line 158 of the same
+    file gets it right; line 346 has a comma where it needs a colon. OpenMM
+    wants a string map, so the Context constructor raises TypeError and the
+    ABodyBuilder2 CLI exits non-zero.
+
+    It only bites when n_threads > 0 AND the model has strained side-chain
+    bonds, which is why most antibodies are unaffected: our own
+    predict_structure leaves n_threads at -1 and never enters that branch,
+    but TAP shells out to `ABodyBuilder2 --n_threads 1` and so dies on any
+    antibody that needs the fixer -- reporting "unable to generate a model"
+    for a perfectly ordinary Fv. Present in ImmuneBuilder 1.2, the current
+    release.
+
+    `uv sync` restores the original file, so this runs after every sync.
+    Returns True if it patched, False if already correct, None if not found.
+    """
+    bad, good = IMMUNEBUILDER_THREADS_BUG
+    path = _immunebuilder_refine_py()
+    if path is None:
+        return None
+    src = path.read_text()
+    if bad not in src:
+        return False
+    path.write_text(src.replace(bad, good))
+    if not quiet:
+        say("  patched ImmuneBuilder's refine.py for an upstream n_threads bug")
+        say("  (without it, TAP reports no model for some ordinary antibodies)")
+    return True
+
+
+def sync_environment(found, extra):
+    head(f"Building the {extra.upper()} environment")
+    if extra == "cpu" and found["gpu"]:
+        say("  (a GPU was detected, but --extra cpu was requested)")
+    elif extra == "gpu" and not found["gpu"]:
+        say("  WARNING: no GPU detected, but --extra gpu was requested.")
+    say("  This downloads several GB the first time.")
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(VENV))
+    done = run([found["uv"], "sync", "--extra", extra], env=env)
+    if done.returncode != 0:
+        say("  uv sync failed. Nothing else can run until it succeeds.")
+        return False
+    say(f"  environment ready: {VENV}")
+    patch_immunebuilder_threads()
+    return True
+
+
+def ensure_config():
+    """Record where the code and the interpreter are, and write env.sh.
+
+    Nothing else can work this out reliably. A session started in the user's
+    own folder has no idea where AbI lives -- especially when it is
+    installed as a plugin, where the code sits in a cache directory nobody
+    would guess. This file is the only vantage point that always knows: it IS
+    the code. So it writes both paths down, and every skill sources them.
+    """
+    ok, out = capture([str(VENV_PY), "-c",
+                       "import abi_config as c; print(c.config_path())"])
+    path = Path(out) if ok and out else (Path.home() / ".config/abi/config.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    config = {}
+    if path.exists():
+        try:
+            config = json.loads(path.read_text())
+        except Exception:
+            say(f"  could not parse {path}; leaving it alone")
+            config = None
+
+    if config is not None:
+        config.setdefault("_comment",
+                          "AbI paths for this machine. cache_root must be "
+                          "on storage every node can see. Environment "
+                          "variables win over anything here.")
+        # $XDG_CACHE_HOME often points at node-local scratch on a cluster,
+        # which a compute node cannot see.
+        config.setdefault("cache_root", str(Path.home() / ".cache" / "abi"))
+        config.setdefault("assets", {})
+        config["home"] = str(HOME)          # always refreshed: it can move
+        config["python"] = str(VENV_PY)
+        path.write_text(json.dumps(config, indent=2) + "\n")
+        say(f"  config: {path}")
+
+    env_sh = path.parent / "env.sh"
+    # AbI_HOME is recorded, not derived, because a session started in the
+    # user's own folder cannot work it out. But a plugin install puts the code
+    # in a version-numbered directory, and a plugin update moves it and cleans
+    # the old one up -- so the recorded path can go stale overnight. Check it,
+    # and recover from the plugin cache before giving up. The interpreter is
+    # safe: it lives under CLAUDE_PLUGIN_DATA, which updates do not move.
+    env_sh.write_text(
+        "# Written by abi_setup.py. Sourced by AbI's skills so a session\n"
+        "# started in any folder can find the code and the interpreter.\n"
+        # Filled in only when unset, so a user who points AbI_PYTHON at an
+        # environment of their own keeps it: sourcing this file must not
+        # silently override the variable three other places say wins.
+        f'export AbI_HOME="${{AbI_HOME:-{HOME}}}"\n'
+        f'export AbI_PYTHON="${{AbI_PYTHON:-{VENV_PY}}}"\n'
+        "\n"
+        'if [ ! -f "$AbI_HOME/claude_agent.py" ]; then\n'
+        "    # A plugin update replaced the version directory this pointed at.\n"
+        '    _abi_found=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null \\\n'
+        "        | sort -V | tail -1)\n"
+        '    if [ -n "$_abi_found" ] && [ -f "$_abi_found/claude_agent.py" ]; then\n'
+        '        export AbI_HOME="${_abi_found%/}"\n'
+        "    else\n"
+        '        echo "AbI: the code is not at $AbI_HOME any more." >&2\n'
+        '        echo "AbI: run /abi:setup (or python3 abi_setup.py) again." >&2\n'
+        "    fi\n"
+        "    unset _abi_found\n"
+        "fi\n"
+    )
+    say(f"  env:    {env_sh}")
+
+
+def fetch_assets(oas_tier):
+    head("Fetching model weights and data")
+    say("  Packages that download their own weights put them inside the")
+    say("  environment, where `uv sync` would delete them. These are moved")
+    say("  into the cache and linked back, so a rebuild costs no download.")
+    run([str(VENV_PY), "-m", "abi_weights", "fetch"])
+
+    say()
+    say("  Datasets and the weights that are not bundled with any package:")
+    run([str(VENV_PY), "-m", "abi_config", "fetch", "lichen_weights"])
+    if oas_tier != "none":
+        run([str(VENV_PY), "-m", "abi_config", "fetch", "kasearch_db",
+             "--tier", oas_tier])
+    else:
+        say("  (no OAS database: KA-Search is unavailable until you fetch")
+        say("   one with `python -m abi_config fetch kasearch_db --tier")
+        say("   small`, or point $KASEARCH_DB at an aligned OAS directory)")
+
+
+SMOKE = r"""
+import json, sys
+results = {}
+
+def check(name, fn):
+    try:
+        results[name] = (True, fn())
+    except Exception as exc:
+        results[name] = (False, f"{type(exc).__name__}: {exc}")
+
+H = ("QVQLVQSGAEVKKPGASVKVSCKASGYTFTSYAMHWVRQAPGQRLEWMGWINAGNGNTKYSQKFQ"
+     "GRVTITRDTSASTAYMELSSLRSEDTAVYYCARDRGYTWFDYWGQGTLVTVSS")
+L = ("DIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGS"
+     "GSGTDFTLTISSLQPEDFATYYCQQSYSTPPTFGQGTKVEIK")
+
+def ok(r, what):
+    if not r.get("success"):
+        raise RuntimeError(str(r.get("error"))[:200])
+    return what
+
+def numbering():
+    from claude_agent import execute_anarci_number
+    r = execute_anarci_number(H)
+    return ok(r, f"chain {r.get('chain_type')}, species {r.get('species')}")
+
+def liabilities():
+    from claude_agent import execute_check_liabilities
+    r = execute_check_liabilities(H)
+    return ok(r, f"{len(r.get('liabilities', []))} motifs")
+
+def torch_device():
+    import torch
+    return f"torch {torch.__version__}, cuda={torch.cuda.is_available()}"
+
+def tf_device():
+    import os
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+    import tensorflow as tf
+    return f"tensorflow {tf.__version__}, gpus={len(tf.config.list_physical_devices('GPU'))}"
+
+def structure():
+    from claude_agent import execute_predict_structure
+    r = execute_predict_structure(heavy=H, light=L)
+    return ok(r, "structure predicted")
+
+check("numbering (ANARCI)", numbering)
+check("liabilities", liabilities)
+check("torch", torch_device)
+check("tensorflow", tf_device)
+check("structure prediction", structure)
+print("SMOKE" + json.dumps({k: list(v) for k, v in results.items()}))
+"""
+
+
+def smoke_test():
+    head("Verifying the install")
+    say("  Running real tools, not just imports.")
+    done = subprocess.run([str(VENV_PY), "-c", SMOKE], cwd=str(HOME),
+                          capture_output=True, text=True, timeout=1800)
+    results = {}
+    for line in done.stdout.splitlines():
+        if line.startswith("SMOKE"):
+            results = json.loads(line[len("SMOKE"):])
+    if not results:
+        say("  Could not run the smoke test:")
+        say("  " + (done.stderr.strip().splitlines() or ["no output"])[-1])
+        return {}
+    say()
+    for name, (passed, detail) in results.items():
+        say(f"  {'PASS' if passed else 'FAIL'}  {name}: {detail}")
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Capability matrix
+# ---------------------------------------------------------------------------
+
+def capabilities(found, smoke):
+    head("What this machine can do")
+
+    gpu_live = False
+    tf_gpu = False
+    if smoke:
+        passed, detail = smoke.get("torch", (False, ""))
+        gpu_live = passed and "cuda=True" in detail
+        passed, detail = smoke.get("tensorflow", (False, ""))
+        tf_gpu = passed and "gpus=0" not in detail
+
+    ok, assets = capture([str(VENV_PY), "-c",
+                          "import abi_config as c, json; "
+                          "print(json.dumps({k: bool(v['found']) "
+                          "for k, v in c.status().items()}))"])
+    have = json.loads(assets) if ok and assets else {}
+
+    speed = "full speed" if gpu_live else "works, minutes not seconds"
+    rows = [
+        ("characterization, liabilities, numbering, paratope, flexibility",
+         "yes, always"),
+        ("structure prediction, AntiFold, AbLang2, p-IgGen", speed),
+        ("humanness (Humatch)", "full speed" if tf_gpu else "works, on CPU"),
+        ("light-chain generation (LICHEN)",
+         speed if have.get("lichen_weights") else "needs the LICHEN weights"),
+        ("OAS search (KA-Search)",
+         "yes" if have.get("kasearch_db") else "needs the OAS database"),
+        # TAP is an ordinary dependency since it was open-sourced, so it needs
+        # no container and no OPIG-internal asset -- only its own executable.
+        ("developability (TAP)",
+         "yes" if (VENV / "bin" / "TAP").exists() else
+         "missing; rebuild the environment"),
+    ]
+    # Hu-mAb is an optional second opinion that needs an OPIG-internal asset.
+    # Outside the group it can never be had, so a row saying so is noise that
+    # makes a healthy install read as incomplete. Shown only when it works.
+    if have.get("humab_models"):
+        rows.append(("humanness (Hu-mAb, optional)", "yes"))
+    width = max(len(name) for name, _ in rows)
+    for name, verdict in rows:
+        say(f"  {name.ljust(width)}   {verdict}")
+
+    if not gpu_live and found["gpu"]:
+        say()
+        say("  Note: a GPU is present but torch cannot use it. Rebuild with")
+        say("  `python3 abi_setup.py --extra gpu`.")
+
+
+def next_steps(found, smoke):
+    head("Next")
+    failed = [n for n, (ok, _) in smoke.items() if not ok] if smoke else []
+    if failed:
+        say(f"  {len(failed)} check(s) failed: {', '.join(failed)}")
+        say("  Re-run with --check after fixing, or ask about the error.")
+    else:
+        say("  Setup is complete. Try asking:")
+        say('    "Is this an antibody?"  (paste a VH/VL pair)')
+        say('    "Humanize this antibody and give me 5 diverse candidates."')
+    say()
+    say(f"  Re-check any time:  python3 abi_setup.py --check")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true",
+                        help="report only; install and download nothing")
+    parser.add_argument("--extra", choices=["gpu", "cpu"],
+                        help="force an environment instead of detecting")
+    parser.add_argument("--env-dir",
+                        help="where to build the environment "
+                             "(default: .venv beside this file)")
+    parser.add_argument("--patch-only", action="store_true",
+                        help="re-apply the ImmuneBuilder fix and nothing else")
+    parser.add_argument("--oas-tier", default="none",
+                        choices=["none", "tiny", "small", "full"],
+                        help="which OAS database to fetch. Only KA-Search "
+                             "uses it, and it is 2.8 GB at the smallest "
+                             "usable tier, so it is not fetched unless "
+                             "asked for (default: none)")
+    args = parser.parse_args(argv)
+    if args.env_dir:
+        _set_env_dir(args.env_dir)
+
+    say("AbI setup")
+    say("=" * len("AbI setup"))
+
+    if args.patch_only:
+        done = patch_immunebuilder_threads()
+        if done is None:
+            say("ImmuneBuilder is not installed in this environment.")
+            return 1
+        if done is False:
+            say("ImmuneBuilder already has the fix. Nothing to do.")
+        return 0
+
+    # Only for --check: a build was asked to build HERE, and silently using
+    # another environment instead would skip the work the user requested.
+    adopted = adopt_recorded_env() if args.check else None
+
+    found = detect()
+    report_detection(found)
+    extra = choose_extra(found, args.extra)
+
+    if args.check:
+        if adopted:
+            say()
+            say(f"  Checking the environment recorded in config.json:")
+            say(f"    {adopted}")
+            say( "  (no environment at the path given, so the recorded one is used)")
+        if not found["venv"]:
+            say()
+            say("No environment yet. Run `python3 abi_setup.py` to build it.")
+            return 1
+        # env.sh is what every skill sources, and it is written by whichever
+        # version of this file last ran a full setup. Refreshing it here means
+        # an install picks up a corrected env.sh from --check alone, instead of
+        # carrying an old one until someone happens to rebuild. Idempotent:
+        # the same paths are written back.
+        head("Configuration")
+        ensure_config()
+        head("Assets")
+        run([str(VENV_PY), "-m", "abi_weights", "status"])
+        run([str(VENV_PY), "-m", "abi_config", "status"])
+        smoke = smoke_test()
+        capabilities(found, smoke)
+        if immunebuilder_threads_bug_present():
+            say()
+            say("  ImmuneBuilder has an upstream bug that makes TAP report no")
+            say("  model for some ordinary antibodies. Fix it, instantly:")
+            say("      python3 abi_setup.py --patch-only")
+        return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
+
+    if not ensure_uv(found):
+        return 1
+    if not sync_environment(found, extra):
+        return 1
+
+    head("Configuration")
+    ensure_config()
+
+    fetch_assets(args.oas_tier)
+    smoke = smoke_test()
+    capabilities(found, smoke)
+    next_steps(found, smoke)
+    return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

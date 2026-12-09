@@ -1,5 +1,8 @@
 # ---- Environments / caches ----
+# pyproject.toml and uv.lock ARE tracked: the lockfile is the environment.
 venv/
+.venv*/
+.uv-cache/
 __pycache__/
 **/__pycache__/
 *.pyc
@@ -36,6 +39,14 @@ replacement_candidates.json
 pool_humatch_raw.json
 state.json
 
+# ---- Research material: lives on the `research` branch, not on main ----
+# Installing the plugin downloads all of main, and no shipped code imports
+# these. Kept out so an install carries only what it runs.
+benchmarks/
+data/
+supp/
+AbI_campaign_records.zip
+
 # ---- Explicitly excluded by request ----
 space2_clusters_20260318_132611.csv
 run_abagent.sh
@@ -51,3 +62,9 @@ benchmarks/gpu_concurrency/
 # ---- OS / editor cruft ----
 .DS_Store
 *.swp
+
+# ---- Local working files: never committed ----
+space2_clusters_*.csv
+*.bak_*
+testset_with_issues.csv
+abagent_reference_cot.md

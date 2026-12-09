@@ -13,6 +13,8 @@ description: >-
   the workflow respects them.
 ---
 
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
 # Antibody optimization intake
 
 Collect the user's campaign-level requirements **before** Step 1 of the gated
@@ -87,20 +89,33 @@ collecting (per the CLAUDE.md "surface non-trivial parameters" rule).
    - ≤ 20
    - (Other = custom integer)
 
-6. **Pairwise difference** (header `Pairwise`, single) — "Minimum difference
+6. **Humanness threshold** (header `Humanness`, single) — "What Humatch score
+   should a chain clear to count as human enough?" Ask this only when
+   `humanness` is among the objectives.
+   - CNN >= 0.8 per chain (Recommended) — the "good" band, the usual working
+     value, keeps mutations from the parental low
+   - CNN >= 0.9 per chain — "excellent": lower immunogenicity risk, but more
+     mutations and more chance of disturbing binding
+   - (Other = custom float, or "CNN_P on the pair instead of per chain")
+
+   The bar trades immunogenicity risk against distance from the parental, so it
+   belongs to the user, not to us. Humatch alone decides acceptance; Hu-mAb is
+   not part of this gate unless the user names it under *Force-use tools*.
+
+7. **Pairwise difference** (header `Pairwise`, single) — "Minimum difference
    required between output candidates (so they aren't near-duplicates)?"
    - At least 1 mutation in VH and in VL (Recommended)
    - No minimum
    - (Other = custom integer VH+VL Hamming floor, e.g. ≥ 3)
 
-7. **Force-use tools** (header `Force use`, multiSelect=true) — "Any tools you
+8. **Force-use tools** (header `Force use`, multiSelect=true) — "Any tools you
    specifically want USED, beyond the always-on LICHEN + AbLang2 masking?"
    - None — let the workflow decide (Recommended)
    - AntiFold (CDR diversity)
    - p-IgGen (de novo chains)
    - KA-Search (OAS naturalness check)
 
-8. **Exclude tools** (header `Exclude`, multiSelect=true) — "Any tools to
+9. **Exclude tools** (header `Exclude`, multiSelect=true) — "Any tools to
    EXCLUDE from this run?"
    - None (Recommended)
    - LICHEN
@@ -109,7 +124,7 @@ collecting (per the CLAUDE.md "surface non-trivial parameters" rule).
 
 ### Interaction mode (fold into whichever call has room)
 
-9. **Phase checkpoints** (header `Checkpoints`, single) — "Should I pause for your
+10. **Phase checkpoints** (header `Checkpoints`, single) — "Should I pause for your
    approval after each phase (validate → humanize → developability → diversify →
    select), or run the whole workflow through and only stop at the end?"
    - Checkpoint after each phase (Recommended)
@@ -131,6 +146,7 @@ Parse the replies into `intake_config` and write to `state.json` before Step 1:
   "vgene_breadth": "standard",
   "vgene_families": {"heavy": ["hv1", "hv3", "hv4"], "light": ["kv1", "kv3"]},
   "max_mut_from_parent": null,
+  "humanness_threshold": {"metric": "cnn_per_chain", "value": 0.8},
   "min_pairwise_diff": {"vh": 1, "vl": 1},
   "force_tools": [],
   "excluded_tools": [],
@@ -142,6 +158,9 @@ Field rules:
 - `objectives` — list from `humanness` | `tap` | `liabilities` |
   `preserve_binding`, ranked best-first if the user ordered them.
 - `n_output` — integer. This is the exact N to return at the end (Step 5).
+- `humanness_threshold` — `metric` is `cnn_per_chain` (default) or `cnn_p`;
+  `value` is the float a chain must reach. Set only when `humanness` is an
+  objective; `ab-opt-humanize` reads it and asks only if it is missing.
 - `diversity_profile` — one of `close` | `balanced` | `diverse` | `split`.
 - `split` — only set when profile is `split`, e.g.
   `{"n_close": 4, "n_diverse": 6}` summing to `n_output`. Ask for the breakdown

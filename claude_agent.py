@@ -9,6 +9,11 @@ import sys
 import uuid
 from pathlib import Path
 
+import shutil as _shutil
+
+import abi_config
+import abi_weights
+
 # Ensure the active venv's bin/ is on PATH so subprocess-based tools resolve.
 # ANARCI shells out to `hmmscan` (HMMER); when claude_agent is run via the
 # venv's python directly (not an activated venv), bin/ is otherwise absent
@@ -209,36 +214,92 @@ def _run_anarci_and_parse(sequence, assign_germline=False):
 # CONFIGURATION
 # =============================================================================
 
-TAP_SINGULARITY_IMAGE = "/opig-shared/datasets/SAbBox/singularity/sabbox.sif"
 HUMATCH_WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "humatch_wrapper.py")
 MEMORY_FILE = "antibody_memory.json"
-LICHEN_WEIGHTS = os.environ.get(
-    "LICHEN_WEIGHTS",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "lichen_model_weights.pt"),
-)
 
+# Large assets — model weights, container images, OAS data — are not shipped
+# with the repository. abi_config resolves each one at call time from its
+# environment variable, the config file, or the cache; see abi_config.ASSETS
+# for the full list and where each comes from.
+#
 # Hu-mAb (Marks et al., 2021) ships inside the SAbBox container (same image as
 # TAP) but its trained Random-Forest models are NOT baked in — the container
-# resolves them from <humab pkg>/dat, which is empty. We keep the .pkl models on
-# disk and bind-mount them into that path at run time. Directory must contain
-# hv1-7.pkl, kv1-6.pkl, lv1-10.pkl and kappa_lambda_classifier_100.pkl.
-HUMAB_MODELS_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "sabbox_local", "data", "humab_models"
-)
+# resolves them from <humab pkg>/dat, which is empty. The .pkl models live on
+# disk and are bind-mounted into that path at run time. That directory must
+# hold hv1-7.pkl, kv1-6.pkl, lv1-10.pkl and kappa_lambda_classifier_100.pkl.
 HUMAB_DAT_IN_CONTAINER = "/sabdab-sabpred/code/lib/python/humab/dat"
-
-# OAS / KA-Search data is not shipped (260 MB - 63 GB). Env vars win; otherwise the
-# shared OPIG mirrors. See "Required data and model weights" in README.md.
-KASEARCH_DB = os.environ.get(
-    "KASEARCH_DB", "/opig-shared/datasets/kasearch/oasdb_tiny_20230111"
-)
-OAS_UNPAIRED_PATH = os.environ.get(
-    "OAS_UNPAIRED_PATH", "/opig-shared/datasets/oas/unpaired/"
-)
 
 # Must be distinct from None: local_oas_path=None explicitly means "use the live
 # OAS web service", so None cannot double as "the caller said nothing".
 _DEFAULT = object()
+
+
+
+def execute_check_availability() -> dict:
+    """Which optional tools can actually run on this machine.
+
+    Two tools need assets with no public source (the SAbBox image and the
+    Hu-mAb Random-Forest models), and two need datasets the user may not have
+    fetched. A phase that depends on one of them should ask here ONCE at its
+    start rather than discovering the gap halfway through a campaign, because
+    the answer changes what the phase is allowed to conclude -- see the
+    degraded humanness gate in the ab-opt-humanize skill.
+
+    Returns {tool: {"available": bool, "reason": str}}.
+    """
+    def missing(*asset_names):
+        return [n for n in asset_names if abi_config.locate(n) is None]
+
+    singularity = _shutil.which("singularity") or _shutil.which("apptainer")
+    report = {}
+
+    # TAP is an ordinary dependency since it was open-sourced, so it needs no
+    # container and no OPIG-internal asset. Hu-mAb still does both.
+    tap_exe = _shutil.which("TAP") or os.path.join(_VENV_BIN, "TAP")
+    report["run_tap"] = (
+        {"available": True, "reason": ""} if os.path.exists(tap_exe)
+        else {"available": False,
+              "reason": "the tap-developability package is not installed; "
+                        "rebuild the environment with uv sync"}
+    )
+
+    absent = missing("sabbox_image", "humab_models")
+    if not singularity:
+        report["run_humab"] = {"available": False,
+                               "reason": "singularity/apptainer is not installed"}
+    elif absent:
+        report["run_humab"] = {
+            "available": False,
+            "reason": f"missing {', '.join(absent)} (OPIG-internal, no public source)",
+        }
+    else:
+        report["run_humab"] = {"available": True, "reason": ""}
+
+    for tool, asset, hint in (
+        ("run_kasearch", "kasearch_db",
+         "run `python -m abi_config fetch kasearch_db --tier small`"),
+        ("run_lichen", "lichen_weights",
+         "run `python -m abi_config fetch lichen_weights`"),
+    ):
+        if abi_config.locate(asset) is None:
+            report[tool] = {"available": False, "reason": f"missing {asset}; {hint}"}
+        else:
+            report[tool] = {"available": True, "reason": ""}
+
+    report["success"] = True
+    return report
+
+
+def _ensure_weights(*names):
+    """Preflight for tools whose packages download their own weights.
+
+    Re-links from the cache when `uv sync` wiped site-packages (instant,
+    offline) and otherwise fails immediately with a message naming the fetch
+    command. Without this the failure is a multi-minute connection timeout
+    inside an already-queued job.
+    """
+    absent = abi_weights.ensure(names)
+    return abi_weights.absent_result(absent) if absent else None
 
 
 # =============================================================================
@@ -262,7 +323,6 @@ def execute_humatch_classify(heavy: str = None, light: str = None, csv_file: str
             if not os.path.exists(csv_file):
                 return {"success": False, "error": f"CSV file not found: {csv_file}"}
 
-            import time
             from datetime import datetime
             output_csv = f"humatch_classify_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.csv"
 
@@ -442,7 +502,6 @@ def execute_humatch_humanise(heavy: str = None, light: str = None, csv_file: str
             if not os.path.exists(csv_file):
                 return {"success": False, "error": f"CSV file not found: {csv_file}"}
 
-            import time
             if not output_file:
                 from datetime import datetime
                 output_file = f"humatch_humanised_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.csv"
@@ -559,13 +618,16 @@ def execute_predict_structure(heavy: str = None, light: str = None, output_name:
                                antibodies: list = None) -> dict:
     """Execute ABodyBuilder2 to predict antibody structure. Supports single or batch mode."""
 
+    _w = _ensure_weights("abodybuilder2")
+    if _w:
+        return _w
+
     # Batch mode: list of antibodies (uses Python API for efficiency)
     if antibodies:
         try:
             from ImmuneBuilder import ABodyBuilder2
             predictor = ABodyBuilder2()
 
-            import time
             from datetime import datetime
             output_dir = f"structures_batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
             Path(output_dir).mkdir(exist_ok=True, parents=True)
@@ -1169,21 +1231,18 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
     Single mode: pass heavy + light.
     Batch mode: pass antibodies=[{"name": str, "heavy": str, "light": str}, ...].
     """
-    sing_env = os.environ.copy()
-    if os.path.isdir("/opt/host-libs"):
-        sing_env["LD_LIBRARY_PATH"] = "/opt/host-libs:" + sing_env.get("LD_LIBRARY_PATH", "")
-
-    try:
-        result = subprocess.run(["singularity", "--version"], capture_output=True, text=True, timeout=10, env=sing_env)
-        if result.returncode != 0:
-            return {"success": False, "error": f"Singularity not available: {result.stderr}"}
-    except FileNotFoundError:
-        return {"success": False, "error": "Singularity not installed"}
-    except Exception as e:
-        return {"success": False, "error": f"Singularity check failed: {e}"}
-
-    if not os.path.exists(TAP_SINGULARITY_IMAGE):
-        return {"success": False, "error": f"TAP Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
+    # TAP was open-sourced on 2026-12-01 (BSD-3-Clause,
+    # doi:10.5281/zenodo.24723397) and is now an ordinary dependency, so it
+    # runs here rather than inside the OPIG-internal SAbBox container. Its CLI
+    # takes the same flags the container's did.
+    tap_exe = _shutil.which("TAP") or os.path.join(_VENV_BIN, "TAP")
+    if not os.path.exists(tap_exe):
+        return {
+            "success": False,
+            "error": ("TAP is not installed in this environment. It comes from "
+                      "the `tap-developability` package; rebuild with "
+                      "`uv sync --extra gpu` (or --extra cpu)."),
+        }
 
     batch_mode = antibodies is not None
     if batch_mode:
@@ -1208,27 +1267,22 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
         if ncores is None:
             ncores = min(os.cpu_count() or 4, 4)
 
-        bind_args = ["--bind", f"{output_path.absolute()}:/output"]
-        tap_args = ["TAP", "--ncores", str(ncores), "--output", "/output"]
+        tap_args = [tap_exe, "--ncores", str(ncores),
+                    "--output", str(output_path.absolute())]
 
         if batch_mode:
             fasta_path = output_path / "tap_input.fasta"
             with open(fasta_path, "w") as fh:
                 for ab in antibodies:
                     fh.write(f">{ab['name']}\n{ab['heavy']}/{ab['light']}\n")
-            bind_args += ["--bind", f"{fasta_path.absolute()}:/input.fasta:ro"]
-            tap_args += ["--file", "/input.fasta"]
+            tap_args += ["--file", str(fasta_path.absolute())]
             timeout = max(300, 120 * len(antibodies))
         else:
             tap_args += ["--seq", f"{heavy}/{light}"]
             timeout = 300
 
         result = subprocess.run(
-            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + tap_args,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=sing_env,
+            tap_args, capture_output=True, text=True, timeout=timeout,
         )
 
         if result.returncode != 0:
@@ -1249,17 +1303,62 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
                         tap_results = json.load(jf)
                     break
 
+        # TAP exits 0 even when its ABodyBuilder2 step fails: it writes the
+        # sequence-based half (CDR lengths, amino-acid usage) and leaves the
+        # entry null. Returning success for that hands the caller a result
+        # with none of the developability flags in it.
+        nulls = ([k for k, v in tap_results.items() if v is None]
+                 if isinstance(tap_results, dict) else [])
+        if nulls:
+            reason = ""
+            for log in sorted(output_path.glob("*_TAP.log")):
+                lines = [ln.strip() for ln in log.read_text().splitlines() if ln.strip()]
+                if lines:
+                    reason = lines[-1]
+                break
+            error = (f"TAP produced no developability result for {', '.join(nulls)}"
+                     f": {reason or 'the log gives no reason'}. The structural "
+                     "flags (PSH, PPC, PNC, SFvCSP) were not computed; only the "
+                     "sequence-based half (CDR lengths, amino-acid usage) is in "
+                     "the output directory.")
+            if "unable to generate a model" in reason:
+                error += (" If this is an ordinary Fv, it is usually the upstream "
+                          "ImmuneBuilder n_threads bug, which breaks the "
+                          "ABodyBuilder2 CLI that TAP shells out to: fix it with "
+                          "`python3 abi_setup.py --patch-only` and re-run.")
+            return {
+                "success": False,
+                "error": error,
+                "partial": True,
+                "output_dir": str(output_path.absolute()),
+                "output_files": [str(f) for f in output_files],
+                "tap_results": tap_results,
+            }
+
         return {
             "success": True,
             "output_dir": str(output_path.absolute()),
             "output_files": [str(f) for f in output_files],
             "tap_results": tap_results if tap_results else "Results saved in output directory",
+            # Per-antibody models plus the residues each patch score came from.
+            # Without this the flags are numbers with nothing to point at.
+            "models": _tap_models(output_path),
         }
 
     except subprocess.TimeoutExpired:
         return {"success": False, "error": f"Timeout - TAP analysis exceeded {timeout}s"}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+def _tap_models(output_path) -> dict:
+    """Map each antibody name to the models TAP left for it.
+
+    The annotation format is read by `abi_tap_annotation`, which the report
+    renderer shares, so there is one reader for it rather than two that drift.
+    """
+    import abi_tap_annotation
+    return abi_tap_annotation.models_in(output_path)
 
 
 def _parse_humab_scores_txt(path: str) -> dict:
@@ -1405,12 +1504,11 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
     except Exception as e:
         return {"success": False, "error": f"Singularity check failed: {e}"}
 
-    if not os.path.exists(TAP_SINGULARITY_IMAGE):
-        return {"success": False, "error": f"SAbBox Singularity image not found at {TAP_SINGULARITY_IMAGE}"}
-    if not os.path.isdir(HUMAB_MODELS_DIR):
-        return {"success": False, "error": f"Hu-mAb models directory not found at {HUMAB_MODELS_DIR}"}
-    if not os.path.exists(os.path.join(HUMAB_MODELS_DIR, "hv1.pkl")):
-        return {"success": False, "error": f"Hu-mAb RF models (e.g. hv1.pkl) missing in {HUMAB_MODELS_DIR}"}
+    try:
+        sabbox_image = abi_config.require("sabbox_image")
+        humab_models_dir = abi_config.require("humab_models")
+    except abi_config.MissingAsset as exc:
+        return abi_config.missing_asset_result(exc)
 
     # Sanitise the run name so it can't escape the output dir.
     safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name) or "humab"
@@ -1421,14 +1519,14 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         output_path.mkdir(exist_ok=True, parents=True)
 
         bind_args = [
-            "--bind", f"{os.path.abspath(HUMAB_MODELS_DIR)}:{HUMAB_DAT_IN_CONTAINER}:ro",
+            "--bind", f"{os.path.abspath(humab_models_dir)}:{HUMAB_DAT_IN_CONTAINER}:ro",
             "--bind", f"{output_path.absolute()}:/output",
         ]
 
         if score_only:
             # Hu-mAb's own score path routes light chains via a kappa/lambda
             # classifier whose test is INVERTED in this container build, so kappa
-            # lights get scored against lambda models (see lessons.json). Decide
+            # lights get scored against lambda models. Decide
             # the family ourselves from ANARCI and score against the correct RF
             # models directly, bypassing that classifier.
             light_family = _humab_light_family(light) if light else "k"
@@ -1442,7 +1540,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
             timeout = 180
             result = subprocess.run(
                 ["singularity", "exec", "--nv", "--containall"] + bind_args
-                + [TAP_SINGULARITY_IMAGE, "python", "/output/_humab_score_direct.py"],
+                + [sabbox_image, "python", "/output/_humab_score_direct.py"],
                 capture_output=True, text=True, timeout=timeout, env=sing_env,
             )
             if result.returncode != 0:
@@ -1485,7 +1583,7 @@ def execute_run_humab(heavy: str = None, light: str = None, name: str = "humab",
         timeout = 1800
 
         result = subprocess.run(
-            ["singularity", "exec", "--nv", "--containall"] + bind_args + [TAP_SINGULARITY_IMAGE] + humab_args,
+            ["singularity", "exec", "--nv", "--containall"] + bind_args + [sabbox_image] + humab_args,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -1560,10 +1658,13 @@ def execute_run_antifold(pdb_file: str, num_sequences: int = 10, temperature: fl
 
     try:
         import random
-        import time
         from datetime import datetime
         output_dir = f"antifold_output_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         Path(output_dir).mkdir(exist_ok=True, parents=True)
+
+        _w = _ensure_weights("antifold")
+        if _w:
+            return _w
 
         seed = random.randrange(1, 2 ** 31 - 1) if seed is None else int(seed)
 
@@ -1679,6 +1780,9 @@ def execute_ablang_restore(sequence: str, chain_type: str = "heavy", mask_positi
         import torch as _torch
         if device is None:
             device = 'cuda' if _torch.cuda.is_available() else 'cpu'
+        _w = _ensure_weights("ablang1-" + ("heavy" if chain_type.lower() == "heavy" else "light"))
+        if _w:
+            return _w
         model = ablang.pretrained(chain_type.lower(), device=device)
         model.freeze()
 
@@ -1814,6 +1918,9 @@ def execute_ablang2_score(heavy: str = None, light: str = None, mask_positions_h
         except Exception:
             _device = 'cpu'
 
+        _w = _ensure_weights("ablang2-paired")
+        if _w:
+            return _w
         model = ablang2.pretrained(model_to_use='ablang2-paired', random_init=False, ncpu=1, device=_device)
 
         has_masks = bool(mask_positions_heavy) or bool(mask_positions_light)
@@ -1969,11 +2076,11 @@ def _load_lichen(cpu: bool = False, ncpu: int = -1):
 
     from lichen import LICHEN
 
-    if not os.path.exists(LICHEN_WEIGHTS):
-        return None, {"success": False,
-                      "error": f"LICHEN model weights not found at {LICHEN_WEIGHTS}. "
-                               "Download from Zenodo: doi:10.5281/zenodo.15917096"}
-    return LICHEN(LICHEN_WEIGHTS, cpu=cpu, ncpu=ncpu), None
+    try:
+        weights = abi_config.require("lichen_weights")
+    except abi_config.MissingAsset as exc:
+        return None, abi_config.missing_asset_result(exc)
+    return LICHEN(weights, cpu=cpu, ncpu=ncpu), None
 
 
 def _lichen_sequences(result):
@@ -2690,7 +2797,26 @@ def execute_run_itsflexible(
             "resi_end": int(resi_end),
         }]).to_csv(input_csv, index=True)
 
-        classify(infile=input_csv, outfile=output_csv, predictor=predictor, accelerator="auto")
+        # PyTorch 2.6 flipped torch.load's `weights_only` default to True, and
+        # ITsFlexible's checkpoint stores a pytorch_lightning EarlyStopping
+        # object that the restricted unpickler refuses to rebuild. That
+        # checkpoint ships inside the ITsFlexible package at the commit pinned
+        # in pyproject.toml, so it is exactly as trusted as the code loading
+        # it. Restore the pre-2.6 behaviour for the duration of this call only.
+        import torch
+        _torch_load = torch.load
+
+        def _load_allowing_full_pickle(*args, **kwargs):
+            # Forced, not setdefault: pytorch_lightning passes weights_only
+            # explicitly, so a default would never be consulted.
+            kwargs["weights_only"] = False
+            return _torch_load(*args, **kwargs)
+
+        torch.load = _load_allowing_full_pickle
+        try:
+            classify(infile=input_csv, outfile=output_csv, predictor=predictor, accelerator="auto")
+        finally:
+            torch.load = _torch_load
 
         df = pd.read_csv(output_csv, index_col=0)
         score = float(df["preds"].iloc[0])
@@ -2805,10 +2931,11 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
                          n_jobs: int = None) -> dict:
     """Search OAS database for similar antibody sequences using KA-Search.
 
-    Defaults come from $KASEARCH_DB / $OAS_UNPAIRED_PATH, else the shared OPIG
-    mirrors:
-      database        — pre-aligned OAS slice (tiny by default; swap to
-                        oasdb_small_20230111 or oasdb_20230111 for wider search)
+    Both paths are resolved by abi_config (environment variable, then the
+    config file, then the cache):
+      database        — pre-aligned OAS slice. The tiers differ in coverage,
+                        not just size: tiny holds human heavy chains only, so
+                        species= is inert against it and chain="Light" fails.
       local_oas_path  — per-study OAS CSVs used by get_meta(); pointing at the
                         shared mirror avoids HTTP 404s when studies have been
                         retired on the live OAS server. Pass None to fall back
@@ -2819,26 +2946,27 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
     try:
         from kasearch import EasySearch
 
-        if database is _DEFAULT:
-            database = KASEARCH_DB
-        if local_oas_path is _DEFAULT:
-            local_oas_path = OAS_UNPAIRED_PATH
+        try:
+            # _DEFAULT means the caller said nothing, so resolve it. An
+            # explicit local_oas_path=None means "use the live OAS web
+            # service" and must survive untouched.
+            if database is _DEFAULT:
+                database = abi_config.require("kasearch_db")
+            if local_oas_path is _DEFAULT:
+                # Optional: without a local mirror, KA-Search queries the live
+                # OAS web service. That works, but returns 404s for studies
+                # that have since been retired, so a mirror is preferred when
+                # one is configured.
+                local_oas_path = abi_config.locate("oas_unpaired")
+        except abi_config.MissingAsset as exc:
+            return abi_config.missing_asset_result(exc)
 
         if not os.path.exists(database):
             return {"success": False,
-                    "error": f"KA-Search database not found at {database}. Set $KASEARCH_DB to a "
-                             "pre-aligned OAS directory, or download one (they differ in coverage, "
-                             "not just size): tiny 260MB "
-                             "https://zenodo.org/record/7562025/files/OAS-aligned-tiny.tar | small "
-                             "2.8GB https://zenodo.org/record/7562025/files/OAS-aligned-small.tar | "
-                             "full 63GB http://opig.stats.ox.ac.uk/webapps/ngsdb/"
-                             "kasearch_aligned_oas/OAS-aligned-paper-version-20230111.tar"}
+                    "error": f"KA-Search database not found at {database}."}
         if local_oas_path is not None and not os.path.exists(local_oas_path):
             return {"success": False,
-                    "error": f"OAS study metadata not found at {local_oas_path}. Set "
-                             "$OAS_UNPAIRED_PATH to a local mirror of "
-                             "http://opig.stats.ox.ac.uk/webapps/ngsdb/unpaired/, or pass "
-                             "local_oas_path=None to query the live OAS web service instead."}
+                    "error": f"OAS study metadata not found at {local_oas_path}."}
 
         if regions is None:
             regions = ["whole"]
@@ -2900,157 +3028,6 @@ def execute_run_kasearch(sequences: list, chain: str = "Heavy", species: str = "
 
 
 # =============================================================================
-# PYTHON EXECUTION (for data transformation)
-# =============================================================================
-
-def execute_python(code: str, description: str = None) -> dict:
-    """
-    Execute Python code for data transformation and file manipulation.
-
-    This provides flexibility for the agent to:
-    - Parse tables into CSV format
-    - Transform data between formats
-    - Read and process files
-    - Prepare inputs for other tools
-
-    Safety restrictions:
-    - No network access (requests, urllib, socket blocked)
-    - No system commands (os.system, subprocess blocked in code)
-    - Timeout after 30 seconds
-    - Limited to data transformation tasks
-    """
-    import io
-    import contextlib
-
-    # Blocked modules/functions for safety
-    BLOCKED_PATTERNS = [
-        'import requests', 'from requests', 'import urllib', 'from urllib',
-        'import socket', 'from socket', 'import http', 'from http',
-        'os.system', 'subprocess.', 'eval(', 'exec(',
-        '__import__', 'importlib', 'open("/etc', 'open("/usr',
-        'rm -', 'del ', 'shutil.rmtree'
-    ]
-
-    # Check for blocked patterns
-    code_lower = code.lower()
-    for pattern in BLOCKED_PATTERNS:
-        if pattern.lower() in code_lower:
-            return {
-                "success": False,
-                "error": f"Blocked operation detected: {pattern}. This tool is for data transformation only."
-            }
-
-    # Create a restricted execution environment
-    allowed_modules = {
-        'pandas': None,
-        'numpy': None,
-        'csv': None,
-        'json': None,
-        're': None,
-        'os.path': None,
-        'pathlib': None,
-        'io': None,
-        'datetime': None,
-        'math': None,
-        'collections': None,
-    }
-
-    # Try to import commonly needed modules
-    exec_globals = {'__builtins__': __builtins__}
-
-    try:
-        import pandas as pd
-        exec_globals['pd'] = pd
-        exec_globals['pandas'] = pd
-    except ImportError:
-        pass
-
-    try:
-        import numpy as np
-        exec_globals['np'] = np
-        exec_globals['numpy'] = np
-    except ImportError:
-        pass
-
-    import csv as csv_module
-    import json as json_module
-    import re as re_module
-    import math as math_module
-    import datetime as datetime_module
-    from pathlib import Path as PathClass
-    from collections import defaultdict, Counter
-
-    exec_globals.update({
-        'csv': csv_module,
-        'json': json_module,
-        're': re_module,
-        'math': math_module,
-        'datetime': datetime_module,
-        'Path': PathClass,
-        'defaultdict': defaultdict,
-        'Counter': Counter,
-        'open': open,  # Allow file operations
-        'print': print,
-        'len': len,
-        'str': str,
-        'int': int,
-        'float': float,
-        'list': list,
-        'dict': dict,
-        'set': set,
-        'tuple': tuple,
-        'range': range,
-        'enumerate': enumerate,
-        'zip': zip,
-        'sorted': sorted,
-        'sum': sum,
-        'min': min,
-        'max': max,
-        'abs': abs,
-        'round': round,
-        'isinstance': isinstance,
-        'hasattr': hasattr,
-        'getattr': getattr,
-    })
-
-    # Capture stdout
-    stdout_capture = io.StringIO()
-
-    try:
-        with contextlib.redirect_stdout(stdout_capture):
-            # Execute with timeout simulation (basic)
-            exec_locals = {}
-            exec(code, exec_globals, exec_locals)
-
-        stdout_output = stdout_capture.getvalue()
-
-        # Collect any results
-        result_data = {}
-        for key, value in exec_locals.items():
-            if not key.startswith('_'):
-                # Try to serialize the value
-                try:
-                    json.dumps(value)  # Test if serializable
-                    result_data[key] = value
-                except (TypeError, ValueError):
-                    result_data[key] = str(value)
-
-        return {
-            "success": True,
-            "description": description or "Code executed successfully",
-            "stdout": stdout_output if stdout_output else None,
-            "variables": result_data if result_data else None
-        }
-
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"Execution error: {str(e)}",
-            "error_type": type(e).__name__
-        }
-
-
-# =============================================================================
 # MEMORY FUNCTIONS
 # =============================================================================
 
@@ -3060,7 +3037,7 @@ def _load_memory() -> dict:
         try:
             with open(MEMORY_FILE, 'r') as f:
                 return json.load(f)
-        except:
+        except (OSError, ValueError):
             return {}
     return {}
 

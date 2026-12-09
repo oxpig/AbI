@@ -10,7 +10,22 @@ description: >-
   and interprets the identity hits. Self-contained standalone task.
 ---
 
+**Before anything else, load the `ab-conduct` skill** if you have not already: it carries AbI's operating rules -- present a plan and get approval before running any tool, show the user the non-trivial parameters you chose, and keep `state.json` current. Those rules apply to this phase too.
+
 # Antibody similarity search (KA-Search over OAS)
+
+**Before the first tool call in this skill**, load the paths — a session
+started in the user's own folder does not otherwise know where AbI lives,
+and this is the only line that works for both a cloned repository and a plugin
+install:
+
+```bash
+. ~/.config/abi/env.sh      # sets $AbI_HOME and $AbI_PYTHON
+```
+
+If that file is missing, AbI has not been set up on this machine: say so
+and point at `/abi-setup` rather than guessing a path.
+
 
 **What KA-Search does: finds the closest known antibodies to a query and tells you
 how similar they are.** It searches Observed Antibody Space (OAS) and returns the
@@ -77,6 +92,17 @@ user outside OPIG sets `KASEARCH_DB` to their own pre-aligned OAS directory (see
 *Required data and model weights* in `README.md`); if it is missing, the tool says
 which variable to set.
 
+**`/abi:setup` does not download OAS.** Outside OPIG, where the mirrors are not
+on disk, the first search on a fresh install has nothing to read. Say so before
+asking which tier the user wants, since the answer costs a download, not just
+runtime:
+
+```bash
+. ~/.config/abi/env.sh && "$AbI_PYTHON" -m abi_config fetch kasearch_db --tier small
+```
+
+`small` is 2.8 GB and `full` is 63 GB, so confirm the tier before fetching it.
+
 ## Region options (context for "Goal")
 
 - `['whole']` — overall similarity across the variable domain.
@@ -87,7 +113,7 @@ which variable to set.
 ## How to run
 
 ```bash
-cd "$RUN_DIR" && PYTHONPATH="$AbAI_HOME" "$AbAI_PYTHON" -c "
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -c "
 from claude_agent import execute_run_kasearch; import json
 print(json.dumps(execute_run_kasearch(
     sequences=['<VH or VL>'],
