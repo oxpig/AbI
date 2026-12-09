@@ -429,14 +429,14 @@ outputs/                 run directories (state.json, results, structures, logs)
 
 ## The research branch
 
-Everything behind the paper — the benchmark suite, the datasets, the
-supplementary results and the campaign records — lives on the
-[`research`](https://github.com/oxpig/AbI/tree/research) branch, not here.
+Everything behind the paper — the benchmark suite, the baseline comparison
+against Claude on its own, the datasets and the campaign records — lives on
+the [`research`](https://github.com/oxpig/AbI/tree/research) branch, not here.
 
 That is deliberate. Installing the plugin downloads the whole of `main`, and
 no code here imports any of it; keeping it on its own branch cut the install
-from 8.2 MB to 1.4 MB. Nothing is hidden by it — the branch is public, and its
-own README says what each directory holds.
+from 8.2 MB to 1.4 MB. The branch is public, and its own README says what
+each directory holds.
 
 ```bash
 git clone --branch research https://github.com/oxpig/AbI.git AbI-research
