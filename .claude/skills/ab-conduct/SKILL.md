@@ -47,6 +47,30 @@ different interpreter, set `AbI_PYTHON`; to run from outside the repository, set
 
 read `$AbI_HOME/abi_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
 
+**The spine is for a campaign, not for every request.** A campaign is a request
+that ends in a set of candidates to choose between — "optimize this antibody",
+"give me 20 developable variants". Only that needs intake, gates and phase
+checkpoints.
+
+**`ab-optimization-intake` and the `ab-opt-*` skills are campaign phases. Do
+not load one outside a campaign.** They carry gates, `state.json` bookkeeping
+and phase checkpoints, which exist to hold a long run together and are only
+overhead on a single question. A request naming one thing gets that one thing,
+run as an ordinary tool call under the rules above — a plan, an approval box
+because it has real runtime, the tool, and the result:
+
+| The user asks | What runs |
+|---|---|
+| "humanize this" | `execute_humatch_humanise` on the pair, then `execute_humatch_classify` to say what it bought |
+| "how human is this" | `execute_humatch_classify` alone |
+| "check its developability" | `execute_run_tap` and `execute_check_liabilities` |
+| "pick 5 diverse ones from this CSV" | the `ab-diversity-select` skill, which is standalone by design |
+
+Report what came back and **offer** the campaign; do not start one. Real
+diversification is campaign-sized whatever it is called, so for "diversify
+these" say what it involves and ask, rather than either refusing or launching.
+When you are unsure, do the smaller thing and offer the larger one.
+
 **Progressive disclosure — walk the spine, load one phase skill at a time.** The optimization procedure is split into per-phase skills (`ab-optimization-intake` → `ab-opt-validate` → `ab-opt-humanize` → `ab-opt-developability-fix` → `ab-opt-diversify` → `ab-diversity-select`). The reference holds only the spine; each phase's detailed procedure lives in its skill. As the main agent, walk the spine in order: at each step load that phase's skill, follow it, and record its exit-gate object in `state.json["gates"][<phase>]` before advancing. Do not advance while the prior phase's gate is missing. **After recording each phase's gate, run the spine's Phase checkpoint** — present the phase summary + gate to the user and await approve/revise/redo — before loading the next skill, unless the user opted into an unattended run (`intake_config["phase_checkpoints"]==false`). Operators still never read the reference or these skills — give them exact commands (see `operators.md`).
 
 **Default disposition:** quality > speed. Run mandatory tools even when slow, over-generate, iterate to the criterion — slow runtime is a budget signal, never an avoidance signal. Only shortcut when the user explicitly asks.

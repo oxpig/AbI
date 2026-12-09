@@ -1,7 +1,7 @@
 {
   "name": "abi",
   "displayName": "AbI",
-  "version": "0.8.18",
+  "version": "0.8.21",
   "license": "BSD-3-Clause",
   "homepage": "https://opig.stats.ox.ac.uk",
   "description": "Antibody engineering in plain language: humanize a sequence, check developability with TAP, predict structure, find similar antibodies, and get a visual report. Run /abi:setup once to install everything.",
