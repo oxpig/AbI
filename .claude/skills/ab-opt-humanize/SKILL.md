@@ -40,15 +40,37 @@ this phase; it decides, on its own, which chains need humanizing and which
 variants are accepted. Hu-mAb is older, OPIG-internal, and **off unless the user
 asks for it** — see *Optional: Hu-mAb* at the end.
 
-## Step 0 — fix the acceptance threshold
+## Step 0 — fix the two things that are the user's call
+
+Two choices change the result and neither is the tool's to make: how human is
+human enough, and which human framework to aim at. Ask both before running
+anything — in one `AskUserQuestion` call, not two. Inside a campaign, intake
+has already answered them; use what it wrote and say which values you are
+using in one line.
+
+### Which V-gene framework
+
+`humatch_humanise` either picks the nearest human V-gene itself or takes an
+explicit `target_gene_H` / `target_gene_L`. That choice decides how far the
+result travels from the parental, so it is not a default to assume.
+
+> **Question:** "Which human framework should it be humanized onto?" · **header:** `V-gene`
+> - *"Default — let Humatch pick the closest match"* (recommended): the fewest framework edits, the nearest thing to the parental
+> - *"The therapeutic families — hv1/hv3/hv4, kv1/kv3"*: one humanized variant per family, deliberately further from the parental, for breadth
+> - *"A specific gene I will name"*: ask which, and pass it as `target_gene_H` / `target_gene_L`
+
+Default is the right answer for most asks. The families are for someone
+building a pool, and they cost both runtime and distance from the parental.
+Record the answer in `intake_config["vgene_breadth"]`.
+
+### The acceptance threshold
 
 Humatch returns CNN_H, CNN_L and CNN_P in 0–1. The bands are: <0.5 low,
 0.5–0.8 moderate, **>0.8 good**, >0.9 excellent.
 
 Where the bar sits is a judgement, not a property of the tool, because it
 trades immunogenicity risk against distance from the parental. **It is the
-user's call — suggest, do not assume.** This one question is asked whether or
-not a campaign is running; it is not campaign intake.
+user's call — suggest, do not assume.**
 
 - `intake_config["humanness_threshold"]` already set → use it, and say which
   value you are using in one line.
@@ -72,7 +94,10 @@ asks otherwise: a pair whose CNN_P clears the bar can still hide one weak chain.
 4. **Prefer the candidate closest to the parental** (fewest mutations vs
    parental) among those that clear it.
 
-**Framework diversity — use multiple therapeutic V-gene families:**
+**Framework diversity — only when Step 0 asked for it.** With
+`intake_config["vgene_breadth"]` set to the default, run step 1 and stop:
+re-running across families produces a pool nobody asked for.
+
 1. Run `humatch_humanise` with default settings (auto-selected V-gene)
 2. Re-run with explicit `target_gene_H`/`target_gene_L` for additional families:
    - Heavy: **hv1, hv3, hv4** (IGHV3 most frequent in therapeutics, then IGHV1, IGHV4; Jayaram et al. 2021 PNAS)
