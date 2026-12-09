@@ -427,10 +427,14 @@ tests/                   skill-check + benchmark prompts, regression + timing
 outputs/                 run directories (state.json, results, structures, logs)
 ```
 
-The benchmark suite, datasets and supplementary results are on the
-[`research`](https://github.com/oxpig/AbI/tree/research) branch. They are not
-on `main` because installing the plugin downloads all of `main`, and no code
-here imports them.
+## The research branch
+
+All benchmarking and research materials are available on the
+[`research`](https://github.com/oxpig/AbI/tree/research) branch.
+
+```bash
+git clone --branch research https://github.com/oxpig/AbI.git AbI-research
+```
 
 ## Third-party code
 
