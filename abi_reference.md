@@ -276,6 +276,12 @@ A single mutation must never become universal across the output set without a pr
 
 ## Gated Optimization Workflow (the spine)
 
+**When this applies.** A campaign — a request that ends in a set of candidates
+to choose between. A request naming a single phase ("humanize this", "check
+developability", "diversify these") runs that phase's skill alone, with no
+intake and no gates; report the result and offer the campaign rather than
+starting one.
+
 Each step gates the next — do NOT skip ahead. Walk them in order. **Each phase's
 full procedure lives in its own skill**, loaded only while that phase is active;
 this spine holds only the order, which skill to load, and the exit gate that must

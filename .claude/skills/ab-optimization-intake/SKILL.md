@@ -1,11 +1,14 @@
 ---
 name: ab-optimization-intake
 description: >-
-  Interview the user for campaign-level requirements at the START of any
-  antibody optimization task, before running any tool. Use whenever the user
-  asks to optimize / humanize / improve / generate / diversify an antibody, or
-  starts the gated optimization workflow, and has not already specified the
-  campaign parameters. Gathers (via the AskUserQuestion tool) the optimization
+  Interview the user for campaign-level requirements at the START of a full
+  antibody optimization campaign, before running any tool. Use when the user
+  asks to optimize or improve an antibody end to end, asks for a set of N
+  candidates, or starts the gated optimization workflow, and has not already
+  specified the campaign parameters. Do NOT use it for a request naming one
+  phase -- "humanize this", "check developability", "diversify these" -- which
+  runs that phase's skill directly; a campaign is what ends in a ranked
+  candidate set, and only a campaign needs these answers. Gathers (via the AskUserQuestion tool) the optimization
   objective, number of output candidates, diversity profile, V-gene breadth,
   mutation budget vs the parental, minimum pairwise difference between outputs,
   any tools to force-use or exclude, and whether to checkpoint after each phase or

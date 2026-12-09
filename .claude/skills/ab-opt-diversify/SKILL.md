@@ -1,11 +1,12 @@
 ---
 name: ab-opt-diversify
 description: >-
-  Diversify humanized/fixed antibody variants in Step 5 of the gated
-  optimization workflow, before final selection. Use when the user asks to
-  generate N diverse antibody candidates, explore alternative frameworks or
-  light chains, widen a candidate pool, or diversify VH/VL while preserving
-  binding — after humanization and developability fixes are done. Opens with the
+  Diversify antibody variants, either on its own or as Step 5 of the gated
+  optimization campaign. Use when the user asks to generate N diverse antibody
+  candidates, explore alternative frameworks or light chains, widen a candidate
+  pool, or diversify VH/VL while preserving binding. Asked on its own it is
+  this skill alone, on the sequences given, with no campaign intake; its own
+  three-question diversity gate below still applies. Opens with the
   MANDATORY three-question diversity gate (regions / ranking / cross-pair),
   writes diversity_config, over-generates with LICHEN and AbLang2 masking (plus
   AntiFold/p-IgGen when needed), runs the seed-level and structural

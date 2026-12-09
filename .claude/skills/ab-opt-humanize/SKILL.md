@@ -1,11 +1,12 @@
 ---
 name: ab-opt-humanize
 description: >-
-  Humanize antibody framework regions in Step 2 of the gated optimization
-  workflow, after input validation and before developability assessment. Use
-  when the user asks to humanize an antibody, reduce immunogenicity, raise a
-  CNN_P / humanness score, or generate human-germline framework variants, and
-  the chains have already been validated. Scores humanness with Humatch,
+  Humanize antibody framework regions, either on its own or as Step 2 of the
+  gated optimization campaign. Use when the user asks to humanize an antibody,
+  reduce immunogenicity, raise a CNN_P / humanness score, or generate
+  human-germline framework variants. "Humanize this" on its own is this skill
+  and nothing else: no campaign intake, no interview about candidate counts or
+  diversity -- humanize the chains, report what changed, and offer the rest. Scores humanness with Humatch,
   confirms the acceptance threshold with the user, humanizes the chains that
   fall below it, builds framework diversity across therapeutic V-gene families,
   and writes the accepted variants + gate evidence to
@@ -44,9 +45,10 @@ asks for it** — see *Optional: Hu-mAb* at the end.
 Humatch returns CNN_H, CNN_L and CNN_P in 0–1. The bands are: <0.5 low,
 0.5–0.8 moderate, **>0.8 good**, >0.9 excellent.
 
-Where the bar sits is a campaign decision, not a property of the tool, because
-it trades immunogenicity risk against distance from the parental. **It is the
-user's call — suggest, do not assume.**
+Where the bar sits is a judgement, not a property of the tool, because it
+trades immunogenicity risk against distance from the parental. **It is the
+user's call — suggest, do not assume.** This one question is asked whether or
+not a campaign is running; it is not campaign intake.
 
 - `intake_config["humanness_threshold"]` already set → use it, and say which
   value you are using in one line.
@@ -150,9 +152,14 @@ place of Humatch's, and never as a gate unless the user asked for one:
   "humab_agrees": true
 ```
 
-Then hand back to the spine for the **Phase checkpoint** — present the summary +
-this gate object to the user and await approval — unless
+**Inside a campaign**, hand back to the spine for the **Phase checkpoint** —
+present the summary + this gate object and await approval — unless
 `intake_config["phase_checkpoints"] == false`.
+
+**Run on its own** — the user asked to humanize and nothing more — this is the
+end of the task, not a gate into anything. Report the variants and what
+changed, and offer the obvious next steps (developability, diversification, a
+full campaign) as an offer. Do not start one.
 
 The checkpoint summary names the threshold that was applied, in one line, so the
 acceptance bar is visible rather than buried in the gate object.

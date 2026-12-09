@@ -1,11 +1,12 @@
 ---
 name: ab-opt-developability-fix
 description: >-
-  Assess and fix antibody developability in Steps 3-4 of the gated optimization
-  workflow, after humanization and before diversification. Use when the user
-  asks to fix TAP flags, reduce sequence liabilities (deamidation, oxidation,
-  glycosylation, isomerization), remove charge/hydrophobic patches, or improve
-  developability on humanized variants. Runs run_tap + check_liabilities on each
+  Assess and fix antibody developability, either on its own or as Steps 3-4 of
+  the gated optimization campaign. Use when the user asks to fix TAP flags,
+  reduce sequence liabilities (deamidation, oxidation, glycosylation,
+  isomerization), remove charge/hydrophobic patches, or improve developability.
+  Asked on its own -- "check its developability", "why is PNC amber" -- it is
+  this skill alone: no campaign intake and no interview. Runs run_tap + check_liabilities on each
   variant, then applies directed liability fixes (rule-based and model-based
   paths), framework-compensatory TAP fixes, and CDR fixes as a last resort — one
   fix at a time, re-scoring after each. Includes the TAP-metric and liability
