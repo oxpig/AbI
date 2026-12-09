@@ -35,8 +35,8 @@ def main(argv=None) -> int:
                          "residues behind them; target is a TAP output "
                          "directory (the one holding Final_Models)")
     ap.add_argument("--name", default=None,
-                    help="with --patches, which antibody from a batch run "
-                         "(default: the first)")
+                    help="with --patches, narrow the page to one antibody "
+                         "(default: every antibody in the run, to compare)")
     args = ap.parse_args(argv)
 
     target = Path(args.target)
@@ -45,7 +45,8 @@ def main(argv=None) -> int:
         from abi_report import patches
         out = "patches.html" if args.out == "report.html" else args.out
         try:
-            written = patches.render(target, out, args.name)
+            written = patches.render(target, out, args.name,
+                                     args.max_structures)
         except (FileNotFoundError, ValueError, OSError) as exc:
             print(exc, file=sys.stderr)
             return 1

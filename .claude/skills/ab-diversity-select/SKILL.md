@@ -203,13 +203,22 @@ A blanket *"PPC is clinical-acceptable"* is not sufficient. The justification mu
 
 When the user requests N candidates, return exactly N (ranked best-first). When no specific count is requested, provide at least 5 diverse candidates, ranked with rationale. Write the results CSV per the reference's Output Format.
 
-## Build the report (always, before the hand-off)
+## Offer the report with the final candidates
 
-This is the last phase, so the run ends with something the user can actually
-look at and send on. Load **`ab-visualize`** and render:
+This is the last phase, so the run can end with something the user can look at
+and send on. **Ask whether they want it — do not render it unasked.** Put the
+question with the final set, through `AskUserQuestion`:
+
+> **Question:** "Render a report for these candidates?" · **header:** `Report` · **multiSelect: true**
+> - *"Candidate report — the table, each substitution coloured by structural risk, and every candidate superposed on the parental in 3D"* (recommended)
+> - *"TAP patch map — all the antibodies' five flags side by side, and the residues behind each flag"*
+> - *"No report — the CSV is enough"*
+
+Load **`ab-visualize`** and build only what they picked:
 
 ```bash
 cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report "$RUN_DIR" -o report.html --roles roles.json
+cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report --patches "$TAP_OUTPUT_DIR" -o patches.html
 ```
 
 Pass `--roles roles.json` in structure-aware mode — without it the page loses
@@ -217,11 +226,11 @@ the risk colouring, which is most of why it is worth looking at. Add
 `--ref <parental name>` when `config.py` did not name one.
 
 Report what the command says it could not do (missing PDBs, no parental row)
-rather than presenting the report as complete. Then give the path and two or
-three sentences on what is worth looking at — `ab-visualize` says which.
+rather than presenting the report as complete. Then send the file and say in
+two or three sentences what is worth looking at — `ab-visualize` says which.
 
-Do this even under `phase_checkpoints=false`: it produces a file, it does not
-pause for anyone.
+Ask this even under `phase_checkpoints=false`: an unattended run skips the
+mid-run pauses, not the question about what to produce at the end.
 
 ## Exit gate
 

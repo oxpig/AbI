@@ -16,6 +16,7 @@ it opens from a file:// URL with no network and no server.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import abi_tap_annotation
@@ -99,33 +100,46 @@ def metrics_for(entry: dict, limits: dict) -> list:
     return out
 
 
-def build_payload(output_dir, name=None) -> dict:
-    """Everything the page needs, from one TAP output directory."""
-    output_dir = Path(output_dir)
-    models = abi_tap_annotation.models_in(output_dir)
-    if not models:
-        raise FileNotFoundError(
-            f"no annotated model under {output_dir}/Final_Models. TAP writes "
-            "one on every successful run, so this run either failed at its "
-            "modelling step or is not a TAP output directory.")
-    if name is None:
-        name = next(iter(models))
-    elif name not in models:
-        raise ValueError(f"{name} is not in this run. It holds: "
-                         f"{', '.join(models)}")
+#: How many structures to inline before the rest go in table-only. A TAP batch
+#: of forty would otherwise be a 60 MB page; the flags and the residue ledger
+#: are what a comparison is read from, and they cost a few kB each.
+DEFAULT_MAX_STRUCTURES = 25
 
-    model = models[name]
-    results = read_results(output_dir)
-    entry = results.get(name) or {}
-    limits = thresholds()
 
+#: Three-letter to one-letter, for the sequence strip under the structure.
+#: Anything unrecognised shows as X rather than breaking the row.
+AA3TO1 = {
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q",
+    "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I", "LEU": "L", "LYS": "K",
+    "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W",
+    "TYR": "Y", "VAL": "V",
+}
+
+
+def _pos_num(position) -> int:
+    """The numeric part of a residue position.
+
+    TAP's annotation carries positions as strings, so sorting them as they
+    come puts 100 between 1 and 11 and hands back a scrambled chain.
+    """
+    match = re.match(r"-?\d+", str(position).strip())
+    return int(match.group()) if match else 0
+
+
+def _seq_key(r):
+    """Heavy chain first, then up the chain, so the strip reads H then L."""
+    return (0 if r["chain"] == "H" else 1, r["chain"],
+            _pos_num(r["position"]), str(r["position"]))
+
+
+def build_one(name: str, model: dict, results: dict, limits: dict) -> dict:
+    """One antibody's flags, counts and patch residues."""
     structure = model.get("model") or model["annotated_model"]
     rows = model["patches"]["residues"]
     scored = [r for r in rows if r["annotated"]]
     return {
         "name": name,
-        "run": str(output_dir),
-        "metrics": metrics_for(entry, limits),
+        "metrics": metrics_for(results.get(name) or {}, limits),
         "chains": sorted({r["chain"] for r in rows}),
         "counts": {
             "residues": len(rows), "scored": len(scored),
@@ -140,13 +154,66 @@ def build_payload(output_dir, name=None) -> dict:
                           "h": round(r["hydrophobicity"], 3)} for r in scored],
             "cdr": [{"c": r["chain"], "i": r["position"]}
                     for r in rows if r["cdr"]],
+            # Every residue, scored or not, so the page can show the whole
+            # chain under the structure. The ledger lists only what TAP
+            # scored, which is the CDR vicinity -- about a quarter of an Fv --
+            # and that is no way to see where a patch sits in the sequence.
+            "seq": [{"c": r["chain"], "i": r["position"],
+                     "a": AA3TO1.get(str(r["residue"]).upper(), "X"),
+                     "cdr": bool(r["cdr"]), "s": bool(r["annotated"])}
+                    for r in sorted(rows, key=_seq_key)],
         },
     }
 
 
-def render(output_dir, out_path, name=None) -> Path:
+def _risk_key(ab: dict):
+    """Worst-flagged first, so a batch opens on the antibody worth looking at."""
+    flags = [m["flag"] for m in ab["metrics"]]
+    return (-flags.count("red"), -flags.count("amber"), ab["name"])
+
+
+def build_payload(output_dir, name=None,
+                  max_structures=DEFAULT_MAX_STRUCTURES) -> dict:
+    """Everything the page needs from one TAP output directory.
+
+    A batch directory holds several antibodies and gives all of them, so the
+    page can compare them; `name` narrows it to one. The structures are the
+    only bulky part, so past `max_structures` an antibody keeps its flags and
+    its residue ledger and loses only the 3D view.
+    """
+    output_dir = Path(output_dir)
+    models = abi_tap_annotation.models_in(output_dir)
+    if not models:
+        raise FileNotFoundError(
+            f"no annotated model under {output_dir}/Final_Models. TAP writes "
+            "one on every successful run, so this run either failed at its "
+            "modelling step or is not a TAP output directory.")
+    if name is not None and name not in models:
+        raise ValueError(f"{name} is not in this run. It holds: "
+                         f"{', '.join(models)}")
+
+    results = read_results(output_dir)
+    limits = thresholds()
+    names = [name] if name else list(models)
+    antibodies = sorted(
+        (build_one(n, models[n], results, limits) for n in names), key=_risk_key)
+
+    dropped = []
+    for ab in antibodies[max_structures:]:
+        ab["payload"]["pdb"] = None
+        dropped.append(ab["name"])
+
+    return {
+        "run": str(output_dir),
+        "antibodies": antibodies,
+        "dropped": dropped,
+    }
+
+
+def render(output_dir, out_path, name=None,
+           max_structures=DEFAULT_MAX_STRUCTURES) -> Path:
     """Write the page. Returns where it went."""
-    data = build_payload(output_dir, name)
+    data = build_payload(output_dir, name, max_structures)
     template = (Path(__file__).resolve().parent / "templates"
                 / "patches.html").read_text()
     viewer = viewer_js()

@@ -22,9 +22,14 @@
   .legend { display: flex; flex-wrap: wrap; gap: 13px; align-items: center;
             padding: 8px 20px; border-bottom: 1px solid var(--line); font-size: 12px; }
   .legend span { display: flex; align-items: center; gap: 6px; color: var(--fg2); }
+  /* display:flex above would defeat the hidden attribute on its own. */
+  .legend span[hidden] { display: none; }
   .sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
   .legend label { margin-left: auto; display: flex; align-items: center; gap: 6px;
                   color: var(--fg); cursor: pointer; }
+  /* Only the first control takes the free space; a second auto margin would
+     split it and strand the controls in the middle of the bar. */
+  .legend label + label { margin-left: 14px; }
   .wrap { display: grid; grid-template-columns: 320px minmax(0,1fr);
           flex: 1; min-height: 0; }
   .list { overflow-y: auto; border-right: 1px solid var(--line); }
@@ -62,6 +67,11 @@
   .phead b { font-weight: 600; color: var(--fg); text-transform: none;
              letter-spacing: 0; font-size: 12px; }
   .phead .exp { margin-left: auto; color: var(--fg3); font-size: 11px; }
+  .phead .mini { font: inherit; text-transform: none; letter-spacing: 0;
+                 color: var(--fg2); background: var(--bg); cursor: pointer;
+                 border: 1px solid var(--line); border-radius: 4px;
+                 padding: 1px 8px; }
+  .phead .mini:hover { background: #fff; color: var(--fg); }
   .pbody { overflow: auto; min-height: 0; flex: 1 1 auto; }
   .panel[data-id="scores"]   { flex: 0 0 auto; }
   .panel[data-id="struct"]   { flex: 1 1 auto; }
@@ -138,6 +148,17 @@
     <span><i class="sw" style="background: {{ data.colors[cat] }}"></i>{{ data.labels[cat] }}</span>
   {% endfor %}
   <span><i class="sw" style="background:#378ADD"></i>CDR loops (IMGT)</span>
+  <span><i class="sw" style="background:#9b978c"></i>changed, not risk-scored</span>
+  <span><i class="sw" style="background:#dbe9fa; outline:1px solid var(--line)"></i>CDR
+    column (alignment)</span>
+  <span id="chainKey" hidden><i class="sw" style="background:#C77D3A"></i>heavy
+    <i class="sw" style="background:#3F8E8E"></i>light</span>
+  <label>colour
+    <select id="colmode">
+      <option value="cdr">CDR loops highlighted</option>
+      <option value="chain">heavy / light chain</option>
+    </select>
+  </label>
   <span style="border-left:1px solid var(--line); padding-left:13px">
     <i class="sw" style="border-radius:50%; background:#639922"></i>
     <i class="sw" style="border-radius:50%; background:#EF9F27"></i>
@@ -187,7 +208,8 @@
     </div>
     <div class="panel" data-id="struct">
       <div class="phead"><b>Structure</b><span id="structName"></span>
-        <span class="exp">click to expand</span></div>
+        <span class="exp">click to expand</span>
+        <button type="button" id="clearPick" class="mini" hidden>clear label</button></div>
       <div class="pbody"><div id="view"></div><div id="viewMsg" class="none"></div></div>
     </div>
     <div class="panel" data-id="align">
@@ -218,6 +240,21 @@ const tableEl = document.getElementById("scoreTable");
 const alnEl = document.getElementById("aln");
 const panelsEl = document.getElementById("panels");
 const overlayEl = document.getElementById("overlay");
+const colmodeEl = document.getElementById("colmode");
+const clearEl = document.getElementById("clearPick");
+
+// Chain colouring. H is the heavy chain; ANARCI calls a light chain L or K, and
+// both are the light one here, so they share a colour. Each chain's CDRs are a
+// darker shade of the chain itself rather than the single CDR blue, which would
+// make the two chains look alike again in exactly the mode asked to tell them
+// apart. An unexpected chain id falls back to the CDR-mode colours.
+const CHAIN_COLORS = { H: "#C77D3A", L: "#3F8E8E", K: "#3F8E8E" };
+const CHAIN_CDR = { H: "#8A4A12", L: "#1A5A5A", K: "#1A5A5A" };
+const CHAINS = ALN ? [...new Set(ALN.columns.map(c => c.chain))] : ["H", "L"];
+
+// The alignment letter whose residue is currently labelled in the viewer, as
+// chain+imgt+ins, or null. Clicking it again takes the label off.
+let pick = null;
 let order = DATA.variants.map((_, i) => i);
 let current = null, viewer = null;
 // Which 3Dmol model holds the candidate - the reference occupies 0 when shown,
@@ -368,10 +405,25 @@ function scores(v) {
 // The viewer is created once and its models swapped. Re-creating it per click
 // left the previous models alive, so opaque copies of the candidate stacked up
 // and buried the translucent reference underneath.
+// Returns null where the browser has no WebGL. createViewer throws there, and
+// an uncaught throw here aborted the rest of this script: the sort, overlay and
+// colour handlers at the bottom never got attached, so the whole page went dead
+// rather than only the 3D panel. Everything that uses the viewer checks for
+// null and carries on without it.
+let viewerDead = false;
 function getViewer() {
-  if (!viewer) {
+  if (viewer || viewerDead) return viewer;
+  try {
     viewer = $3Dmol.createViewer(document.getElementById("view"),
                                  { backgroundColor: "white" });
+  } catch (e) { viewer = null; }
+  if (!viewer) {
+    viewerDead = true;
+    document.getElementById("view").innerHTML =
+      '<p style="padding:16px;color:var(--fg2)">The 3D view needs WebGL, which ' +
+      "this browser does not have - a preview pane, or hardware acceleration " +
+      "switched off. Open this file in a normal browser to see the structure. " +
+      "Everything else on the page works.</p>";
   }
   return viewer;
 }
@@ -391,7 +443,12 @@ function draw(v, keepView) {
   msg.style.display = "none";
 
   const vw = getViewer();
+  if (!vw) return;                 // no WebGL: getViewer has said so in the panel
   vw.removeAllModels();
+  // Labels belong to the viewer, not to a model, so removeAllModels leaves them
+  // on screen. Without this every pick stacked another label on the last and
+  // nothing ever took one off.
+  vw.removeAllLabels();
 
   let mi = 0;
   if (showRef) {
@@ -416,8 +473,17 @@ function draw(v, keepView) {
 
   if (showCand && v.pdb) {
     vw.addModel(v.pdb, "pdb");
-    vw.setStyle({ model: mi }, { cartoon: { color: "#d8d3c4" } });
-    vw.setStyle({ model: mi, resi: CDR }, { cartoon: { color: "#378ADD" } });
+    if (colmodeEl && colmodeEl.value === "chain") {
+      CHAINS.forEach(c => {
+        vw.setStyle({ model: mi, chain: c },
+          { cartoon: { color: CHAIN_COLORS[c] || "#d8d3c4" } });
+        vw.setStyle({ model: mi, chain: c, resi: CDR },
+          { cartoon: { color: CHAIN_CDR[c] || "#378ADD" } });
+      });
+    } else {
+      vw.setStyle({ model: mi }, { cartoon: { color: "#d8d3c4" } });
+      vw.setStyle({ model: mi, resi: CDR }, { cartoon: { color: "#378ADD" } });
+    }
     v.subs.forEach(s => {
       vw.addStyle({ model: mi, chain: s.chain, resi: s.imgt },
         { stick: { color: COLORS[s.cat], radius: s.cat === "other" ? 0.12 : 0.28 } });
@@ -438,6 +504,7 @@ function focusResidue(chain, imgt, labelText) {
   // layered on top of each other - keeping the current camera.
   draw(DATA.variants[current], true);
   const vw = getViewer();
+  if (!vw) return;
   const sel = { chain: chain, resi: imgt };
   if (candModelIdx !== null) sel.model = candModelIdx;
   vw.addStyle(sel, { stick: { color: "#111111", radius: 0.36 } });
@@ -453,16 +520,39 @@ function focusResidue(chain, imgt, labelText) {
     DATA.variants[current].name + "  -  " + labelText;
 }
 
+/* Take the label and the stick back off, and put the panel title back to what
+   it says when nothing is picked. Redrawing is what actually clears the label;
+   everything else here is the page catching up with that. */
+function clearPick() {
+  pick = null;
+  alnEl.querySelectorAll("i.pick").forEach(x => x.classList.remove("pick"));
+  clearEl.hidden = true;
+  if (current === null) return;
+  const v = DATA.variants[current];
+  draw(v, true);
+  document.getElementById("structName").textContent =
+    v.name + (v.rmsd != null ? "  -  " + v.rmsd + " A to parental" : "");
+}
+
+clearEl.addEventListener("click", e => {
+  e.stopPropagation();          // the panel head itself expands on click
+  clearPick();
+});
+
 alnEl.addEventListener("click", e => {
   const el = e.target.closest("i[data-ch]");
   if (!el || el.textContent === "-") return;       // gaps have no residue
+  const key = el.dataset.ch + el.dataset.imgt + el.dataset.ins;
+  if (key === pick) { clearPick(); return; }       // same letter again = undo
+  pick = key;
   alnEl.querySelectorAll("i.pick").forEach(x => x.classList.remove("pick"));
   // Mark the whole column so the same position is obvious in every row.
   alnEl.querySelectorAll('i[data-ch="' + el.dataset.ch + '"][data-imgt="' +
     el.dataset.imgt + '"][data-ins="' + el.dataset.ins + '"]')
     .forEach(x => x.classList.add("pick"));
+  clearEl.hidden = false;
   focusResidue(el.dataset.ch, parseInt(el.dataset.imgt, 10),
-               el.dataset.ch + el.dataset.imgt + el.dataset.ins + " " + el.textContent);
+               key + " " + el.textContent);
 });
 
 /* ---- panel 3: alignment ---- */
@@ -475,13 +565,22 @@ function alnRow(name, seq, refSeq, catAt, selected) {
     // The IMGT position on each letter is the same key the structure selects on,
     // so a click here maps straight onto a residue with no lookup table.
     const at = ' data-ch="' + col.chain + '" data-imgt="' + col.imgt +
-               '" data-ins="' + col.ins + '" title="' + col.label + " " + ch + '"';
+               '" data-ins="' + col.ins + '"';
     if (differs) {
       const cat = catAt ? catAt[col.label] : null;
       const bg = cat ? COLORS[cat] : "#9b978c";
-      out += '<i class="diff"' + at + ' style="background:' + bg + '">' + ch + "</i>";
+      // Grey is not one of the risk categories: it is a difference this run
+      // could not place in one, which is what you get wherever the variant has
+      // no structure-based risk analysis. Say that on the letter rather than
+      // leaving a colour nobody can look up.
+      const why = cat ? DATA.labels[cat]
+                      : "changed, no structural risk category";
+      out += '<i class="diff" title="' + col.label + " " + refSeq[k] + "→" +
+             ch + " - " + why + '"' + at + ' style="background:' + bg + '">' +
+             ch + "</i>";
     } else {
-      out += '<i class="' + (col.cdr ? "c" : "") + '"' + at + ">" + ch + "</i>";
+      out += '<i class="' + (col.cdr ? "c" : "") + '" title="' + col.label +
+             " " + ch + (col.cdr ? " - CDR" : "") + '"' + at + ">" + ch + "</i>";
     }
   }
   return out + "</div>";
@@ -517,6 +616,15 @@ function alignment(v) {
     });
   }
   alnEl.innerHTML = html;
+  // Re-rendering drops the .pick classes, but the label is still on the
+  // structure, so put the column marker back to agree with it.
+  if (pick) {
+    alnEl.querySelectorAll("i[data-ch]").forEach(x => {
+      if (x.dataset.ch + x.dataset.imgt + x.dataset.ins === pick) {
+        x.classList.add("pick");
+      }
+    });
+  }
 }
 
 /* ---- panel expand ---- */
@@ -537,6 +645,8 @@ function togglePanel(id) {
 
 function select(i) {
   current = i;
+  pick = null;                 // a new candidate starts with nothing labelled
+  clearEl.hidden = true;
   const v = DATA.variants[i];
   highlight();
   document.getElementById("scoresName").textContent = v.name;
@@ -550,6 +660,12 @@ function select(i) {
 
 document.getElementById("sort").onchange = () => { buildList(); if (current !== null) scores(DATA.variants[current]); };
 if (overlayEl) overlayEl.onchange = () => { if (current !== null) draw(DATA.variants[current]); };
+if (colmodeEl) colmodeEl.onchange = () => {
+  document.getElementById("chainKey").hidden = colmodeEl.value !== "chain";
+  // clearPick redraws with the current camera kept: changing how it is coloured
+  // is not a reason to lose the angle the user turned it to.
+  clearPick();
+};
 
 buildList();
 if (order.length) select(order[0]);

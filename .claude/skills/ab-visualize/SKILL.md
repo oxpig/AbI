@@ -64,7 +64,21 @@ cd "$RUN_DIR" && PYTHONPATH="$AbI_HOME" "$AbI_PYTHON" -m abi_report --patches "$
 ```
 
 It draws the five flags against TAP's own thresholds and the patch residues on
-the structure. `--name` picks one antibody out of a batch run.
+the structure. **A batch directory gives every antibody in it on one page**,
+worst-flagged first: a table of all of them against the same five thresholds,
+and a picker that opens any one below it with its own flags, 3D view and
+residue ledger. That is the page to render when the question is which of these
+candidates is the most developable. `--name` narrows it to a single antibody;
+`--max-structures N` (default 25) keeps a large batch from becoming a huge
+file — the ones past the cap keep their flags and residues and lose only the
+3D view.
+
+Under the structure sits the whole sequence, both chains, each residue
+coloured by the same layers as the 3D view — so you can see where a patch
+falls in the chain, which the ledger cannot show because it lists only TAP's
+scored set. Clicking a residue there or in the ledger names it, says whether
+it is CDR or framework, gives its hydrophobicity and charge and which patch
+claimed it, and marks it on the structure. Clicking it again puts it back.
 
 Report which residues drive each flagged metric. Grey on that page means **not
 scored**, not zero: TAP scores patches in the CDR vicinity only, so a grey
