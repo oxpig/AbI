@@ -1,6 +1,6 @@
 ---
 description: Install and verify AbI on this machine
-argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH]"
+argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH] [--fetch-weights]"
 ---
 
 Set up AbI for this user. Do NOT read `abi_reference.md`, `abi_signatures.md` or the phase
@@ -28,8 +28,12 @@ That line serves both ways of having AbI, with no edit:
   survives plugin updates, and **not** under the plugin root, which is replaced
   on every update and would orphan an 8 GB environment.
 
-It takes a while on a first run: the environment is several GB and the weights
-about 1.5 GB more. Let it finish rather than interrupting it.
+A first run takes a few minutes: about 1 GB to download for CPU, 4 GB for GPU.
+Let it finish rather than interrupting it. Model weights are not part of it:
+each tool downloads its own on its first call, so tell the user the first
+structure prediction or AntiFold run takes a minute longer, once. On a cluster,
+suggest `--fetch-weights` from a login node instead, because compute nodes
+often cannot reach the weight servers.
 
 Then, from its output:
 

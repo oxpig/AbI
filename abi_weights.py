@@ -38,14 +38,22 @@ from pathlib import Path
 import abi_config
 
 
+OPIG_HOST = "opig.stats.ox.ac.uk"
+ZENODO_HOST = "zenodo.org"
+
+
 class _Managed:
-    __slots__ = ("name", "cache", "probe", "needs_ipv4", "what", "_where", "_warm")
+    __slots__ = ("name", "cache", "probe", "needs_ipv4", "host", "what",
+                 "_where", "_warm")
 
     def __init__(self, name, cache, probe, needs_ipv4, what, where, warm):
         self.name = name
         self.cache = cache          # directory under the cache root
         self.probe = probe          # a file that must exist inside it
         self.needs_ipv4 = needs_ipv4
+        # Where the package's own download goes, probed before fetching on
+        # first use. The IPv4-only ones are exactly the OPIG-hosted ones.
+        self.host = OPIG_HOST if needs_ipv4 else ZENODO_HOST
         self.what = what
         self._where = where         # -> Path the package looks in
         self._warm = warm           # triggers the package's own download
@@ -141,12 +149,38 @@ MANAGED = {
 }
 
 
+def _present(path: Path) -> bool:
+    """A weight file counts only when it is non-empty.
+
+    ImmuneBuilder's wheel ships zero-byte placeholders named exactly like its
+    weight files (antibody_model_1, ...), so `exists()` alone reports weights
+    that were never downloaded.
+    """
+    try:
+        return path.is_dir() or path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _drop_placeholders(where: Path):
+    """Delete zero-byte files before a package downloads over them.
+
+    uv installs by hard-linking from its cache, so a package that writes its
+    weights into a placeholder in place writes into uv's cache copy as well.
+    A fresh file has a fresh inode.
+    """
+    if where.is_dir() and not where.is_symlink():
+        for f in where.iterdir():
+            if f.is_file() and f.stat().st_size == 0 and not f.name.startswith("."):
+                f.unlink()
+
+
 def cache_dir(item: _Managed) -> Path:
     return abi_config.cache_root() / item.cache
 
 
 def is_cached(item: _Managed) -> bool:
-    return (cache_dir(item) / item.probe).exists()
+    return _present(cache_dir(item) / item.probe)
 
 
 def is_linked(item: _Managed) -> bool:
@@ -163,7 +197,7 @@ def is_linked(item: _Managed) -> bool:
 def has_weights_in_place(item: _Managed) -> bool:
     """True when the package would find its weights, linked or not."""
     try:
-        return (item.where() / item.probe).exists()
+        return _present(item.where() / item.probe)
     except RuntimeError:
         return False
 
@@ -177,6 +211,10 @@ def _relocate(item: _Managed) -> str:
     if where.is_symlink():
         where.unlink()
     elif where.is_dir():
+        if target.exists() and not is_cached(item):
+            # Older versions could move ImmuneBuilder's empty placeholders
+            # into the cache. They are not weights; the copy here may be.
+            shutil.rmtree(target)
         if target.exists():
             shutil.rmtree(where)          # cache already holds it
         else:
@@ -218,7 +256,13 @@ def fetch(names=None) -> list:
 
         if not has_weights_in_place(item):
             try:
+                _drop_placeholders(item.where())
                 item.warm()
+                # AntiFold's download path puts a pathlib.Path on sys.path.
+                # Weights are now fetched inside a tool call rather than in a
+                # setup subprocess, and TensorFlow's import then dies on
+                # `"site-packages" in p`. Hand later imports strings only.
+                sys.path[:] = [str(p) for p in sys.path]
             except Exception as exc:
                 hint = ""
                 if item.needs_ipv4:
@@ -257,8 +301,13 @@ def ensure(names) -> list:
 
     Re-linking from the cache is offline and instant, so this silently repairs
     the common case: `uv sync` rebuilt the environment and wiped the weights
-    out of site-packages while the cache still holds them. Only a genuine
-    absence is reported back.
+    out of site-packages while the cache still holds them.
+
+    Weights that are nowhere on disk are downloaded here, on first use --
+    setup no longer fetches them up front. The host is probed first, so a
+    machine with no route to it (a compute node with no IPv4) is told in
+    seconds instead of waiting out a connection timeout. Only what still
+    cannot be had is reported back.
     """
     absent = []
     for name in names:
@@ -268,6 +317,16 @@ def ensure(names) -> list:
         if is_cached(item):
             _relocate(item)
             continue
+        if (abi_config.auto_fetch_allowed()
+                and abi_config.reachable(item.host, ipv4_only=item.needs_ipv4)):
+            with abi_config.fetch_lock(name):
+                if not is_cached(item):     # else another process just did it
+                    print(f"AbI: downloading {item.what} on first use; "
+                          f"it is cached, so this happens once.",
+                          file=sys.stderr, flush=True)
+                [(_, outcome, _detail)] = fetch([name])
+            if outcome != "failed":
+                continue
         absent.append(name)
     return absent
 
@@ -280,9 +339,15 @@ def absent_result(absent) -> dict:
         where = " (download it somewhere with IPv4 egress, such as a login " \
                 "node: opig.stats.ox.ac.uk has no IPv6)" if item.needs_ipv4 else ""
         lines.append(f"  {name}: {item.what}{where}")
+    why = ("Automatic download is turned off ($ABI_NO_AUTO_FETCH or "
+           "\"auto_fetch\": false in the config)."
+           if not abi_config.auto_fetch_allowed() else
+           "AbI tried to download them on first use and could not reach the "
+           "host, or the download failed.")
     return {
         "success": False,
         "error": (
+            why + "\n"
             "Model weights are not available:\n" + "\n".join(lines) +
             "\n\nFetch them with:\n"
             "  PYTHONPATH=$AbI_HOME $AbI_PYTHON -m abi_weights fetch\n"
