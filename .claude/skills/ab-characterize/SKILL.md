@@ -37,27 +37,15 @@ All tools are functions in `claude_agent.py`, run from a run dir:
 
 ## Steps
 
-1. **Number & identify — `execute_anarcii_number(sequence)`** per chain, the
-   default numbering tool. Returns `is_antibody`, `chain_type` (H / K / L / A /
-   B), `cdrs`, `sequence_quality`, `score`, `note`. It numbers what v1 rejects —
-   nanobodies, VNARs, TCRs, truncated and engineered scaffolds — so "is this an
-   antibody?" gets an answer rather than a failure to align. It takes ~14 s per
-   chain, not instant.
+1. **Number & identify — `execute_anarcii_number(sequence)`** per chain. Returns
+   `is_antibody`, `chain_type` (H / K / L / A / B), `cdrs`, `sequence_quality`.
+   For `species` and the closest germline, which ANARCII does not return, also
+   run `execute_anarci_number(sequence)` — this profile reports both.
    - **STOP** if `is_antibody=false` — not a variable domain.
    - **STOP** if `chain_type` is A or B — that's a TCR, not an antibody.
    - If `sequence_quality="INCOMPLETE"`, say so — the chain is truncated/missing
      residues; optionally restore with `execute_ablang_restore` (mark gaps with
      `*`) and re-number before reporting, rather than profiling a partial chain.
-   - If `note` says `chain_type "H"` may be single-domain and the input could be
-     camelid or shark, re-run with `seq_type="vhh"` before calling it a VH.
-
-   **Then `execute_anarci_number(sequence)` per chain for `species` and
-   `germlines`** — ANARCII returns neither, and the profile is built around
-   both. It is under a second per chain. Where the two disagree on chain type or
-   whether this is an antibody at all, ANARCII decides; say that v1 disagreed.
-   Report v1's `species` as an indication, not a finding — upstream does not
-   recommend ANARCI as a primary species annotation tool, and on a single-domain
-   chain it will name a confident human or mouse germline that is simply wrong.
 
 2. **Liabilities — `execute_check_liabilities(sequence)`** per chain. Returns
    `total_liabilities` and a per-motif list with `count`, `motifs_found`
@@ -76,8 +64,7 @@ All tools are functions in `claude_agent.py`, run from a run dir:
 ## What to report
 
 A compact per-chain profile:
-- chain type (from `anarcii_number`) + species + closest germline (from
-  `anarci_number`),
+- chain type + species + closest germline (from `anarci_number`),
 - each CDR sequence and its length,
 - liability count and the specific motifs (with positions and risk),
 - humanness snapshot (CNN_H/L, and CNN_P if paired),
@@ -90,7 +77,6 @@ Met") rather than dumping raw JSON.
 ## Params / notes
 - These tools have few knobs; `chain_name` is just a label. Say which tools ran.
 - `check_liabilities`, `anarci_number`, `run_scalop` are CPU and instant;
-  `anarcii_number` is CPU but ~14 s per chain; `humatch_classify` uses the GPU
-  (~8 s). All are cheap enough to run inline.
-- Number VH and VL as separate `anarcii_number` / `anarci_number` /
-  `check_liabilities` calls; pass both together to `humatch_classify` for CNN_P.
+  `humatch_classify` uses the GPU (~8 s). All are cheap enough to run inline.
+- Search VH and VL as separate `anarci_number` / `check_liabilities` calls; pass
+  both together to `humatch_classify` for CNN_P.
