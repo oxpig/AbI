@@ -36,6 +36,11 @@ TAP_KEYS = ("L", "PSH", "PPC", "PNC", "SFvCSP")
 #: residues and its sequence and loses only the 3D view, and says so.
 MAX_STRUCTURES = 2
 MAX_STRUCTURE_BYTES = 400_000
+#: The same limits for a page built around one run. That page reaches the
+#: panel as the resource the tool declares, not through the result, so it
+#: costs the conversation nothing and can carry every structure.
+EMBED_MAX_STRUCTURES = 24
+EMBED_STRUCTURE_BYTES = 6_000_000
 
 
 class NotAllowed(ValueError):
@@ -223,7 +228,8 @@ def _tap_dir_for(run_dir: Path, names) -> Path | None:
     return best
 
 
-def _trim_structures(payload: dict) -> None:
+def _trim_structures(payload: dict,
+                     budget: int = MAX_STRUCTURE_BYTES) -> None:
     """Drop the 3D view of anything past the page's byte budget."""
     spent = 0
     for antibody in payload["antibodies"]:
@@ -233,7 +239,7 @@ def _trim_structures(payload: dict) -> None:
             antibody["payload"] = {"pdb": None, "residues": [], "cdr": [],
                                    "seq": []}
             continue
-        if spent + len(pdb) > MAX_STRUCTURE_BYTES:
+        if spent + len(pdb) > budget:
             # The residue ledger and the sequence strip go with it. They are
             # 10 kB an antibody, which is nothing in a file and a great deal
             # in a message that has to carry every candidate; an antibody
@@ -335,7 +341,8 @@ def structures(rows: list, tap: dict | None) -> list:
 
 
 def build(run_dir, table: str | None = None,
-          max_structures: int = MAX_STRUCTURES) -> dict:
+          max_structures: int = MAX_STRUCTURES,
+          structure_bytes: int = MAX_STRUCTURE_BYTES) -> dict:
     """Everything the panel needs from one run directory.
 
     A run can hold several results tables; the one with the most structures
@@ -370,7 +377,7 @@ def build(run_dir, table: str | None = None,
     if tap_dir is not None:
         try:
             tap = patches.build_payload(tap_dir, max_structures=max_structures)
-            _trim_structures(tap)
+            _trim_structures(tap, structure_bytes)
         except Exception as error:          # noqa: BLE001 - one bad TAP run
             tap = None
             warnings.append(f"TAP output at {tap_dir.name} could not be read: "

@@ -177,6 +177,10 @@ try {
   const raw = document.getElementById("panel-data").textContent;
   if (raw.indexOf("PANEL_DATA") === -1) DATA = JSON.parse(raw);
 } catch (error) { DATA = null; }
+// Where the drawn run came from, for the report: "page" when the run was
+// built into this page (structures included, nothing through the
+// conversation), "result" when it arrived in the tool result.
+let SOURCE = DATA ? "page" : null;
 
 // A table is an object with a `candidates` list and a `counts` object, and
 // nothing less. The test used to be a truthy `candidates`, which the result's
@@ -227,7 +231,17 @@ function adopt(result) {
       + "conversation is complete. Received: " + shapeOf(result));
     return;
   }
+  // The page's own copy is the full one. A result for the same run carries
+  // the light copy, without structures, so it must not replace it.
+  if (SOURCE === "page" && DATA && payload.run === DATA.run
+      && payload.table === DATA.table) {
+    report("drawing " + DATA.counts.candidates + " candidates from "
+      + DATA.table + " from the page itself, "
+      + DATA.counts.structures_inlined + " structures; the result matched it.");
+    return;
+  }
   DATA = payload;
+  SOURCE = "result";
   start();
 }
 
@@ -815,7 +829,8 @@ function start() {
   show("compare");
   report("drawing " + DATA.counts.candidates + " candidates from "
     + DATA.table + ", " + DATA.counts.with_tap + " with TAP flags, "
-    + DATA.counts.structures_inlined + " structures.");
+    + DATA.counts.structures_inlined + " structures, from the "
+    + (SOURCE || "page") + ".");
 }
 
 // --- host handshake --------------------------------------------------------

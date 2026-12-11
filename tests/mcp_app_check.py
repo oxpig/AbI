@@ -194,8 +194,17 @@ def main() -> int:
         print("skip  no run directory available to open")
     else:
         uri = opened["_meta"]["ui"]["resourceUri"]
-        check("the result points at the page the tool declares",
-              uri == abi_mcp.RESULTS_URI)
+        declared = next(t for t in server.tools_list({})["tools"]
+                        if t["name"] == "show_results")["_meta"]["ui"]["resourceUri"]
+        # This host renders only the page a tool declares, so the tool
+        # re-declares the run's own page and says the list changed.
+        check("the result points at the page the tool now declares",
+              uri == declared and uri != abi_mcp.RESULTS_URI)
+        check("opening a run announces that the tool list changed",
+              [n["method"] for n in server.outbox]
+              == ["notifications/tools/list_changed",
+                  "notifications/resources/list_changed"])
+        server.outbox.clear()
         # The run travels in a text block, which this host hands the page and
         # keeps out of the conversation; `structuredContent`, which it does
         # put in the conversation, stays three small fields.
@@ -236,8 +245,14 @@ def main() -> int:
         check("no tab is left saying it is not built yet",
               "not built yet" not in page["text"])
         second = handler(server, {"run_dir": str(candidate), "max_structures": 0})
-        check("every call loads the same page, whatever the run",
-              second["_meta"]["ui"]["resourceUri"] == uri)
+        check("the same run opens the same page, and announces nothing new",
+              second["_meta"]["ui"]["resourceUri"] == uri and not server.outbox)
+        # The run's own page is where the structures go: it reaches the
+        # panel as a resource, which the conversation never sees.
+        if table["counts"].get("with_structure"):
+            check("the run's page carries its structures and the 3D library",
+                  "ATOM " in page["text"] and "$3Dmol" in page["text"]
+                  and "setSyncSurface(true)" in page["text"])
         check("a lighter run is a smaller message, not a smaller page",
               len(second["content"][1]["text"])
               < len(opened["content"][1]["text"]))
@@ -314,6 +329,47 @@ def main() -> int:
           hand["protocolVersion"] == "2025-06-18")
     check("the server still advertises tools and resources",
           set(hand["capabilities"]) >= {"tools", "resources"})
+    check("the server says its tool list can change",
+          hand["capabilities"]["tools"].get("listChanged") is True)
+
+    # Over a real pipe: opening a run sends the list-changed notification
+    # before the result, and holds the result until the host has re-read the
+    # tool list, so the panel it then renders is the run's own page.
+    if runs:
+        import subprocess, time
+        proc = subprocess.Popen(
+            [sys.executable, str(Path(abi_mcp.__file__).resolve())],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        def send(message):
+            proc.stdin.write(json.dumps(message) + "\n"); proc.stdin.flush()
+        def receive():
+            return json.loads(proc.stdout.readline())
+        try:
+            send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                  "params": {"protocolVersion": "2025-06-18", "capabilities": {}}})
+            receive()
+            send({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                  "params": {"name": "show_results",
+                             "arguments": {"run_dir": str(candidate)}}})
+            first, second = receive(), receive()
+            started = time.monotonic()
+            send({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+            listed, answered = receive(), receive()
+            waited = time.monotonic() - started
+        finally:
+            proc.kill()
+        check("the list-changed notifications come before the result",
+              first.get("method") == "notifications/tools/list_changed"
+              and second.get("method") == "notifications/resources/list_changed")
+        page_now = next(t for t in listed["result"]["tools"]
+                        if t["name"] == "show_results")["_meta"]["ui"]["resourceUri"]
+        check("the result follows the host's re-read of the tool list",
+              listed.get("id") == 3 and answered.get("id") == 2
+              and answered["result"]["_meta"]["ui"]["resourceUri"] == page_now,
+              str([listed.get("id"), answered.get("id")]))
+        check("a host that re-lists is not kept waiting",
+              waited < abi_mcp.RELIST_WAIT, f"{waited:.2f}s")
 
     # The host's declaration is reported back through the tool result, so a
     # session can tell a host without MCP Apps from a host with a broken page.

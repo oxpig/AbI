@@ -283,21 +283,48 @@ def _show_results(server, arguments: dict) -> dict:
         payload = panel_results.build(arguments.get("run_dir") or "",
                                       arguments.get("table"),
                                       max_structures=cap)
+        # The run's own page carries everything, structures included: it
+        # reaches the panel as the resource the tool declares, which the
+        # conversation never sees, so it has no context budget to keep.
+        full = panel_results.build(
+            arguments.get("run_dir") or "", arguments.get("table"),
+            max_structures=panel_results.EMBED_MAX_STRUCTURES,
+            structure_bytes=panel_results.EMBED_STRUCTURE_BYTES)
     except panel_results.NotAllowed as exc:
         return {"content": [{"type": "text",
                              "text": json.dumps({"success": False,
                                                  "error": str(exc)}, indent=2)}],
                 "isError": True}
 
+    # This host renders only the page a tool declares, and lets the page read
+    # only that one resource (`abi_panel/HOST_FINDINGS.md`). So the tool
+    # declares this run's page from now on, and the host is told the tool
+    # list changed: a host that re-reads it loads the run with its 3D view
+    # and no data passes through the conversation. One that does not shows
+    # the page it already had, and the result below still fills it.
+    viewer = ""
+    if any(s["payload"].get("pdb") for s in full.get("structures", [])):
+        from abi_report import viewer_js
+        viewer = viewer_js()
+    page = ((HERE / "abi_panel" / "results.html").read_text()
+            .replace("/*PANEL_DATA*/", json.dumps(full, separators=(",", ":"),
+                                                  default=str)
+                     .replace("</", "<\\/"))
+            .replace("/*VIEWER_LIBRARY*/", viewer))
+    run_uri = "ui://abi/run-" + hashlib.sha256(page.encode()).hexdigest()[:16] + ".html"
+    server.pages[run_uri] = page
+    if server.results_uri != run_uri:
+        server.results_uri = run_uri
+        server.outbox += [
+            {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
+            {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
+
     table = json.dumps(payload, separators=(",", ":"), default=str)
     summary = panel_results.summary(payload)
     return {
-        # The page the panel loads is the one this tool declares, every time:
-        # this host renders that one and caches it, and ignores a page named
-        # on a result (`abi_panel/HOST_FINDINGS.md`). So the page is a fixed
-        # template and the run travels in this result instead.
-        "_meta": {"ui": {"resourceUri": RESULTS_URI},
-                  "abi": {"payload_kb": round(len(table.encode()) / 1024)}},
+        "_meta": {"ui": {"resourceUri": run_uri},
+                  "abi": {"payload_kb": round(len(table.encode()) / 1024),
+                          "page_kb": round(len(page.encode()) / 1024)}},
         # The route that is proven to reach a page on this host -- and the one
         # that lands in the conversation, so it carries the table and the
         # flags and nothing bulky. The structures ride in the text block
@@ -306,12 +333,13 @@ def _show_results(server, arguments: dict) -> dict:
         "structuredContent": {
             "run": payload["run"], "table": payload["table"],
             "candidates": payload["counts"]["candidates"],
+            "page": run_uri,
             "payload": panel_results.light(payload),
         },
         "content": [
             {"type": "text", "text": json.dumps(
                 {"success": True, "summary": summary,
-                 "panel": RESULTS_URI,
+                 "panel": run_uri,
                  "payload_kb": round(len(table.encode()) / 1024)}, indent=2)},
             # The table itself, for the page. A text block reaches the panel
             # and not the model, which is what keeps a 400 kB run out of the
@@ -402,6 +430,11 @@ class Server:
         self.ui_capability = None
         #: Pages built for a particular run during this session, by URI.
         self.pages = {}
+        #: The page `show_results` declares now: the template until a run is
+        #: opened, then that run's own page.
+        self.results_uri = RESULTS_URI
+        #: Notifications to send before the next response.
+        self.outbox = []
 
     # -- protocol methods ---------------------------------------------------
 
@@ -413,7 +446,11 @@ class Server:
               file=sys.stderr)
         return {
             "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
-            "capabilities": {"tools": {}, "resources": {}},
+            # listChanged: `show_results` re-declares its page for every run
+            # and says so, so a host that renders only the declared page
+            # loads the run's own (see `_show_results`).
+            "capabilities": {"tools": {"listChanged": True},
+                             "resources": {"listChanged": True}},
             "serverInfo": {"name": "abi", "version": _version()},
             "instructions": (
                 "OPIG antibody engineering tools: numbering, humanness, "
@@ -437,7 +474,9 @@ class Server:
         for name, spec in PANEL_TOOLS.items():
             meta = {"ui": {"visibility": list(spec["visibility"])}}
             if spec.get("resourceUri"):
-                meta["ui"]["resourceUri"] = spec["resourceUri"]
+                meta["ui"]["resourceUri"] = (self.results_uri
+                                             if name == "show_results"
+                                             else spec["resourceUri"])
             listing.append({"name": name,
                             "description": spec["description"],
                             "inputSchema": spec["schema"],
@@ -631,10 +670,58 @@ def serve(stdin=None, stdout=None, tools=None) -> int:
                         "error": {"code": -32700, "message": "parse error"}}
         else:
             response = server.handle(message)
+        if server.outbox:
+            # The notifications go first, and the response waits until the
+            # host has re-read the tool list (or a short time has passed), so
+            # that by the time it renders this call's panel the declared page
+            # is already the new one.
+            for note in server.outbox:
+                sink.write(json.dumps(note) + "\n")
+            server.outbox.clear()
+            sink.flush()
+            if response is not None:
+                _answer_until_relisted(server, source, sink)
         if response is not None:
             sink.write(json.dumps(response) + "\n")
             sink.flush()
     return 0
+
+
+#: How long a response is held for the host to re-read the tool list.
+RELIST_WAIT = 2.0
+
+
+def _answer_until_relisted(server, source, sink, wait: float = RELIST_WAIT):
+    """Answer whatever arrives until a `tools/list` has been answered.
+
+    Only for a real stream: a source with no file descriptor (a test's list
+    of lines) is not waited on. A host that never re-lists costs `wait`
+    seconds on the call that opened a new run, and nothing after it.
+    """
+    import select
+    import time
+    try:
+        fd = source.fileno()
+    except (AttributeError, OSError, ValueError):
+        return
+    deadline = time.monotonic() + wait
+    while (left := deadline - time.monotonic()) > 0:
+        ready, _, _ = select.select([fd], [], [], left)
+        if not ready:
+            return
+        line = source.readline()
+        if not line:
+            return
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        reply = server.handle(message)
+        if reply is not None:
+            sink.write(json.dumps(reply) + "\n")
+            sink.flush()
+        if message.get("method") == "tools/list":
+            return
 
 
 if __name__ == "__main__":

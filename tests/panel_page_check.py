@@ -161,7 +161,7 @@ def main() -> int:
     result = None
     for candidate in runs:
         opened = abi_mcp.PANEL_TOOLS["show_results"]["handler"](
-            type("S", (), {"pages": {}})(),
+            abi_mcp.Server({}),
             {"run_dir": str(candidate), "max_structures": 1})
         if not opened.get("isError"):
             result = opened
