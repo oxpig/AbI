@@ -81,6 +81,48 @@ RESOURCES = {
 }
 
 
+#: The MIME type an MCP Apps host looks for. A resource served under anything
+#: else is a document the client may show as text; under this one it is a page
+#: the host renders in a panel beside the conversation.
+UI_MIME = "text/html;profile=mcp-app"
+
+#: The MCP Apps extension a host declares in `initialize` when it can render
+#: those pages. We record what the client said so a tool can report it: on a
+#: host without the extension the panel tools are still callable and simply
+#: return their text summary.
+UI_EXTENSION = "io.modelcontextprotocol/ui"
+
+#: The panel pages, as `ui://` resources. One for now -- the Part 1 spike.
+UI_RESOURCES = {
+    "ui://abi/hello.html": {
+        "path": "abi_panel/hello.html",
+        "name": "abi_panel_hello",
+        "title": "AbI panel (hello)",
+        "description": "A one-card page that proves the panel renders and "
+                       "says which parts of the host bridge work.",
+    },
+}
+
+
+def _panel_probe(_params: dict) -> dict:
+    """A tiny resource the page reads, to prove `resources/read` reaches here."""
+    return {"mimeType": "application/json",
+            "text": json.dumps({"from": "abi_mcp", "version": _version()})}
+
+
+#: Resources that are generated rather than read off disk.
+DYNAMIC_RESOURCES = {
+    "abi://panel/probe.json": {
+        "name": "abi_panel_probe_resource",
+        "title": "AbI panel probe",
+        "description": "A fixed small JSON document, read by the panel page to "
+                       "check that resource reads are proxied to this server.",
+        "mimeType": "application/json",
+        "build": _panel_probe,
+    },
+}
+
+
 def _version() -> str:
     """AbI's version, from the plugin manifest, so there is one source of it."""
     manifest = Path(__file__).resolve().parent / ".claude-plugin" / "plugin.json"
@@ -90,13 +132,73 @@ def _version() -> str:
         return "unknown"
 
 
+def _hello(server, arguments: dict) -> dict:
+    """The spike's tool: open the panel and hand it one value."""
+    value = arguments.get("value") or "hello from AbI"
+    return {
+        "structuredContent": {"value": value,
+                              "ui_capability": server.ui_capability},
+        "content": [{"type": "text", "text": json.dumps(
+            {"success": True, "value": value,
+             "panel": "ui://abi/hello.html",
+             # Said in the text result too, because on a client that cannot
+             # render the page this is the only place it can be seen.
+             "host_declared_mcp_apps": bool(server.ui_capability)},
+            indent=2)}],
+    }
+
+
+def _probe(server, arguments: dict) -> dict:
+    """Called by the page, never by the model: proves the tool bridge works."""
+    echo = str(arguments.get("echo") or "")
+    return {"structuredContent": {"echo": f"{echo} -> abi_mcp {_version()}"},
+            "content": [{"type": "text", "text": f"echo: {echo}"}]}
+
+
+#: Tools that belong to the panel. `visibility` is the MCP Apps rule for who
+#: may call one: `model` puts it in the agent's tool list, `app` lets the page
+#: call it over this same connection. The probe is `app` only, which is how
+#: Part 3 will load structures without putting them in the conversation.
+PANEL_TOOLS = {
+    "panel_hello": {
+        "description": ("Open the AbI panel (spike). Renders a page beside the "
+                        "conversation showing one value passed through from "
+                        "this tool's result, and reports which parts of the "
+                        "MCP Apps bridge the host provides."),
+        "schema": {"type": "object",
+                   "properties": {"value": {
+                       "type": "string",
+                       "description": "Text for the panel to display."}},
+                   "required": []},
+        "visibility": ["model", "app"],
+        "resourceUri": "ui://abi/hello.html",
+        "handler": _hello,
+    },
+    "panel_probe": {
+        "description": "Echo a string back to the panel page.",
+        "schema": {"type": "object",
+                   "properties": {"echo": {"type": "string"}},
+                   "required": []},
+        "visibility": ["app"],
+        "handler": _probe,
+    },
+}
+
+
 class Server:
     def __init__(self, tools: dict):
         self.tools = tools
+        #: What the client said about MCP Apps in `initialize`, or None.
+        self.ui_capability = None
 
     # -- protocol methods ---------------------------------------------------
 
     def initialize(self, params: dict) -> dict:
+        extensions = ((params.get("capabilities") or {})
+                      .get("extensions") or {})
+        self.ui_capability = extensions.get(UI_EXTENSION)
+        print(f"abi_mcp: client MCP Apps capability: {self.ui_capability!r}",
+              file=sys.stderr)
         return {
             "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
             "capabilities": {"tools": {}, "resources": {}},
@@ -116,19 +218,40 @@ class Server:
         }
 
     def tools_list(self, params: dict) -> dict:
-        return {"tools": [{"name": tool.name,
-                           "description": tool.description,
-                           "inputSchema": tool.schema}
-                          for tool in self.tools.values()]}
+        listing = [{"name": tool.name,
+                    "description": tool.description,
+                    "inputSchema": tool.schema}
+                   for tool in self.tools.values()]
+        for name, spec in PANEL_TOOLS.items():
+            meta = {"ui": {"visibility": list(spec["visibility"])}}
+            if spec.get("resourceUri"):
+                meta["ui"]["resourceUri"] = spec["resourceUri"]
+            listing.append({"name": name,
+                            "description": spec["description"],
+                            "inputSchema": spec["schema"],
+                            "annotations": {"readOnlyHint": True,
+                                            "openWorldHint": False},
+                            "_meta": meta})
+        return {"tools": listing}
 
     def resources_list(self, params: dict) -> dict:
         # Only what is actually on disk: a listing that promises a document
         # the install does not have is worse than a short listing.
-        return {"resources": [
+        listing = [
             {"uri": uri, "name": spec["name"], "title": spec["title"],
              "description": spec["description"], "mimeType": spec["mimeType"]}
             for uri, spec in RESOURCES.items()
-            if (HERE / spec["path"]).is_file()]}
+            if (HERE / spec["path"]).is_file()]
+        listing += [
+            {"uri": uri, "name": spec["name"], "title": spec["title"],
+             "description": spec["description"], "mimeType": UI_MIME}
+            for uri, spec in UI_RESOURCES.items()
+            if (HERE / spec["path"]).is_file()]
+        listing += [
+            {"uri": uri, "name": spec["name"], "title": spec["title"],
+             "description": spec["description"], "mimeType": spec["mimeType"]}
+            for uri, spec in DYNAMIC_RESOURCES.items()]
+        return {"resources": listing}
 
     def resource_templates_list(self, params: dict) -> dict:
         # Nothing parameterised here, but clients ask, and an empty list is a
@@ -137,10 +260,17 @@ class Server:
 
     def resources_read(self, params: dict) -> dict:
         uri = params.get("uri")
+        if uri in UI_RESOURCES:
+            return self._read_ui(uri)
+        if uri in DYNAMIC_RESOURCES:
+            spec = DYNAMIC_RESOURCES[uri]
+            built = spec["build"](params)
+            return {"contents": [{"uri": uri, **built}]}
         spec = RESOURCES.get(uri)
         if spec is None:
+            known = list(RESOURCES) + list(UI_RESOURCES) + list(DYNAMIC_RESOURCES)
             raise ValueError(f"no such resource: {uri!r}. "
-                             f"Available: {', '.join(RESOURCES)}")
+                             f"Available: {', '.join(known)}")
         path = HERE / spec["path"]
         if not path.is_file():
             raise ValueError(f"{uri} is not in this install ({spec['path']} "
@@ -148,8 +278,37 @@ class Server:
         return {"contents": [{"uri": uri, "mimeType": spec["mimeType"],
                               "text": path.read_text()}]}
 
+    def _read_ui(self, uri: str) -> dict:
+        """One panel page, as MCP Apps wants it served.
+
+        The `_meta.ui` block is the page's side of the contract: the empty CSP
+        domain lists say it needs nothing from the network, which is also true
+        of the HTML reports and for the same reason -- it has to work in a
+        sandboxed frame with an opaque origin.
+        """
+        spec = UI_RESOURCES[uri]
+        path = HERE / spec["path"]
+        if not path.is_file():
+            raise ValueError(f"{uri} is not in this install ({spec['path']} "
+                             "is missing)")
+        return {"contents": [{
+            "uri": uri,
+            "mimeType": UI_MIME,
+            "text": path.read_text(),
+            "_meta": {"ui": {"prefersBorder": False,
+                             "csp": {"connectDomains": [],
+                                     "resourceDomains": []}}},
+        }]}
+
     def tools_call(self, params: dict) -> dict:
         name = params.get("name")
+        if name in PANEL_TOOLS:
+            arguments = params.get("arguments") or {}
+            if not isinstance(arguments, dict):
+                return self._content({"success": False,
+                                      "error": "arguments must be an object"},
+                                     is_error=True)
+            return PANEL_TOOLS[name]["handler"](self, arguments)
         tool = self.tools.get(name)
         if tool is None:
             return self._content({"success": False,

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AbI panel</title>
+<style>
+  :root {
+    color-scheme: light;
+    --accent: #1B715C;
+    --bg: var(--color-background-primary, #ffffff);
+    --card: var(--color-background-primary, #ffffff);
+    --text: var(--color-text-primary, #121212);
+    --muted: color-mix(in srgb, var(--text) 55%, transparent);
+    --border: color-mix(in srgb, var(--text) 12%, transparent);
+    --font: var(--font-family-base, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: var(--color-background-primary, #1f1f1f);
+    --card: var(--color-background-secondary, #262626);
+    --text: var(--color-text-primary, #ececec);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 14px; line-height: 1.5;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px 22px; max-width: 720px;
+  }
+  h1 { font-size: 17px; margin: 0 0 4px; font-weight: 600; }
+  h1 .dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); margin-right: 8px; vertical-align: middle;
+  }
+  p.sub { margin: 0 0 18px; color: var(--muted); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+  .checks { margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); }
+  .check { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+  .mark { width: 1.2em; flex: none; font-family: var(--mono); }
+  .pass .mark { color: var(--accent); }
+  .fail .mark, .fail .detail { color: #b42318; }
+  .wait .mark, .wait .detail { color: var(--muted); }
+  .detail { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+  .label { flex: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1><span class="dot"></span><span id="headline">AbI panel loading…</span></h1>
+  <p class="sub" id="sub">Waiting for the host handshake.</p>
+  <dl>
+    <dt>Value from tool</dt><dd id="value">—</dd>
+    <dt>Host</dt><dd id="host">—</dd>
+    <dt>Protocol</dt><dd id="protocol">—</dd>
+    <dt>Theme</dt><dd id="theme">—</dd>
+  </dl>
+  <div class="checks" id="checks"></div>
+</div>
+<script>
+// The MCP Apps view side, written by hand: raw JSON-RPC 2.0 over postMessage to
+// window.parent, per the MCP Apps spec (io.modelcontextprotocol/ui, 2026-01-26).
+// No SDK, no bundler and no network -- the page is served as a ui:// resource
+// and must work with nothing but what the host hands it.
+"use strict";
+
+const PROTOCOL = "2026-01-26";
+const el = (id) => document.getElementById(id);
+
+// --- on-screen diagnostics -------------------------------------------------
+// This page's job is to say what did and did not work, so every step is a
+// visible check rather than a console message nobody can see from the app.
+const checks = new Map();
+function check(key, label, state, detail) {
+  checks.set(key, { label, state, detail });
+  el("checks").innerHTML = "";
+  for (const [, c] of checks) {
+    const mark = c.state === "pass" ? "✓" : c.state === "fail" ? "✕" : "·";
+    const row = document.createElement("div");
+    row.className = "check " + c.state;
+    row.innerHTML = '<span class="mark"></span><span class="label"></span>'
+                  + '<span class="detail"></span>';
+    row.querySelector(".mark").textContent = mark;
+    row.querySelector(".label").textContent = c.label;
+    row.querySelector(".detail").textContent = c.detail || "";
+    el("checks").appendChild(row);
+  }
+}
+
+// --- transport -------------------------------------------------------------
+let nextId = 1;
+const pending = new Map();
+
+function send(message) {
+  // targetOrigin '*': the host frame's origin is not knowable from inside the
+  // sandboxed view, and the spec's own example posts the same way.
+  window.parent.postMessage(message, "*");
+}
+
+function request(method, params) {
+  const id = nextId++;
+  send({ jsonrpc: "2.0", id, method, params: params || {} });
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    setTimeout(() => {
+      if (pending.delete(id)) reject(new Error("timed out: " + method));
+    }, 10000);
+  });
+}
+
+function notify(method, params) {
+  send({ jsonrpc: "2.0", method, params: params || {} });
+}
+
+window.addEventListener("message", (event) => {
+  const message = event.data;
+  if (!message || message.jsonrpc !== "2.0") return;
+  if (message.id !== undefined && message.method === undefined) {
+    const waiter = pending.get(message.id);
+    if (!waiter) return;
+    pending.delete(message.id);
+    if (message.error) waiter.reject(new Error(message.error.message || "host error"));
+    else waiter.resolve(message.result);
+    return;
+  }
+  if (message.method) handleIncoming(message);
+});
+
+function handleIncoming(message) {
+  switch (message.method) {
+    case "ui/notifications/tool-result":
+      showResult(message.params);
+      break;
+    case "ui/notifications/host-context-changed":
+      applyHostContext(message.params || {});
+      break;
+    case "ui/resource-teardown":
+      if (message.id !== undefined) send({ jsonrpc: "2.0", id: message.id, result: {} });
+      break;
+    case "ping":
+      if (message.id !== undefined) send({ jsonrpc: "2.0", id: message.id, result: {} });
+      break;
+    default:
+      break;                                  // tool-input and friends: nothing to do here
+  }
+}
+
+// --- host context ----------------------------------------------------------
+function applyHostContext(context) {
+  if (context.theme) {
+    document.documentElement.dataset.theme = context.theme;
+    el("theme").textContent = context.theme;
+  }
+  // The host's own CSS variables, so the panel uses the app's font and
+  // background rather than inventing a second look.
+  const variables = (context.styles || {}).variables || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (typeof value === "string") {
+      document.documentElement.style.setProperty(
+        name.startsWith("--") ? name : "--" + name, value);
+    }
+  }
+}
+
+function showResult(result) {
+  if (!result) return;
+  const value = (result.structuredContent || {}).value;
+  if (value !== undefined) {
+    el("value").textContent = String(value);
+    check("result", "Tool result delivered to the page", "pass",
+          "structuredContent.value");
+  } else {
+    const text = (result.content || []).map((c) => c.text).filter(Boolean).join(" ");
+    el("value").textContent = text || "(no structuredContent.value)";
+    check("result", "Tool result delivered to the page",
+          text ? "pass" : "fail", text ? "text content only" : "empty result");
+  }
+}
+
+// --- bridge probes ---------------------------------------------------------
+// Rendering the page proves less than it looks: the panel is only useful if it
+// can also pull its own data. These two calls are what Part 3 would depend on.
+async function probeTools() {
+  check("tools", "Page can call a tool (tools/call)", "wait", "calling…");
+  try {
+    const result = await request("tools/call",
+      { name: "abi_panel_probe", arguments: { echo: "panel" } });
+    const value = (result.structuredContent || {}).echo
+      || (result.content || []).map((c) => c.text).join(" ");
+    check("tools", "Page can call a tool (tools/call)", "pass", String(value).slice(0, 80));
+  } catch (error) {
+    check("tools", "Page can call a tool (tools/call)", "fail", error.message);
+  }
+}
+
+async function probeResources() {
+  check("resources", "Page can read a resource (resources/read)", "wait", "reading…");
+  try {
+    const result = await request("resources/read", { uri: "abi://panel/probe.json" });
+    const text = ((result.contents || [])[0] || {}).text || "";
+    check("resources", "Page can read a resource (resources/read)", "pass",
+          text.replace(/\s+/g, " ").slice(0, 80));
+  } catch (error) {
+    check("resources", "Page can read a resource (resources/read)", "fail", error.message);
+  }
+}
+
+// --- start -----------------------------------------------------------------
+check("render", "Page rendered in the host", "pass", "");
+check("handshake", "Host answered ui/initialize", "wait", "waiting…");
+
+(async function start() {
+  let hello;
+  try {
+    hello = await request("ui/initialize", {
+      protocolVersion: PROTOCOL,
+      appInfo: { name: "AbI panel (spike)", version: "0.1" },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    });
+  } catch (error) {
+    el("headline").textContent = "AbI panel rendered, but the host did not answer";
+    el("sub").textContent = "The HTML is on screen, so the resource was served; "
+      + "the page could not complete the MCP Apps handshake.";
+    check("handshake", "Host answered ui/initialize", "fail", error.message);
+    return;
+  }
+
+  el("headline").textContent = "AbI panel works";
+  el("sub").textContent = "The page rendered and completed the MCP Apps handshake.";
+  const info = hello.hostInfo || {};
+  el("host").textContent = [info.name, info.version].filter(Boolean).join(" ") || "(unnamed host)";
+  el("protocol").textContent = hello.protocolVersion || "(not stated)";
+  const capabilities = Object.entries(hello.hostCapabilities || {})
+    .filter(([, on]) => on).map(([name]) => name).join(", ");
+  check("handshake", "Host answered ui/initialize", "pass", capabilities || "no capabilities named");
+  applyHostContext(hello.hostContext || {});
+
+  notify("ui/notifications/initialized");
+  notify("ui/notifications/size-changed",
+         { width: document.body.scrollWidth, height: document.body.scrollHeight });
+
+  // A host that never sends tool-result is a finding in itself, so say so
+  // rather than leaving the row at "waiting" for ever.
+  check("result", "Tool result delivered to the page", "wait", "waiting…");
+  setTimeout(() => {
+    if (checks.get("result").state === "wait") {
+      check("result", "Tool result delivered to the page", "fail",
+            "no ui/notifications/tool-result within 8s");
+    }
+  }, 8000);
+
+  await probeTools();
+  await probeResources();
+  notify("ui/notifications/size-changed",
+         { width: document.body.scrollWidth, height: document.body.scrollHeight });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+"""Check what `abi_mcp.py` advertises for the panel, without a client.
+
+The panel is only renderable if the server gets a handful of exact strings
+right -- the `ui://` MIME type, the `_meta.ui.resourceUri` on the tool, the
+visibility that keeps a page-only tool out of the agent's hands. None of that
+can be read off the screen, and all of it breaks silently, so it is checked
+here against the protocol rather than by restarting the app.
+
+    PYTHONPATH=$AbI_HOME $AbI_PYTHON tests/mcp_app_check.py
+
+Nothing in this file imports the antibody tools, so it runs anywhere.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import abi_mcp                                               # noqa: E402
+
+FAILURES = []
+
+
+def check(label, condition, detail=""):
+    print(f"{'ok  ' if condition else 'FAIL'}  {label}"
+          + (f"  [{detail}]" if detail and not condition else ""))
+    if not condition:
+        FAILURES.append(label)
+
+
+def call(method, params=None, tools=None):
+    """One request against the server, through the real stdio loop."""
+    message = {"jsonrpc": "2.0", "id": 1, "method": method,
+               "params": params or {}}
+    out = io.StringIO()
+    abi_mcp.serve(stdin=io.StringIO(json.dumps(message) + "\n"),
+                  stdout=out, tools=tools if tools is not None else {})
+    return json.loads(out.getvalue())
+
+
+def main() -> int:
+    # -- the page resource --------------------------------------------------
+    listing = call("resources/list")["result"]["resources"]
+    ui = [r for r in listing if r["uri"] == "ui://abi/hello.html"]
+    check("the panel page is listed as a resource", len(ui) == 1)
+    if ui:
+        check("it is served under the MCP Apps MIME type",
+              ui[0]["mimeType"] == "text/html;profile=mcp-app",
+              ui[0]["mimeType"])
+    check("the page's probe resource is listed",
+          any(r["uri"] == "abi://panel/probe.json" for r in listing))
+
+    read = call("resources/read", {"uri": "ui://abi/hello.html"})["result"]
+    content = read["contents"][0]
+    check("reading the page gives HTML under the same MIME type",
+          content["mimeType"] == "text/html;profile=mcp-app"
+          and content["text"].lstrip().startswith("<!doctype html"))
+    check("the page declares no network access",
+          content["_meta"]["ui"]["csp"] == {"connectDomains": [],
+                                            "resourceDomains": []})
+    check("the page does the handshake the spec asks for",
+          "ui/initialize" in content["text"]
+          and "ui/notifications/initialized" in content["text"])
+    check("the page loads nothing from a CDN",
+          "http://" not in content["text"]
+          and "https://" not in content["text"])
+
+    probe = call("resources/read",
+                 {"uri": "abi://panel/probe.json"})["result"]
+    check("the probe resource reads as JSON from this server",
+          json.loads(probe["contents"][0]["text"])["from"] == "abi_mcp")
+
+    unknown = call("resources/read", {"uri": "ui://abi/nope.html"})
+    check("an unknown ui:// resource is an error, not an empty page",
+          "error" in unknown)
+
+    # -- the tools ----------------------------------------------------------
+    tools = {t["name"]: t for t in call("tools/list")["result"]["tools"]}
+    check("the panel tool is listed", "panel_hello" in tools)
+    hello = tools.get("panel_hello", {})
+    check("it points at the page through _meta.ui.resourceUri",
+          hello.get("_meta", {}).get("ui", {}).get("resourceUri")
+          == "ui://abi/hello.html")
+    check("it is visible to both the model and the app",
+          hello.get("_meta", {}).get("ui", {}).get("visibility")
+          == ["model", "app"])
+    check("the page-only probe tool is marked app-only",
+          tools.get("panel_probe", {}).get("_meta", {}).get("ui", {})
+          .get("visibility") == ["app"])
+
+    result = call("tools/call", {"name": "panel_hello",
+                                 "arguments": {"value": "x"}})["result"]
+    check("the panel tool returns structuredContent for the page",
+          result["structuredContent"]["value"] == "x")
+    check("it also returns text, for a client that cannot render the page",
+          json.loads(result["content"][0]["text"])["value"] == "x")
+    check("the panel tool works with no arguments",
+          "value" in call("tools/call", {"name": "panel_hello"})
+          ["result"]["structuredContent"])
+
+    echoed = call("tools/call", {"name": "panel_probe",
+                                 "arguments": {"echo": "page"}})["result"]
+    check("the probe tool echoes back to the page",
+          echoed["structuredContent"]["echo"].startswith("page -> abi_mcp"))
+
+    bad = call("tools/call", {"name": "panel_hello", "arguments": "nope"})
+    check("non-object arguments are refused",
+          bad["result"]["isError"] is True)
+
+    # -- initialize ---------------------------------------------------------
+    hand = call("initialize", {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {"extensions": {
+            "io.modelcontextprotocol/ui": {
+                "mimeTypes": ["text/html;profile=mcp-app"]}}},
+    })["result"]
+    check("initialize still answers with the client's protocol version",
+          hand["protocolVersion"] == "2025-06-18")
+    check("the server still advertises tools and resources",
+          set(hand["capabilities"]) >= {"tools", "resources"})
+
+    # The host's declaration is reported back through the tool result, so a
+    # session can tell a host without MCP Apps from a host with a broken page.
+    server = abi_mcp.Server({})
+    server.initialize({"capabilities": {}})
+    said = json.loads(abi_mcp.PANEL_TOOLS["panel_hello"]["handler"](server, {})
+                      ["content"][0]["text"])
+    check("a host that declares no MCP Apps support is reported as such",
+          said["host_declared_mcp_apps"] is False)
+
+    # -- the existing resources are untouched -------------------------------
+    check("the reference resource is still listed",
+          any(r["uri"] == "abi://reference" for r in listing))
+
+    print()
+    if FAILURES:
+        print(f"{len(FAILURES)} check(s) failed:")
+        for label in FAILURES:
+            print(f"  - {label}")
+        return 1
+    print("all panel protocol checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

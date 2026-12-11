@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "abi": {
+      "command": "/scratch/fast/ziv/ABagent/.venv/bin/python",
+      "args": ["/scratch/fast/ziv/ABagent/abi_mcp.py"]
+    }
+  }
+}
