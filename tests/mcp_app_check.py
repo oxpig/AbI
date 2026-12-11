@@ -194,15 +194,24 @@ def main() -> int:
         print("skip  no run directory available to open")
     else:
         uri = opened["_meta"]["ui"]["resourceUri"]
-        check("an opened run names its own page on the result",
-              uri.startswith("ui://abi/run-"))
+        check("the result points at the page the tool declares",
+              uri == abi_mcp.RESULTS_URI)
+        # The run travels in a text block, which this host hands the page and
+        # keeps out of the conversation; `structuredContent`, which it does
+        # put in the conversation, stays three small fields.
         check("the result the model sees is a summary, not the table",
               len(opened["content"][0]["text"]) < 1200
               and len(json.dumps(opened["structuredContent"])) < 400)
+        table = json.loads(opened["content"][1]["text"])
+        check("the run itself travels in the result, for the page",
+              isinstance(table.get("candidates"), list)
+              and len(table["candidates"]) == table["counts"]["candidates"])
         page = server.resources_read({"uri": uri})["contents"][0]
-        check("the page is served under the MCP Apps type with its data in it",
-              page["mimeType"] == "text/html;profile=mcp-app"
-              and '"candidates"' in page["text"])
+        check("the page is served under the MCP Apps type",
+              page["mimeType"] == "text/html;profile=mcp-app")
+        check("the page takes its run from the call's result",
+              "ui/notifications/tool-result" in page["text"]
+              and "function adopt" in page["text"])
         # Nothing is pulled in from outside: no CDN tag, no stylesheet, no
         # font. 3Dmol's own source carries RCSB and PubChem URLs for the
         # `download()` helper the panel never calls, and comment links, so
@@ -220,9 +229,12 @@ def main() -> int:
                   for name in ("compare", "developability", "structure")))
         check("no tab is left saying it is not built yet",
               "not built yet" not in page["text"])
-        second = handler(server, {"run_dir": str(candidate)})
-        check("the same run gives the same page URI",
+        second = handler(server, {"run_dir": str(candidate), "max_structures": 0})
+        check("every call loads the same page, whatever the run",
               second["_meta"]["ui"]["resourceUri"] == uri)
+        check("a lighter run is a smaller message, not a smaller page",
+              len(second["content"][1]["text"])
+              < len(opened["content"][1]["text"]))
 
         built = panel_results.build(str(candidate))
         check("every candidate carries TAP's five flags",
@@ -240,15 +252,20 @@ def main() -> int:
               built["thresholds"] == abi_report_patches.thresholds())
         if built["structures"]:
             inlined = [s for s in built["structures"] if s["payload"].get("pdb")]
-            check("a structure carries its name, its residues and its sequence",
-                  all(s["name"] and s["payload"]["residues"] is not None
-                      and s["payload"]["seq"] for s in built["structures"]))
-            check("the structure tab inlines at most the capped number",
+            check("a structure that is sent carries its name, residues and "
+                  "sequence; one that is not sends nothing but its name",
+                  all(s["name"] for s in built["structures"])
+                  and all(s["payload"]["residues"] and s["payload"]["seq"]
+                          for s in inlined)
+                  and all(not s["payload"]["seq"]
+                          for s in built["structures"]
+                          if not s["payload"].get("pdb")))
+            check("the structure tab sends at most the capped number",
                   len(inlined) <= panel_results.MAX_STRUCTURES)
-            check("the inlined structures stay inside the byte budget",
+            check("the structures sent stay inside the byte budget",
                   sum(len(s["payload"]["pdb"]) for s in inlined)
                   <= panel_results.MAX_STRUCTURE_BYTES)
-            check("the 3D viewer is inlined with the structures",
+            check("the 3D viewer rides with the page, not with the run",
                   "$3Dmol" in page["text"]
                   and "setSyncSurface(true)" in page["text"])
         else:

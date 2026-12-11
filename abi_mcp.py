@@ -289,43 +289,29 @@ def _show_results(server, arguments: dict) -> dict:
                                                  "error": str(exc)}, indent=2)}],
                 "isError": True}
 
-    # The 3D viewer is half a megabyte, so it goes in only when there is a
-    # structure to draw. Inlined rather than fetched: the page has no network
-    # and no CDN, which is also what makes it work from a file:// report.
-    viewer = ""
-    if any(s["payload"].get("pdb") for s in payload.get("structures", [])):
-        from abi_report import viewer_js
-        viewer = viewer_js()
-
-    page = ((HERE / "abi_panel" / "results.html").read_text()
-            .replace("/*PANEL_DATA*/", json.dumps(payload, separators=(",", ":"),
-                                                  default=str))
-            .replace("/*VIEWER_LIBRARY*/", viewer))
-    digest = hashlib.sha256(page.encode()).hexdigest()[:16]
-    uri = f"ui://abi/run-{digest}.html"
-    server.pages[uri] = page
-    # Served at the tool's own address as well, which is the one a host that
-    # ignores `_meta.ui.resourceUri` on a result will ask for. Both addresses
-    # then hold this run, so the worst case is a host that caches the fixed
-    # one and keeps showing whichever run was opened first -- instead of a
-    # page that says no run has been opened at all.
-    server.pages[RESULTS_URI] = page
-
+    table = json.dumps(payload, separators=(",", ":"), default=str)
     summary = panel_results.summary(payload)
     return {
-        # The page for this call, named on the result rather than the tool:
-        # the tool is one tool, and every run is a different page.
-        "_meta": {"ui": {"resourceUri": uri}},
+        # The page the panel loads is the one this tool declares, every time:
+        # this host renders that one and caches it, and ignores a page named
+        # on a result (`abi_panel/HOST_FINDINGS.md`). So the page is a fixed
+        # template and the run travels in this result instead.
+        "_meta": {"ui": {"resourceUri": RESULTS_URI},
+                  "abi": {"payload_kb": round(len(table.encode()) / 1024)}},
+        # Small on purpose: on this host `structuredContent` lands in the
+        # conversation, so anything put here is context spent on every call.
         "structuredContent": {"run": payload["run"], "table": payload["table"],
                               "candidates": payload["counts"]["candidates"]},
-        "content": [{"type": "text", "text": json.dumps(
-            {"success": True, "summary": summary, "panel": uri,
-             # Two numbers worth reporting back, since nobody can read them
-             # off the screen: how big the page is, and which address holds
-             # it. A page that never renders is either too big or at an
-             # address the host did not ask for.
-             "page_kb": round(len(page.encode()) / 1024),
-             "also_at": RESULTS_URI}, indent=2)}],
+        "content": [
+            {"type": "text", "text": json.dumps(
+                {"success": True, "summary": summary,
+                 "panel": RESULTS_URI,
+                 "payload_kb": round(len(table.encode()) / 1024)}, indent=2)},
+            # The table itself, for the page. A text block reaches the panel
+            # and not the model, which is what keeps a 400 kB run out of the
+            # conversation; the panel picks this block out by its shape.
+            {"type": "text", "text": table},
+        ],
     }
 
 
@@ -382,12 +368,11 @@ PANEL_TOOLS = {
                        "max_structures": {
                            "type": "integer",
                            "description": (
-                               "How many 3D structures to put in the page "
-                               "(default 6, about 100 kB each plus a 0.5 MB "
-                               "viewer). 0 builds a light page with the "
-                               "flags and sequences but no 3D view, for "
-                               "when the panel comes up blank and page size "
-                               "is the suspect.")}},
+                               "How many 3D structures to send to the panel "
+                               "(default 2, about 100 kB each). 0 sends the "
+                               "flags and sequences with no 3D view, which "
+                               "is the light version to try when a panel "
+                               "comes up empty.")}},
                    "required": ["run_dir"]},
         "visibility": ["model", "app"],
         "resourceUri": RESULTS_URI,
@@ -530,10 +515,19 @@ class Server:
         if not path.is_file():
             raise ValueError(f"{uri} is not in this install ({spec['path']} "
                              "is missing)")
+        text = path.read_text()
+        if "/*VIEWER_LIBRARY*/" in text:
+            # The 3D viewer rides with the page, not with the run: the page is
+            # fetched once and cached, so half a megabyte here is paid once a
+            # session, where the same bytes in every result would be paid per
+            # call. Inlined rather than fetched, because a panel frame has an
+            # opaque origin and no network.
+            from abi_report import viewer_js
+            text = text.replace("/*VIEWER_LIBRARY*/", viewer_js())
         return {"contents": [{
             "uri": uri,
             "mimeType": UI_MIME,
-            "text": path.read_text(),
+            "text": text,
             "_meta": {"ui": {"prefersBorder": False,
                              "csp": {"connectDomains": [],
                                      "resourceDomains": []}}},

@@ -26,14 +26,16 @@ HUMANNESS_GOOD = 0.9
 #: `TAP_PSH`; TAP's own output spells them `PSH`.
 TAP_KEYS = ("L", "PSH", "PPC", "PNC", "SFvCSP")
 
-#: How many structures to inline, and how many bytes of PDB text to spend on
-#: them. Everything the panel shows has to be inside the page: this host
-#: refuses a `tools/call` from a panel, so there is no way to fetch a
-#: structure after the page has opened (`abi_panel/HOST_FINDINGS.md`). Past
-#: these caps an antibody keeps its flags, its residues and its sequence and
-#: loses only the 3D view, which is the one part that costs 100 kB.
-MAX_STRUCTURES = 6
-MAX_STRUCTURE_BYTES = 1_400_000
+#: How many structures to send, and how many bytes of PDB text to spend on
+#: them. Everything the panel shows travels in the tool result, because this
+#: host refuses a `tools/call` from a panel and renders only the page the
+#: tool declares (`abi_panel/HOST_FINDINGS.md`): there is no second chance to
+#: fetch a structure once the panel is open, and no way to put one in the
+#: page itself. A structure costs about 100 kB of that one message, so the
+#: cap is low and deliberate. Past it an antibody keeps its flags, its
+#: residues and its sequence and loses only the 3D view, and says so.
+MAX_STRUCTURES = 2
+MAX_STRUCTURE_BYTES = 400_000
 
 
 class NotAllowed(ValueError):
@@ -227,9 +229,18 @@ def _trim_structures(payload: dict) -> None:
     for antibody in payload["antibodies"]:
         pdb = antibody["payload"].get("pdb")
         if not pdb:
+            # Already past `max_structures` when the payload was built.
+            antibody["payload"] = {"pdb": None, "residues": [], "cdr": [],
+                                   "seq": []}
             continue
         if spent + len(pdb) > MAX_STRUCTURE_BYTES:
-            antibody["payload"]["pdb"] = None
+            # The residue ledger and the sequence strip go with it. They are
+            # 10 kB an antibody, which is nothing in a file and a great deal
+            # in a message that has to carry every candidate; an antibody
+            # that is not being drawn keeps its flags, which is what the
+            # developability question is actually asked of.
+            antibody["payload"] = {"pdb": None, "residues": [], "cdr": [],
+                                   "seq": []}
             payload["dropped"].append(antibody["name"])
         else:
             spent += len(pdb)

@@ -158,41 +158,64 @@
 
 const el = (id) => document.getElementById(id);
 
-// The page is served two ways: built around one run's data, and as the blank
-// template named in the tool's own definition. A host that fetches the
-// template gets no data at all -- and a page that throws here renders as an
-// empty panel, which looks exactly like a panel that never loaded. Say which
-// it is instead.
+// Where the run's data comes from.
+//
+// One page is served, at the address the tool declares, and the host caches
+// it there. It is the same page for every run, so the run cannot be baked
+// into it: what arrives per call is the tool's result, which the host hands
+// the page as `ui/notifications/tool-result`. That is the one route into a
+// panel this host allows -- it refuses a `tools/call` from a page and lets a
+// page read only its own resource.
+//
+// The table travels in a text content block rather than in
+// `structuredContent`, because on this host `structuredContent` lands in the
+// conversation and the text block does not. A page built around its data
+// still works, so a run can be inlined for a client that does not deliver
+// results.
 let DATA = null;
 try {
   const raw = document.getElementById("panel-data").textContent;
   if (raw.indexOf("PANEL_DATA") === -1) DATA = JSON.parse(raw);
 } catch (error) { DATA = null; }
 
-if (!DATA) {
-  document.querySelector(".tabs").hidden = true;
-  el("title").textContent = "No run in this page";
-  el("tab-compare").innerHTML = '<p class="empty">This is the panel\'s blank '
-    + "template, not a run. The run's own page is named on the result of the "
-    + "<span class=\"name\">show_results</span> call that opened this panel, "
-    + "and this host asked for the template instead. Nothing is wrong with "
-    + "the run.</p>";
-  // Enough of the handshake to be given a height: a panel that never reports
-  // its size can be laid out at zero and look like nothing rendered at all,
-  // which is the failure this message exists to replace.
-  const post = (m) => window.parent.postMessage(m, "*");
-  post({ jsonrpc: "2.0", id: 1, method: "ui/initialize",
-         params: { protocolVersion: "2026-01-26",
-                   appInfo: { name: "AbI results", version: "0.1" },
-                   appCapabilities: { availableDisplayModes: ["inline"] } } });
-  setTimeout(() => {
-    post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
-    post({ jsonrpc: "2.0", method: "ui/notifications/size-changed",
-           params: { width: document.body.scrollWidth,
-                     height: document.body.scrollHeight } });
-  }, 50);
-  throw new Error("no run data in this page");
+function payloadIn(result) {
+  if (!result) return null;
+  const parse = (text) => {
+    try {
+      const value = JSON.parse(text);
+      return value && value.candidates ? value : null;
+    } catch (error) { return null; }
+  };
+  for (const block of result.content || []) {
+    if (block && block.type === "text") {
+      const found = parse(block.text);
+      if (found) return found;
+    }
+  }
+  const meta = (result._meta || {}).abi || {};
+  if (meta.payload && meta.payload.candidates) return meta.payload;
+  const structured = result.structuredContent || {};
+  if (structured.payload && structured.payload.candidates) return structured.payload;
+  if (structured.candidates && typeof structured.candidates === "object"
+      && structured.candidates.length !== undefined) return structured;
+  return null;
 }
+
+function adopt(result) {
+  const payload = payloadIn(result);
+  if (!payload) {
+    // A result arrived and held no table. Say so: the alternative is a blank
+    // panel, which looks exactly like one that never loaded.
+    waiting("The panel received the call's result, but no table came with it. "
+      + "That means this host passes a tool result to a page without its text "
+      + "content, so the run's data has no way in. The summary in the "
+      + "conversation is complete.");
+    return;
+  }
+  DATA = payload;
+  start();
+}
+
 const has = (v) => v !== null && v !== undefined;
 
 // A measurement that was never taken reads "not run", never blank and never
@@ -565,10 +588,11 @@ function selectStructure(index) {
   if (!AB.payload.pdb) {
     el("view").hidden = true;
     el("viewmsg").hidden = false;
-    el("viewmsg").textContent = "No 3D view for " + AB.name
-      + " — the panel inlines the first few structures only, because it "
-      + "cannot fetch one after the page opens. Its flags, residues and "
-      + "sequence below are complete; the HTML report shows it in 3D.";
+    el("viewmsg").textContent = "Nothing was sent for " + AB.name
+      + " but its flags — the panel gets everything in one message, and "
+      + "a structure costs 100 kB of it, so only the first few travel. Its "
+      + "five flags on the Developability tab are complete; the HTML report "
+      + "shows every structure in 3D.";
     buildSeq();
     buildLegend();
     if (viewer) {
@@ -694,8 +718,26 @@ for (const tab of document.querySelectorAll(".tab")) {
   tab.addEventListener("click", () => show(tab.dataset.tab));
 }
 
-el("title").textContent = DATA.counts.candidates + " candidates";
-el("run").textContent = DATA.run;
+function waiting(message) {
+  document.querySelector(".tabs").hidden = true;
+  el("tab-compare").hidden = false;
+  el("tab-compare").innerHTML = '<p class="empty">' + message + "</p>";
+  size();
+}
+
+function start() {
+  document.querySelector(".tabs").hidden = false;
+  el("title").textContent = DATA.counts.candidates + " candidates";
+  el("run").textContent = DATA.run;
+  // A second run arriving in the same panel rebuilds every tab, the 3D
+  // viewer included: it is bound to its element and to one antibody's model.
+  for (const key of Object.keys(built)) delete built[key];
+  booted = false;
+  current = -1;
+  viewer = null;
+  picked = null;
+  show("compare");
+}
 
 // --- host handshake --------------------------------------------------------
 // Same by-hand MCP Apps view as abi_panel/hello.html: raw JSON-RPC 2.0 over
@@ -742,12 +784,30 @@ window.addEventListener("message", (event) => {
   const message = event.data;
   if (!message || message.jsonrpc !== "2.0" || !message.method) return;
   if (message.method === "ui/notifications/host-context-changed") theme(message.params);
+  // The run arrives here, as the result of the call that opened the panel.
+  if (message.method === "ui/notifications/tool-result") {
+    adopt((message.params || {}).result || message.params);
+  }
   if (message.method === "ui/resource-teardown" && message.id !== undefined) {
     send({ jsonrpc: "2.0", id: message.id, result: {} });
   }
 });
 
-show("compare");
+if (DATA) {
+  start();
+} else {
+  waiting("Opening the run…");
+  // A result that never comes is the failure worth naming: the panel is up,
+  // so the page loaded, and the only thing missing is the call's result.
+  setTimeout(() => {
+    if (!DATA) {
+      waiting("The panel is open but no run reached it. The page loads from "
+        + "the address the tool declares and the run travels in the call's "
+        + "result, so this means the result did not arrive. The summary in "
+        + "the conversation is complete.");
+    }
+  }, 8000);
+}
 
 request("ui/initialize", {
   protocolVersion: "2026-01-26",
