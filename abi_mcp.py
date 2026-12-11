@@ -63,9 +63,19 @@ RESOURCES = {
         "path": "abi_reference.md",
         "name": "abi_reference",
         "title": "AbI tool reference",
-        "description": ("Tool signatures with VRAM and runtime, the Core "
-                        "Principles, and the optimization spine. Read this "
-                        "before planning a multi-tool antibody task."),
+        "description": ("The call convention, the Core Principles, and the "
+                        "optimization spine. Read this before planning a "
+                        "multi-tool antibody task."),
+        "mimeType": "text/markdown",
+    },
+    "abi://signatures": {
+        "path": "abi_signatures.md",
+        "name": "abi_signatures",
+        "title": "AbI tool signatures",
+        "description": ("Every tool's arguments, returns, VRAM and runtime, "
+                        "with its usage notes. Read it before the first tool "
+                        "call, once the plan names the tools; it is long, and "
+                        "planning does not need it."),
         "mimeType": "text/markdown",
     },
 }

@@ -2,7 +2,7 @@
 description: Diagnose a broken or incomplete AbI install
 ---
 
-Diagnose this AbI installation. Do NOT read `abi_reference.md` or the
+Diagnose this AbI installation. Do NOT read `abi_reference.md`, `abi_signatures.md` or the
 phase skills — this is a maintenance task.
 
 ```bash

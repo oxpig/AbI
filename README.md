@@ -156,8 +156,9 @@ measuring rather than assuming, which is what
 
 ## For developers
 
-`CLAUDE.md` = agent behavior. `abi_reference.md` = tools + Core Principles +
-the optimization spine. `.claude/skills/` = per-phase and standalone procedures.
+`CLAUDE.md` = agent behavior. `abi_reference.md` = Core Principles + the
+optimization spine. `abi_signatures.md` = the tool catalog.
+`.claude/skills/` = per-phase and standalone procedures.
 
 ### Install from a clone
 
@@ -367,7 +368,7 @@ GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap
 `run_humab` runs inside the OPIG-internal SAbBox singularity container.
 `run_tap` was open-sourced on 2026-12-01 and now runs natively, everywhere.
 
-Full signatures, VRAM/runtime, and usage notes are in `abi_reference.md`.
+Full signatures, VRAM/runtime, and usage notes are in `abi_signatures.md`.
 
 ### Calling a tool directly
 
@@ -409,7 +410,8 @@ tools write their output.
 ```
 claude_agent.py          tool backends (the execute_* functions)
 humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
-abi_reference.md        tool catalog + Core Principles + the optimization spine
+abi_reference.md         Core Principles + the optimization spine
+abi_signatures.md        tool catalog: signatures, VRAM/runtime, usage notes
 CLAUDE.md                points at ab-conduct; a plugin root's CLAUDE.md is
                          never loaded as context, so the rules ship as a skill
 .claude/skills/          ab-conduct (operating rules) + per-phase + standalone

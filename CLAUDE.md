@@ -24,8 +24,11 @@ every installed user silently does without.
 
 ## Working in this checkout
 
-`abi_reference.md` holds the tool signatures, the Core Principles and the
+`abi_reference.md` holds the call convention, the Core Principles and the
 optimization spine. Read it at the start of a session, as `ab-conduct` says.
+The tool signatures are in `abi_signatures.md`, read before the first tool
+call rather than up front — it is half the reading, and most of it is about
+tools any given task never runs.
 
 `$AbI_HOME` and `$AbI_PYTHON` come from `~/.config/abi/env.sh`, written by
 `abi_setup.py`. For a checkout you are developing in, set them yourself and
