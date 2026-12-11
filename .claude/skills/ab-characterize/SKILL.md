@@ -77,6 +77,7 @@ Met") rather than dumping raw JSON.
 ## Params / notes
 - These tools have few knobs; `chain_name` is just a label. Say which tools ran.
 - `check_liabilities`, `anarci_number`, `run_scalop` are CPU and instant;
-  `humatch_classify` uses the GPU (~8 s). All are cheap enough to run inline.
-- Search VH and VL as separate `anarci_number` / `check_liabilities` calls; pass
-  both together to `humatch_classify` for CNN_P.
+  `anarcii_number` is CPU but ~14 s per chain; `humatch_classify` uses the GPU
+  (~8 s). All are cheap enough to run inline.
+- Number VH and VL as separate calls, same for `check_liabilities`; pass both
+  together to `humatch_classify` for CNN_P.
