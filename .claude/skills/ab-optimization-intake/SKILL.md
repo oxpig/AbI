@@ -77,12 +77,23 @@ collecting (per the CLAUDE.md "surface non-trivial parameters" rule).
    - Close + diverse split (some near-parental, some exploratory)
    - (Other = custom profile — auto-offered by the tool)
 
-4. **V-gene breadth** (header `V-genes`, single) — "How broad should V-gene
-   family coverage be?"
-   - Standard therapeutic set: hv1/hv3/hv4 + kv1/kv3 (Recommended)
-   - Single best family
+4. **V-gene breadth** (header `V-genes`, single) — "Which human V-gene
+   framework should humanisation aim at?"
+   - Humatch's default — it picks the nearest V-gene itself (Recommended):
+     the fewest framework edits and the closest result to the parental
+   - Standard therapeutic set: hv1/hv3/hv4 + kv1/kv3
    - Maximize across all viable families
    - (Other = name specific families, e.g. "hv3 + kv1 only")
+
+   **Default goes first and is the recommendation.** It is what
+   `humatch_humanise` does with no `target_gene_H` / `target_gene_L`, and it is
+   always the nearest thing to the parental; the family sets deliberately move
+   further away, for breadth. Anyone who wants that will say so.
+
+   Record it as `vgene_breadth`: `"default"`, `"standard"`, `"max"`, or the
+   named families in `vgene_families`. `ab-opt-humanize` reads exactly these,
+   and `"default"` means it runs the auto-selected gene and stops — so the
+   token has to match.
 
 ### Call 2 — constraints & tools
 
@@ -146,8 +157,8 @@ Parse the replies into `intake_config` and write to `state.json` before Step 1:
   "n_output": 10,
   "diversity_profile": "balanced",
   "split": null,
-  "vgene_breadth": "standard",
-  "vgene_families": {"heavy": ["hv1", "hv3", "hv4"], "light": ["kv1", "kv3"]},
+  "vgene_breadth": "default",
+  "vgene_families": null,
   "max_mut_from_parent": null,
   "humanness_threshold": {"metric": "cnn_per_chain", "value": 0.8},
   "min_pairwise_diff": {"vh": 1, "vl": 1},
@@ -168,7 +179,7 @@ Field rules:
 - `split` — only set when profile is `split`, e.g.
   `{"n_close": 4, "n_diverse": 6}` summing to `n_output`. Ask for the breakdown
   if the user picked split but didn't give counts.
-- `vgene_breadth` — `single` | `standard` | `max`, or explicit families. For a
+- `vgene_breadth` — `default` | `standard` | `max`, or explicit families. For a
   lambda parental, swap kv1/kv3 → lv1/lv3 in `vgene_families`.
 - `max_mut_from_parent` — integer cap or `null` (no cap). Applied as a filter on
   every candidate's `mutations_from_original`.
@@ -191,8 +202,8 @@ Field rules:
 {
   "objectives": ["humanness", "tap", "liabilities"],
   "n_output": 10, "diversity_profile": "balanced", "split": null,
-  "vgene_breadth": "standard",
-  "vgene_families": {"heavy": ["hv1","hv3","hv4"], "light": ["kv1","kv3"]},
+  "vgene_breadth": "default",
+  "vgene_families": null,
   "max_mut_from_parent": null, "min_pairwise_diff": {"vh": 1, "vl": 1},
   "force_tools": [], "excluded_tools": [], "phase_checkpoints": true
 }
