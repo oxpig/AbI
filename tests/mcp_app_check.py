@@ -165,6 +165,23 @@ def main() -> int:
 
     sample = Path(__file__).resolve().parent.parent / "outputs"
     runs = sorted(p for p in sample.glob("claude_code/*") if p.is_dir())
+
+    # The same run written three ways has to land in the same place. The
+    # server's working directory is the host's, not the repository, so a
+    # relative path cannot be resolved against it.
+    if runs:
+        import os
+        one = runs[0]
+        spellings = [str(one), f"outputs/claude_code/{one.name}",
+                     f"claude_code/{one.name}"]
+        there = Path(os.getcwd())
+        try:
+            os.chdir(one.parent)            # a cwd that is not the repository
+            check("the run resolves the same however the path is written",
+                  len({panel_results.resolve_run_dir(s) for s in spellings}) == 1
+                  and panel_results.resolve_run_dir(spellings[1]) == one.resolve())
+        finally:
+            os.chdir(there)
     opened = None
     for candidate in runs:
         try:

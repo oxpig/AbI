@@ -351,8 +351,12 @@ PANEL_TOOLS = {
         "schema": {"type": "object",
                    "properties": {
                        "run_dir": {"type": "string",
-                                   "description": "A run directory under "
-                                                  "outputs/."},
+                                   "description": (
+                                       "The run directory. Any of these: "
+                                       "outputs/claude_code/my_run, "
+                                       "claude_code/my_run, or the full "
+                                       "path. It must be inside AbI's "
+                                       "outputs folder.")},
                        "table": {"type": "string",
                                  "description": "Which results table, when "
                                                 "the run holds several."}},

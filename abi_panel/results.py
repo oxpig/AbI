@@ -40,6 +40,26 @@ class NotAllowed(ValueError):
     """A path the panel will not read."""
 
 
+def _spellings(raw: Path):
+    """Every reasonable way of writing one run directory.
+
+    A run gets named three ways in practice: `outputs/claude_code/run`, as a
+    path from the repository root; `claude_code/run`, as a path from the
+    outputs folder; and the run's own directory name. All three mean the same
+    directory, and which one a caller reaches for is not something to make
+    them guess -- the first attempt at this resolved a relative path against
+    the process's working directory, which is not the repository root when
+    the host starts the server, so the commonest spelling of all turned into
+    `outputs/outputs/claude_code/run` and was refused.
+    """
+    yield HERE / raw                        # from the repository root
+    yield OUTPUTS / raw                     # from the outputs folder
+    parts = raw.parts
+    if parts and parts[0] == OUTPUTS.name:
+        yield OUTPUTS / Path(*parts[1:])    # outputs/ written twice over
+    yield Path.cwd() / raw                  # whatever the caller is in
+
+
 def resolve_run_dir(raw: str) -> Path:
     """The run directory, or a refusal.
 
@@ -47,17 +67,28 @@ def resolve_run_dir(raw: str) -> Path:
     path is checked rather than trusted: it must be a directory, and it must
     resolve to somewhere inside AbI's outputs folder. `resolve()` is what
     makes `../` and a symlink out of the tree fail here instead of succeeding
-    quietly.
+    quietly -- and it runs on the path that was chosen, so a spelling that
+    resolves outside the tree is refused however it was written.
     """
     if not str(raw).strip():
         raise NotAllowed("no run directory given")
-    path = Path(raw).expanduser()
-    if not path.is_absolute():
-        # A relative path is whatever the caller is looking at -- usually the
-        # run directory's own name, sometimes a path from the repository root.
-        here = path.resolve()
-        path = here if here.is_dir() else (OUTPUTS / path).resolve()
-    path = path.resolve()
+    given = Path(str(raw).strip()).expanduser()
+
+    if given.is_absolute():
+        path = given.resolve()
+    else:
+        tried = []
+        path = None
+        for spelling in _spellings(given):
+            tried.append(spelling)
+            if spelling.is_dir():
+                path = spelling.resolve()
+                break
+        if path is None:
+            raise NotAllowed(
+                f"no such run directory: {raw}. Looked for it as "
+                + ", ".join(str(t) for t in tried) + ".")
+
     outputs = OUTPUTS.resolve()
     if not path.is_dir():
         raise NotAllowed(f"not a directory: {path}")
