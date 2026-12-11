@@ -147,6 +147,67 @@ def main() -> int:
     check("non-object arguments are refused",
           bad["result"]["isError"] is True)
 
+    # -- the results panel --------------------------------------------------
+    import abi_panel.results as panel_results
+
+    server = abi_mcp.Server({})
+    handler = abi_mcp.PANEL_TOOLS["show_results"]["handler"]
+
+    outside = handler(server, {"run_dir": "/etc"})
+    check("a run directory outside outputs/ is refused",
+          outside["isError"] is True
+          and "outputs" in json.loads(outside["content"][0]["text"])["error"])
+    for escape in ("outputs/../abi_mcp.py", "outputs/does-not-exist", ""):
+        refused = handler(server, {"run_dir": escape})
+        check(f"{escape or '(empty path)'} is refused",
+              refused["isError"] is True)
+
+    sample = Path(__file__).resolve().parent.parent / "outputs"
+    runs = sorted(p for p in sample.glob("claude_code/*") if p.is_dir())
+    opened = None
+    for candidate in runs:
+        try:
+            opened = handler(server, {"run_dir": str(candidate)})
+        except Exception:
+            continue
+        if not opened.get("isError"):
+            break
+    if opened is None or opened.get("isError"):
+        print("skip  no run directory available to open")
+    else:
+        uri = opened["_meta"]["ui"]["resourceUri"]
+        check("an opened run names its own page on the result",
+              uri.startswith("ui://abi/run-"))
+        check("the result the model sees is a summary, not the table",
+              len(opened["content"][0]["text"]) < 1200
+              and len(json.dumps(opened["structuredContent"])) < 400)
+        page = server.resources_read({"uri": uri})["contents"][0]
+        check("the page is served under the MCP Apps type with its data in it",
+              page["mimeType"] == "text/html;profile=mcp-app"
+              and '"candidates"' in page["text"])
+        check("the page loads nothing from the network",
+              "http://" not in page["text"] and "https://" not in page["text"])
+        second = handler(server, {"run_dir": str(candidate)})
+        check("the same run gives the same page URI",
+              second["_meta"]["ui"]["resourceUri"] == uri)
+
+    # A measurement that was not taken must survive into the page as "not
+    # run": the page renders that, and renders nothing green for it.
+    class _Variant:
+        name, vh, vl, pdb_path, risk = "v1", "QV", "DI", None, None
+        metrics = {}
+        is_parental = False
+
+    class _Run:
+        variants = [_Variant()]
+        parental = None
+
+    row = panel_results.candidates(_Run())[0]
+    check("a metric that was never measured reads 'not run'",
+          row["humanness"]["CNN_P"]["state"] == "not run"
+          and row["tap"]["TAP_PSH"]["state"] == "not run"
+          and row["light_chain_preserved"]["state"] == "not run")
+
     # -- initialize ---------------------------------------------------------
     hand = call("initialize", {
         "protocolVersion": "2025-06-18",

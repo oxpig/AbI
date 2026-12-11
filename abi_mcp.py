@@ -111,8 +111,19 @@ def _ui_uri(path: str, stem: str) -> str:
 
 HELLO_URI = _ui_uri("abi_panel/hello.html", "hello")
 
+#: What `show_results` declares. Each call then names its own page on the
+#: result; this one stands in for a session where no run has been opened.
+RESULTS_URI = _ui_uri("abi_panel/results.html", "results")
+
 #: The panel pages, as `ui://` resources. One for now -- the Part 1 spike.
 UI_RESOURCES = {
+    RESULTS_URI: {
+        "path": "abi_panel/results.html",
+        "name": "abi_panel_results",
+        "title": "AbI results panel",
+        "description": "The candidate panel, as served before a run is "
+                       "opened in it.",
+    },
     HELLO_URI: {
         "path": "abi_panel/hello.html",
         "name": "abi_panel_hello",
@@ -249,6 +260,47 @@ def _hello(server, arguments: dict) -> dict:
     }
 
 
+def _show_results(server, arguments: dict) -> dict:
+    """Open a run's results in the panel.
+
+    The page is built with the run's data already in it and served under a
+    URI that hashes that data, because this host lets a page read only its
+    own resource -- so a table or a structure cannot be fetched afterwards,
+    and a fixed URI would show the first run for the rest of the session.
+
+    The model gets a sentence. Everything else is in the page, which the host
+    fetches itself and the conversation never sees.
+    """
+    from abi_panel import results as panel_results
+
+    try:
+        payload = panel_results.build(arguments.get("run_dir") or "",
+                                      arguments.get("table"))
+    except panel_results.NotAllowed as exc:
+        return {"content": [{"type": "text",
+                             "text": json.dumps({"success": False,
+                                                 "error": str(exc)}, indent=2)}],
+                "isError": True}
+
+    page = (HERE / "abi_panel" / "results.html").read_text().replace(
+        "/*PANEL_DATA*/", json.dumps(payload, separators=(",", ":"),
+                                     default=str))
+    digest = hashlib.sha256(page.encode()).hexdigest()[:16]
+    uri = f"ui://abi/run-{digest}.html"
+    server.pages[uri] = page
+
+    summary = panel_results.summary(payload)
+    return {
+        # The page for this call, named on the result rather than the tool:
+        # the tool is one tool, and every run is a different page.
+        "_meta": {"ui": {"resourceUri": uri}},
+        "structuredContent": {"run": payload["run"], "table": payload["table"],
+                              "candidates": payload["counts"]["candidates"]},
+        "content": [{"type": "text", "text": json.dumps(
+            {"success": True, "summary": summary, "panel": uri}, indent=2)}],
+    }
+
+
 def _probe(server, arguments: dict) -> dict:
     """Called by the page, never by the model: proves the tool bridge works."""
     echo = str(arguments.get("echo") or "")
@@ -281,6 +333,25 @@ PANEL_TOOLS = {
         "resourceUri": HELLO_URI,
         "handler": _hello,
     },
+    "show_results": {
+        "description": ("Open an AbI run's candidates in the panel beside the "
+                        "conversation: humanness, substitutions per chain and "
+                        "TAP flags, side by side. Takes a run directory under "
+                        "AbI's outputs folder. Returns a one-line summary; the "
+                        "table itself is in the panel, not in this result."),
+        "schema": {"type": "object",
+                   "properties": {
+                       "run_dir": {"type": "string",
+                                   "description": "A run directory under "
+                                                  "outputs/."},
+                       "table": {"type": "string",
+                                 "description": "Which results table, when "
+                                                "the run holds several."}},
+                   "required": ["run_dir"]},
+        "visibility": ["model", "app"],
+        "resourceUri": RESULTS_URI,
+        "handler": _show_results,
+    },
     "panel_probe": {
         "description": "Echo a string back to the panel page.",
         "schema": {"type": "object",
@@ -297,6 +368,8 @@ class Server:
         self.tools = tools
         #: What the client said about MCP Apps in `initialize`, or None.
         self.ui_capability = None
+        #: Pages built for a particular run during this session, by URI.
+        self.pages = {}
 
     # -- protocol methods ---------------------------------------------------
 
@@ -367,6 +440,12 @@ class Server:
 
     def resources_read(self, params: dict) -> dict:
         uri = params.get("uri")
+        if uri in self.pages:
+            return {"contents": [{"uri": uri, "mimeType": UI_MIME,
+                                  "text": self.pages[uri],
+                                  "_meta": {"ui": {"prefersBorder": False,
+                                                   "csp": {"connectDomains": [],
+                                                           "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
         if uri in DYNAMIC_RESOURCES:

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AbI results</title>
+<style>
+  :root {
+    color-scheme: light;
+    --accent: #1B715C;
+    --bg: var(--color-background-primary, #ffffff);
+    --card: var(--color-background-primary, #ffffff);
+    --text: var(--color-text-primary, #121212);
+    --muted: color-mix(in srgb, var(--text) 55%, transparent);
+    --border: color-mix(in srgb, var(--text) 12%, transparent);
+    --rule: color-mix(in srgb, var(--text) 7%, transparent);
+    --green: #1B715C;
+    --amber: #9a6700;
+    --red: #b42318;
+    --font: var(--font-family-base, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: var(--color-background-primary, #1f1f1f);
+    --card: var(--color-background-secondary, #262626);
+    --text: var(--color-text-primary, #ececec);
+    --green: #4ec9a5;
+    --amber: #e0b341;
+    --red: #ff8a7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 13.5px; line-height: 1.5;
+  }
+  header { margin: 0 0 14px; }
+  h1 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+  .run { color: var(--muted); font-family: var(--mono); font-size: 12px;
+         overflow-wrap: anywhere; }
+  .tabs { display: flex; gap: 4px; margin: 0 0 14px; }
+  .tab {
+    appearance: none; border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font: inherit; font-size: 13px; padding: 6px 14px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--card); background: var(--accent); border-color: var(--accent);
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; margin: 0 0 14px;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+  th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  tr.parental td { color: var(--muted); }
+  tr.pick td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .name { font-family: var(--mono); }
+  .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 11.5px; border: 1px solid var(--border); color: var(--muted);
+  }
+  .green { color: var(--green); } .amber { color: var(--amber); } .red { color: var(--red); }
+  .note { color: var(--muted); margin: 10px 0 0; }
+  .warn { color: var(--amber); }
+  .empty { color: var(--muted); padding: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">AbI results</h1>
+  <div class="run" id="run"></div>
+</header>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" data-tab="compare" aria-selected="true">Compare</button>
+  <button class="tab" role="tab" data-tab="developability" aria-selected="false">Developability</button>
+  <button class="tab" role="tab" data-tab="structure" aria-selected="false">Structure</button>
+</div>
+
+<div class="card" id="panel"></div>
+
+<script id="panel-data" type="application/json">/*PANEL_DATA*/</script>
+<script>
+"use strict";
+
+const DATA = JSON.parse(document.getElementById("panel-data").textContent);
+const el = (id) => document.getElementById(id);
+
+// A measurement that was never taken reads "not run", never blank and never
+// green: a blank cell is read as a pass, which is the one reading that is
+// always wrong.
+function cell(metric, format) {
+  if (!metric || metric.state !== "ok" || metric.value === null) {
+    return '<span class="chip">' + ((metric && metric.state) || "not run") + "</span>";
+  }
+  return format ? format(metric.value) : String(metric.value);
+}
+
+function flag(value) {
+  const word = String(value).toLowerCase();
+  const known = ["green", "amber", "red"].includes(word);
+  // The word as well as the colour, so the panel is readable without it.
+  return known ? '<span class="' + word + '">' + word + "</span>" : String(value);
+}
+
+function compare() {
+  const rows = DATA.candidates.map((candidate) => {
+    const classes = [candidate.is_parental ? "parental" : "",
+                     candidate.pick ? "pick" : ""].join(" ").trim();
+    return "<tr" + (classes ? ' class="' + classes + '"' : "") + ">"
+      + '<td class="name">' + candidate.name
+      + (candidate.is_parental ? ' <span class="chip">parental</span>' : "")
+      + "</td>"
+      + ["CNN_H", "CNN_L", "CNN_P"].map((key) =>
+          '<td class="num">' + cell(candidate.humanness[key]) + "</td>").join("")
+      + '<td class="num">' + cell(candidate.substitutions.VH) + "</td>"
+      + '<td class="num">' + cell(candidate.substitutions.VL) + "</td>"
+      + "<td>" + cell(candidate.light_chain_preserved,
+                      (value) => value ? "preserved" : '<span class="amber">changed</span>')
+      + "</td></tr>";
+  }).join("");
+
+  return '<table><thead><tr><th>candidate</th>'
+    + '<th class="num">CNN_H</th><th class="num">CNN_L</th><th class="num">CNN_P</th>'
+    + '<th class="num">subs VH</th><th class="num">subs VL</th>'
+    + "<th>light chain</th></tr></thead><tbody>" + rows + "</tbody></table>"
+    + (DATA.other_tables.length
+        ? '<p class="note">Showing <span class="name">' + DATA.table
+          + "</span>. This run also holds " + DATA.other_tables.length
+          + " other results table(s).</p>"
+        : "")
+    + DATA.warnings.map((w) => '<p class="note warn">' + w + "</p>").join("");
+}
+
+function placeholder(what) {
+  return '<p class="empty">The ' + what + " tab is not built yet.</p>";
+}
+
+const TABS = {
+  compare,
+  developability: () => placeholder("developability"),
+  structure: () => placeholder("structure"),
+};
+
+function show(name) {
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
+  }
+  el("panel").innerHTML = TABS[name]();
+  size();
+}
+
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.addEventListener("click", () => show(tab.dataset.tab));
+}
+
+el("title").textContent = DATA.counts.candidates + " candidates";
+el("run").textContent = DATA.run;
+
+// --- host handshake --------------------------------------------------------
+// Same by-hand MCP Apps view as abi_panel/hello.html: raw JSON-RPC 2.0 over
+// postMessage, no SDK and nothing from the network. The data is already in
+// the page, so the panel is readable whether or not the host answers.
+let nextId = 1;
+const send = (m) => window.parent.postMessage(m, "*");
+const notify = (method, params) => send({ jsonrpc: "2.0", method, params: params || {} });
+
+function request(method, params) {
+  const id = nextId++;
+  send({ jsonrpc: "2.0", id, method, params: params || {} });
+  return new Promise((resolve, reject) => {
+    const done = (event) => {
+      const message = event.data;
+      if (!message || message.id !== id) return;
+      window.removeEventListener("message", done);
+      message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+    };
+    window.addEventListener("message", done);
+    setTimeout(() => { window.removeEventListener("message", done);
+                       reject(new Error("timed out")); }, 10000);
+  });
+}
+
+function size() {
+  notify("ui/notifications/size-changed",
+         { width: document.body.scrollWidth, height: document.body.scrollHeight });
+}
+
+function theme(context) {
+  if (!context) return;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const variables = (context.styles || {}).variables || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (typeof value === "string") {
+      document.documentElement.style.setProperty(
+        name.startsWith("--") ? name : "--" + name, value);
+    }
+  }
+}
+
+window.addEventListener("message", (event) => {
+  const message = event.data;
+  if (!message || message.jsonrpc !== "2.0" || !message.method) return;
+  if (message.method === "ui/notifications/host-context-changed") theme(message.params);
+  if (message.method === "ui/resource-teardown" && message.id !== undefined) {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+  }
+});
+
+show("compare");
+
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "AbI results", version: "0.1" },
+  appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+}).then((hello) => {
+  theme(hello.hostContext);
+  notify("ui/notifications/initialized");
+  size();
+}).catch(() => { /* the page stands on its own; nothing to recover */ });
+</script>
+</body>
+</html>
