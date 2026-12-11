@@ -199,9 +199,15 @@ def main() -> int:
         # The run travels in a text block, which this host hands the page and
         # keeps out of the conversation; `structuredContent`, which it does
         # put in the conversation, stays three small fields.
+        structured = json.dumps(opened["structuredContent"])
         check("the result the model sees is a summary, not the table",
-              len(opened["content"][0]["text"]) < 1200
-              and len(json.dumps(opened["structuredContent"])) < 400)
+              len(opened["content"][0]["text"]) < 1200)
+        # `structuredContent` carries the table, because that is the route
+        # proven to reach a page here -- and it lands in the conversation, so
+        # what it must never carry is a structure.
+        check("no structure travels where the conversation can see it",
+              "ATOM " not in structured and len(structured) < 60_000,
+              f"{len(structured) // 1024} kB")
         table = json.loads(opened["content"][1]["text"])
         check("the run itself travels in the result, for the page",
               isinstance(table.get("candidates"), list)

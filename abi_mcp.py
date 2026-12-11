@@ -298,10 +298,16 @@ def _show_results(server, arguments: dict) -> dict:
         # template and the run travels in this result instead.
         "_meta": {"ui": {"resourceUri": RESULTS_URI},
                   "abi": {"payload_kb": round(len(table.encode()) / 1024)}},
-        # Small on purpose: on this host `structuredContent` lands in the
-        # conversation, so anything put here is context spent on every call.
-        "structuredContent": {"run": payload["run"], "table": payload["table"],
-                              "candidates": payload["counts"]["candidates"]},
+        # The route that is proven to reach a page on this host -- and the one
+        # that lands in the conversation, so it carries the table and the
+        # flags and nothing bulky. The structures ride in the text block
+        # below, where they cost no context; a host that does not deliver it
+        # leaves the panel with everything but the 3D view, and says so.
+        "structuredContent": {
+            "run": payload["run"], "table": payload["table"],
+            "candidates": payload["counts"]["candidates"],
+            "payload": panel_results.light(payload),
+        },
         "content": [
             {"type": "text", "text": json.dumps(
                 {"success": True, "summary": summary,

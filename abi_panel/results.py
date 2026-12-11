@@ -388,6 +388,25 @@ def build(run_dir, table: str | None = None,
     }
 
 
+def light(payload: dict) -> dict:
+    """The same run with the heavy parts taken out.
+
+    Two routes into a panel, and they cost differently. A text content block
+    reaches the page and not the conversation, which is where the structures
+    belong -- but it is not delivered by every host. `structuredContent` is
+    delivered by this one and lands in the conversation, so what goes there
+    has to be worth its context: the table, the flags and the counts, and
+    none of the residues, sequences or PDB text.
+    """
+    thin = dict(payload)
+    thin["structures"] = [
+        {**s, "payload": {"pdb": None, "residues": [], "cdr": [], "seq": []}}
+        for s in payload.get("structures", [])
+    ]
+    thin["heavy_parts_dropped"] = True
+    return thin
+
+
 def summary(payload: dict) -> str:
     """The short text the model gets, instead of the table."""
     counts = payload["counts"]

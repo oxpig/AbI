@@ -97,6 +97,11 @@ for (const name of ["developability", "structure"]) {
 for (const id of ["picker", "sname", "view", "seq"]) {
   out[id] = (panelNodes[id] || {}).innerHTML || "";
 }
+// The route this host is known to deliver, on its own: a result with no
+// text content at all, only structuredContent.
+deliver({ method: "ui/notifications/tool-result", params: { result: {
+  structuredContent: TOOL_RESULT.params.result.structuredContent } } });
+out.structured_only = (panelNodes["tab-compare"] || {}).innerHTML || "";
 console.log(JSON.stringify(out));
 """
 
@@ -177,6 +182,9 @@ def main() -> int:
     else:
         check("a run with no TAP structure says so in the structure tab",
               "No TAP" in out["structure"])
+
+    check("a result with only structuredContent still draws the table",
+          "<table" in out["structured_only"] and first in out["structured_only"])
 
     print()
     if FAILURES:

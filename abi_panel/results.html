@@ -811,9 +811,14 @@ function theme(context) {
   }
 }
 
+const seen = [];
 window.addEventListener("message", (event) => {
   const message = event.data;
-  if (!message || message.jsonrpc !== "2.0" || !message.method) return;
+  if (!message || !message.method) return;
+  // No `jsonrpc` test. The hello page accepted anything with a method and
+  // was handed its tool result; this one demanded the field and was handed
+  // nothing, which is a difference worth not having while that is unproven.
+  seen.push(message.method);
   if (message.method === "ui/notifications/host-context-changed") theme(message.params);
   // The run arrives here, as the result of the call that opened the panel.
   if (message.method === "ui/notifications/tool-result") {
