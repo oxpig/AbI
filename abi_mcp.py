@@ -273,9 +273,16 @@ def _show_results(server, arguments: dict) -> dict:
     """
     from abi_panel import results as panel_results
 
+    cap = arguments.get("max_structures")
+    try:
+        cap = (panel_results.MAX_STRUCTURES if cap is None
+               else max(0, int(cap)))
+    except (TypeError, ValueError):
+        cap = panel_results.MAX_STRUCTURES
     try:
         payload = panel_results.build(arguments.get("run_dir") or "",
-                                      arguments.get("table"))
+                                      arguments.get("table"),
+                                      max_structures=cap)
     except panel_results.NotAllowed as exc:
         return {"content": [{"type": "text",
                              "text": json.dumps({"success": False,
@@ -297,6 +304,12 @@ def _show_results(server, arguments: dict) -> dict:
     digest = hashlib.sha256(page.encode()).hexdigest()[:16]
     uri = f"ui://abi/run-{digest}.html"
     server.pages[uri] = page
+    # Served at the tool's own address as well, which is the one a host that
+    # ignores `_meta.ui.resourceUri` on a result will ask for. Both addresses
+    # then hold this run, so the worst case is a host that caches the fixed
+    # one and keeps showing whichever run was opened first -- instead of a
+    # page that says no run has been opened at all.
+    server.pages[RESULTS_URI] = page
 
     summary = panel_results.summary(payload)
     return {
@@ -306,7 +319,13 @@ def _show_results(server, arguments: dict) -> dict:
         "structuredContent": {"run": payload["run"], "table": payload["table"],
                               "candidates": payload["counts"]["candidates"]},
         "content": [{"type": "text", "text": json.dumps(
-            {"success": True, "summary": summary, "panel": uri}, indent=2)}],
+            {"success": True, "summary": summary, "panel": uri,
+             # Two numbers worth reporting back, since nobody can read them
+             # off the screen: how big the page is, and which address holds
+             # it. A page that never renders is either too big or at an
+             # address the host did not ask for.
+             "page_kb": round(len(page.encode()) / 1024),
+             "also_at": RESULTS_URI}, indent=2)}],
     }
 
 
@@ -359,7 +378,16 @@ PANEL_TOOLS = {
                                        "outputs folder.")},
                        "table": {"type": "string",
                                  "description": "Which results table, when "
-                                                "the run holds several."}},
+                                                "the run holds several."},
+                       "max_structures": {
+                           "type": "integer",
+                           "description": (
+                               "How many 3D structures to put in the page "
+                               "(default 6, about 100 kB each plus a 0.5 MB "
+                               "viewer). 0 builds a light page with the "
+                               "flags and sequences but no 3D view, for "
+                               "when the panel comes up blank and page size "
+                               "is the suspect.")}},
                    "required": ["run_dir"]},
         "visibility": ["model", "app"],
         "resourceUri": RESULTS_URI,
