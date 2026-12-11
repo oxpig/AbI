@@ -481,6 +481,18 @@ class Server:
 
     def resources_read(self, params: dict) -> dict:
         uri = params.get("uri")
+        # Which page the host actually asks for is the one fact that decides
+        # whether a panel can work, and it cannot be read off the screen: a
+        # host that renders the page named on the tool and a host that renders
+        # the one named on the result look identical from here. The log line
+        # settles it, and it costs a line per read.
+        where = ("this call's page" if uri in self.pages
+                 else "the tool's fixed page" if uri in UI_RESOURCES
+                 else "something else")
+        size = len(self.pages.get(uri, ""))
+        print(f"abi_mcp: resources/read {uri} -- {where}"
+              + (f", {size // 1024} kB" if size else ""),
+              file=sys.stderr, flush=True)
         if uri in self.pages:
             return {"contents": [{"uri": uri, "mimeType": UI_MIME,
                                   "text": self.pages[uri],

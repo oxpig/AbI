@@ -156,8 +156,43 @@
 <script>
 "use strict";
 
-const DATA = JSON.parse(document.getElementById("panel-data").textContent);
 const el = (id) => document.getElementById(id);
+
+// The page is served two ways: built around one run's data, and as the blank
+// template named in the tool's own definition. A host that fetches the
+// template gets no data at all -- and a page that throws here renders as an
+// empty panel, which looks exactly like a panel that never loaded. Say which
+// it is instead.
+let DATA = null;
+try {
+  const raw = document.getElementById("panel-data").textContent;
+  if (raw.indexOf("PANEL_DATA") === -1) DATA = JSON.parse(raw);
+} catch (error) { DATA = null; }
+
+if (!DATA) {
+  document.querySelector(".tabs").hidden = true;
+  el("title").textContent = "No run in this page";
+  el("tab-compare").innerHTML = '<p class="empty">This is the panel\'s blank '
+    + "template, not a run. The run's own page is named on the result of the "
+    + "<span class=\"name\">show_results</span> call that opened this panel, "
+    + "and this host asked for the template instead. Nothing is wrong with "
+    + "the run.</p>";
+  // Enough of the handshake to be given a height: a panel that never reports
+  // its size can be laid out at zero and look like nothing rendered at all,
+  // which is the failure this message exists to replace.
+  const post = (m) => window.parent.postMessage(m, "*");
+  post({ jsonrpc: "2.0", id: 1, method: "ui/initialize",
+         params: { protocolVersion: "2026-01-26",
+                   appInfo: { name: "AbI results", version: "0.1" },
+                   appCapabilities: { availableDisplayModes: ["inline"] } } });
+  setTimeout(() => {
+    post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    post({ jsonrpc: "2.0", method: "ui/notifications/size-changed",
+           params: { width: document.body.scrollWidth,
+                     height: document.body.scrollHeight } });
+  }, 50);
+  throw new Error("no run data in this page");
+}
 const has = (v) => v !== null && v !== undefined;
 
 // A measurement that was never taken reads "not run", never blank and never
