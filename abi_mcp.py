@@ -296,12 +296,12 @@ def _show_results(server, arguments: dict) -> dict:
                                                  "error": str(exc)}, indent=2)}],
                 "isError": True}
 
-    # This host renders only the page a tool declares, and lets the page read
-    # only that one resource (`abi_panel/HOST_FINDINGS.md`). So the tool
-    # declares this run's page from now on, and the host is told the tool
-    # list changed: a host that re-reads it loads the run with its 3D view
-    # and no data passes through the conversation. One that does not shows
-    # the page it already had, and the result below still fills it.
+    # This host renders only the page a tool declares, takes that
+    # declaration when the call starts, and lets the page read only that one
+    # resource (`abi_panel/HOST_FINDINGS.md`). So the run's page goes into
+    # the empty slot the tool declared before this call, and a fresh slot is
+    # declared for the next. The page reaches the panel with its 3D view and
+    # no data passes through the conversation.
     viewer = ""
     if any(s["payload"].get("pdb") for s in full.get("structures", [])):
         from abi_report import viewer_js
@@ -311,13 +311,7 @@ def _show_results(server, arguments: dict) -> dict:
                                                   default=str)
                      .replace("</", "<\\/"))
             .replace("/*VIEWER_LIBRARY*/", viewer))
-    run_uri = "ui://abi/run-" + hashlib.sha256(page.encode()).hexdigest()[:16] + ".html"
-    server.pages[run_uri] = page
-    if server.results_uri != run_uri:
-        server.results_uri = run_uri
-        server.outbox += [
-            {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
-            {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
+    run_uri = server.fill_slot(page)
 
     table = json.dumps(payload, separators=(",", ":"), default=str)
     summary = panel_results.summary(payload)
@@ -430,11 +424,37 @@ class Server:
         self.ui_capability = None
         #: Pages built for a particular run during this session, by URI.
         self.pages = {}
-        #: The page `show_results` declares now: the template until a run is
-        #: opened, then that run's own page.
-        self.results_uri = RESULTS_URI
+        #: The page `show_results` declares now. The host fixes a call's page
+        #: from the declaration it holds when the call starts, so announcing a
+        #: run's page during the call is one call too late. Instead the tool
+        #: always declares a fresh, empty slot, and the next call fills it.
+        #: The token keeps slots from a previous server process, which the
+        #: host may have cached, from being reused.
+        self.slot_token = __import__("secrets").token_hex(4)
+        self.slot_count = 0
+        self.results_uri = self._slot()
         #: Notifications to send before the next response.
         self.outbox = []
+
+    def _slot(self) -> str:
+        return f"ui://abi/run-{self.slot_token}-{self.slot_count}.html"
+
+    #: How many filled slots to keep. A page is a couple of megabytes, and a
+    #: host re-reads a panel's page when it is scrolled back into view.
+    KEEP_SLOTS = 12
+
+    def fill_slot(self, page: str) -> str:
+        """Put a run's page in the slot the tool declares, and declare a new one."""
+        uri = self.results_uri
+        self.pages[uri] = page
+        for old in list(self.pages)[:-self.KEEP_SLOTS]:
+            del self.pages[old]
+        self.slot_count += 1
+        self.results_uri = self._slot()
+        self.outbox += [
+            {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
+            {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
+        return uri
 
     # -- protocol methods ---------------------------------------------------
 
@@ -517,6 +537,7 @@ class Server:
         # the one named on the result look identical from here. The log line
         # settles it, and it costs a line per read.
         where = ("this call's page" if uri in self.pages
+                 else "an empty slot" if uri == self.results_uri
                  else "the tool's fixed page" if uri in UI_RESOURCES
                  else "something else")
         size = len(self.pages.get(uri, ""))
@@ -531,6 +552,12 @@ class Server:
                                                            "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
+        if uri == self.results_uri:
+            # Read before any call filled it -- a host that fetches pages
+            # ahead. The template takes its run from the result instead.
+            served = self._read_ui(RESULTS_URI)
+            served["contents"][0]["uri"] = uri
+            return served
         if uri in DYNAMIC_RESOURCES:
             spec = DYNAMIC_RESOURCES[uri]
             built = spec["build"](params)
