@@ -3,7 +3,7 @@ description: Install and verify AbI on this machine
 argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH]"
 ---
 
-Set up AbI for this user. Do NOT read `abi_reference.md` or the phase
+Set up AbI for this user. Do NOT read `abi_reference.md`, `abi_signatures.md` or the phase
 skills — this is an installation task, not an antibody task.
 
 Run the setup engine, which detects the machine, builds the right environment,

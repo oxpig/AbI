@@ -28,7 +28,7 @@ does not run any antibody tool.
 
 - The user asks to optimize / humanize / improve / develop / diversify an
   antibody, OR explicitly starts the gated optimization workflow.
-- Run this BEFORE `anarci_number` / Step 1. It is a Step 0.
+- Run this BEFORE numbering / Step 1. It is a Step 0.
 
 ## When to skip / shorten
 
@@ -179,7 +179,7 @@ Field rules:
 - `split` — only set when profile is `split`, e.g.
   `{"n_close": 4, "n_diverse": 6}` summing to `n_output`. Ask for the breakdown
   if the user picked split but didn't give counts.
-- `vgene_breadth` — `single` | `standard` | `max`, or explicit families. For a
+- `vgene_breadth` — `default` | `standard` | `max`, or explicit families. For a
   lambda parental, swap kv1/kv3 → lv1/lv3 in `vgene_families`.
 - `max_mut_from_parent` — integer cap or `null` (no cap). Applied as a filter on
   every candidate's `mutations_from_original`.
@@ -202,8 +202,8 @@ Field rules:
 {
   "objectives": ["humanness", "tap", "liabilities"],
   "n_output": 10, "diversity_profile": "balanced", "split": null,
-  "vgene_breadth": "standard",
-  "vgene_families": {"heavy": ["hv1","hv3","hv4"], "light": ["kv1","kv3"]},
+  "vgene_breadth": "default",
+  "vgene_families": null,
   "max_mut_from_parent": null, "min_pairwise_diff": {"vh": 1, "vl": 1},
   "force_tools": [], "excluded_tools": [], "phase_checkpoints": true
 }

@@ -37,9 +37,10 @@ All tools are functions in `claude_agent.py`, run from a run dir:
 
 ## Steps
 
-1. **Number & identify — `execute_anarci_number(sequence)`** per chain. Returns
-   `is_antibody`, `chain_type` (H / K / L / A / B), `species`, `cdrs`,
-   `germlines`, `sequence_quality`.
+1. **Number & identify — `execute_anarcii_number(sequence)`** per chain. Returns
+   `is_antibody`, `chain_type` (H / K / L / A / B), `cdrs`, `sequence_quality`.
+   For `species` and the closest germline, which ANARCII does not return, also
+   run `execute_anarci_number(sequence)` — this profile reports both.
    - **STOP** if `is_antibody=false` — not a variable domain.
    - **STOP** if `chain_type` is A or B — that's a TCR, not an antibody.
    - If `sequence_quality="INCOMPLETE"`, say so — the chain is truncated/missing
@@ -76,6 +77,7 @@ Met") rather than dumping raw JSON.
 ## Params / notes
 - These tools have few knobs; `chain_name` is just a label. Say which tools ran.
 - `check_liabilities`, `anarci_number`, `run_scalop` are CPU and instant;
-  `humatch_classify` uses the GPU (~8 s). All are cheap enough to run inline.
-- Search VH and VL as separate `anarci_number` / `check_liabilities` calls; pass
-  both together to `humatch_classify` for CNN_P.
+  `anarcii_number` is CPU but ~14 s per chain; `humatch_classify` uses the GPU
+  (~8 s). All are cheap enough to run inline.
+- Number VH and VL as separate calls, same for `check_liabilities`; pass both
+  together to `humatch_classify` for CNN_P.
