@@ -116,9 +116,18 @@ out.structured_only = (panelNodes["tab-compare"] || {}).innerHTML || "";
 deliver({ method: "ui/notifications/tool-result",
           params: { structuredContent: TOOL_RESULT.params.result.structuredContent } });
 out.unwrapped = (panelNodes["tab-compare"] || {}).innerHTML || "";
+// What this host was seen to deliver: structuredContent serialised into the
+// one text block, so the first JSON the page meets is the summary, whose
+// `candidates` is a count. The table under its `payload` must still be found.
+deliver({ method: "ui/notifications/tool-result", params: {
+  content: [{ type: "text",
+              text: JSON.stringify(TOOL_RESULT.params.result.structuredContent) }],
+  structuredContent: TOOL_RESULT.params.result.structuredContent } });
+out.serialised = (panelNodes["tab-compare"] || {}).innerHTML || "";
+out.title_serialised = (panelNodes["title"] || {}).textContent || "";
 // A result that makes drawing throw must say so, not sit on "Opening the run".
 deliver({ method: "ui/notifications/tool-result", params: { structuredContent: {
-  payload: { candidates: [], counts: null } } } });
+  payload: { candidates: [null], counts: {} } } } });
 out.broken_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
 out.context_after_error = sent.filter((m) => m.method === "ui/update-model-context")
                               .map((m) => m.params.content[0].text);
@@ -213,6 +222,10 @@ def main() -> int:
           "ui/notifications/initialized" in out["after_init"])
     check("a result passed as the bare CallToolResult draws the table",
           "<table" in out["unwrapped"] and first in out["unwrapped"])
+    check("a summary whose candidates is a count is not taken for the table",
+          "<table" in out["serialised"] and first in out["serialised"]
+          and str(table["counts"]["candidates"]) in out["title_serialised"],
+          out["serialised"][:200])
     check("an error while drawing is shown in the panel",
           "hit an error" in out["broken_text"], out["broken_text"][:200])
     check("an error while drawing is reported back",

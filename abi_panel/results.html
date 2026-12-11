@@ -178,27 +178,42 @@ try {
   if (raw.indexOf("PANEL_DATA") === -1) DATA = JSON.parse(raw);
 } catch (error) { DATA = null; }
 
+// A table is an object with a `candidates` list and a `counts` object, and
+// nothing less. The test used to be a truthy `candidates`, which the result's
+// own summary also passes -- its `candidates` is the count, 10 -- and this
+// host hands the page that summary as a text block (it serialises
+// structuredContent into the content). The page adopted it and threw on
+// `DATA.counts`. A table may sit at the top level or under `payload`.
+function tableIn(value) {
+  if (!value || typeof value !== "object") return null;
+  if (Array.isArray(value.candidates) && value.counts
+      && typeof value.counts === "object") return value;
+  return value.payload ? tableIn(value.payload) : null;
+}
+
 function payloadIn(result) {
   if (!result) return null;
-  const parse = (text) => {
-    try {
-      const value = JSON.parse(text);
-      return value && value.candidates ? value : null;
-    } catch (error) { return null; }
-  };
   for (const block of result.content || []) {
     if (block && block.type === "text") {
-      const found = parse(block.text);
+      let value = null;
+      try { value = JSON.parse(block.text); } catch (error) { value = null; }
+      const found = tableIn(value);
       if (found) return found;
     }
   }
-  const meta = (result._meta || {}).abi || {};
-  if (meta.payload && meta.payload.candidates) return meta.payload;
-  const structured = result.structuredContent || {};
-  if (structured.payload && structured.payload.candidates) return structured.payload;
-  if (structured.candidates && typeof structured.candidates === "object"
-      && structured.candidates.length !== undefined) return structured;
-  return null;
+  return tableIn((result._meta || {}).abi) || tableIn(result.structuredContent);
+}
+
+// What a result held, in one line, for when it held no table: the keys are
+// what decide which route the data took, and they cannot be seen otherwise.
+function shapeOf(result) {
+  const keys = (v) => (v && typeof v === "object" ? Object.keys(v).join(",") : typeof v);
+  const blocks = (result && result.content || []).map((b) => {
+    try { return "text{" + keys(JSON.parse(b.text)) + "}"; }
+    catch (error) { return b && b.type; }
+  });
+  return "result{" + keys(result) + "} content[" + blocks.join(" ")
+    + "] structuredContent{" + keys(result && result.structuredContent) + "}";
 }
 
 function adopt(result) {
@@ -209,7 +224,7 @@ function adopt(result) {
     waiting("The panel received the call's result, but no table came with it. "
       + "That means this host passes a tool result to a page without its text "
       + "content, so the run's data has no way in. The summary in the "
-      + "conversation is complete.");
+      + "conversation is complete. Received: " + shapeOf(result));
     return;
   }
   DATA = payload;
