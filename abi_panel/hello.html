@@ -291,10 +291,13 @@ check("handshake", "Host answered ui/initialize", "wait", "waiting…");
   // structure can be fetched on demand instead of inlined into the panel.
   await probeResource("res-ui-json", "resources/read — ui:// JSON (not a page)",
                       "ui://abi/probe-data.json");
-  await probeResource("res-ui-bulk", "resources/read — ui:// bulk, 512 kB",
-                      "ui://abi/probe-bulk.txt");
-  await probeResource("res-ref", "resources/read — abi://reference",
-                      "abi://reference");
+  // The same data wearing the page MIME type, which is the one thing a read
+  // has been allowed so far. If these pass and the JSON above does not, the
+  // rule is the type, and a structure can be fetched when it is opened.
+  await probeResource("res-page-small", "resources/read — data as a page, small",
+                      "ui://abi/probe-page-small.html");
+  await probeResource("res-page-bulk", "resources/read — data as a page, 512 kB",
+                      "ui://abi/probe-page-bulk.html");
 
   notify("ui/notifications/size-changed",
          { width: document.body.scrollWidth, height: document.body.scrollHeight });

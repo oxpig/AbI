@@ -146,6 +146,28 @@ def _panel_bulk_probe(_params: dict) -> dict:
     return {"mimeType": "text/plain", "text": "ATOM" * (128 * 1024)}
 
 
+def _as_page(payload: str) -> dict:
+    """Data dressed as a panel page, which is the one thing a read allows.
+
+    A `ui://` resource that is not a page is refused whatever its size or
+    type, so either the host passes only `text/html;profile=mcp-app` through,
+    or it passes only the page the tool declares. The difference decides
+    whether a structure can be fetched when the user opens it or has to be
+    built into the panel up front, and these two resources separate them.
+    """
+    return {"mimeType": UI_MIME,
+            "text": "<!doctype html><title>AbI data</title>"
+                    f'<script type="application/json" id="d">{payload}</script>'}
+
+
+def _panel_page_small(_params: dict) -> dict:
+    return _as_page(json.dumps({"from": "abi_mcp", "shape": "page"}))
+
+
+def _panel_page_bulk(_params: dict) -> dict:
+    return _as_page(json.dumps({"filler": "ATOM" * (128 * 1024)}))
+
+
 #: Resources that are generated rather than read off disk.
 DYNAMIC_RESOURCES = {
     "ui://abi/probe-data.json": {
@@ -162,6 +184,21 @@ DYNAMIC_RESOURCES = {
                        "structure the panel would load.",
         "mimeType": "text/plain",
         "build": _panel_bulk_probe,
+    },
+    "ui://abi/probe-page-small.html": {
+        "name": "abi_panel_page_small",
+        "title": "AbI panel data, shaped as a page",
+        "description": "A few dozen bytes of JSON inside an MCP Apps page.",
+        "mimeType": UI_MIME,
+        "build": _panel_page_small,
+    },
+    "ui://abi/probe-page-bulk.html": {
+        "name": "abi_panel_page_bulk",
+        "title": "AbI panel bulk data, shaped as a page",
+        "description": "Half a megabyte of JSON inside an MCP Apps page, the "
+                       "size of a structure the panel would load on demand.",
+        "mimeType": UI_MIME,
+        "build": _panel_page_bulk,
     },
     "abi://panel/probe.json": {
         "name": "abi_panel_probe_resource",

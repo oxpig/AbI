@@ -80,6 +80,12 @@ def main() -> int:
     check("a structure-sized ui:// resource reads whole",
           len(bulk["contents"][0]["text"]) == 512 * 1024)
 
+    page = call("resources/read",
+                {"uri": "ui://abi/probe-page-small.html"})["result"]["contents"][0]
+    check("data can also be served wearing the page MIME type",
+          page["mimeType"] == "text/html;profile=mcp-app"
+          and '"from": "abi_mcp"' in page["text"])
+
     probe = call("resources/read",
                  {"uri": "abi://panel/probe.json"})["result"]
     check("the probe resource reads as JSON from this server",
