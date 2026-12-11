@@ -140,7 +140,9 @@ entirely if the user says "use defaults". Do NOT start any tool until
 `intake_config` is recorded. **Gate:** `intake_config` present. → then the **Phase checkpoint**.
 
 ### Step 1 — Validate
-Load the **`ab-opt-validate`** skill. Runs `anarci_number` on both chains.
+Load the **`ab-opt-validate`** skill. Numbers both chains with
+`anarcii_number` (the default and the authority) and takes species /
+germlines from `anarci_number` alongside it.
 **STOP** if `is_antibody=false` (not a variable domain) or chain_type is A/B (TCR).
 Restores INCOMPLETE chains; generates a missing chain if only one is given.
 **Gate:** `gates.validate` — both chains confirmed antibody, none INCOMPLETE. → then the **Phase checkpoint**.
@@ -282,7 +284,8 @@ If the plan changes mid-task (a tool fails, a result redirects the work, a new s
 ### Rules
 
 - Always present a plan and get user sign-off (via `AskUserQuestion`) before the first tool call.
-- Always validate sequences with `anarci_number` first.
+- Always validate sequences with `anarcii_number` first; `anarci_number`
+  alongside it supplies species and germlines.
 - Always use tools — never guess results.
 - Interpret results for the user — don't just dump tool output.
 - Log what you did and why.

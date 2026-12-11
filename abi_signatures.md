@@ -24,8 +24,13 @@ execute_anarcii_number(sequence: str, chain_name="Chain", seq_type="unknown", mo
 # A VHH/VNAR numbers as chain_type "H", indistinguishable from a conventional VH — the result
 # carries a `note` saying so. Re-run with seq_type="vhh" to confirm a nanobody.
 #
-# WHICH TO USE: species or germline needed -> anarci_number. Anything non-conventional
-# (nanobody/VNAR/TCR/truncated), or accurate CDRs with insertions -> anarcii_number.
+# WHICH TO USE: anarcii_number is THE DEFAULT and the numbering authority — it numbers what
+# v1 rejects, and on a disagreement it decides. Run anarci_number ALONGSIDE it, for the two
+# fields ANARCII does not return: species and germlines. Cost: v1 ~0.7s, ANARCII ~14s per
+# chain, so a pair is about half a minute. On a conventional pair the CDRs come out identical;
+# ANARCII earns its time on single-domain, truncated and engineered input, and on
+# sequence_quality, which v1 leaves null on inputs it numbers without comment.
+# v1 alone is right only when speed matters and the input is known-conventional.
 
 execute_humatch_classify(heavy=None, light=None, csv_file=None, heavy_col="heavy", light_col="light", name_col=None) -> dict  # GPU | ~700 MB | ~8s
 # Single mode: heavy + light -> cnn_h, cnn_l, cnn_p, v_gene_h, v_gene_l

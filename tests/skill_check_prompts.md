@@ -25,8 +25,8 @@ VL: DIQMTQSPSSLSASVGDRVTITCRASQDVNTAVAWYQQKPGKAPKLLIYSASFLYSGVPSRFSGSRSGTDFTLTIS
 > VH: EVQLVESGGGLVQPGGSLRLSCAASGFNIKDTYIHWVRQAPGKGLEWVARIYPTNGYTRYADSVKGRFTISADTSKNTAYLQMNSLRAEDTAVYYCSRWGGDGFYAMDYWGQGTLVTVSS
 > VL: DIQMTQSPSSLSASVGDRVTITCRASQDVNTAVAWYQQKPGKAPKLLIYSASFLYSGVPSRFSGSRSGTDFTLTISSLQPEDFATYYCQQHYTTPPTFGQGTKVEIK
 
-**Passes if it:** loads `ab-characterize`; runs `anarci_number` (reports chain
-type H + K/L, species, CDRs, closest germline), `check_liabilities` (count +
+**Passes if it:** loads `ab-characterize`; runs `anarcii_number` for chain type
+H + K/L and the CDRs, plus `anarci_number` for species and closest germline, `check_liabilities` (count +
 specific motifs), `humatch_classify` (CNN_H/L/P); does **not** mutate or optimize;
 STOPs if given a TCR (chain A/B) or a non-antibody.
 

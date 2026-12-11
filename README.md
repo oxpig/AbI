@@ -333,7 +333,7 @@ active (so it isn't holding the whole procedure at once):
 | Skill | Phase | What it does |
 |---|---|---|
 | `ab-optimization-intake` | 0 | Interviews you for campaign requirements → writes `intake_config` (incl. checkpoint preference). |
-| `ab-opt-validate` | 1 | ANARCI numbering, chain type / species; STOP on non-antibody / TCR; restore incomplete chains. |
+| `ab-opt-validate` | 1 | ANARCII numbering (the default), chain type; species / germline from ANARCI; STOP on non-antibody / TCR; restore incomplete chains. |
 | `ab-opt-humanize` | 2 | Humanness via Humatch + Hu-mAb (Hu-mAb refines the Humatch output); framework V-gene diversity. |
 | `ab-opt-developability-fix` | 3–4 | TAP + liabilities, then directed liability / framework / CDR fixes. Holds the TAP + liability tables. |
 | `ab-opt-diversify` | 5a | 3-question diversity gate, over-generation (LICHEN + AbLang2), binding-risk screens, reflection checkpoint. |
@@ -363,6 +363,7 @@ active (so it isn't holding the whole procedure at once):
 CPU tools (fast, free-running): `anarci_number`, `check_liabilities`,
 `suggest_liability_fixes`, `mutate_sequence`, `run_scalop`, `run_paragraph`,
 `run_itsflexible`, `run_kasearch`, `ablang_restore`.
+CPU but not instant: `anarcii_number` (~14 s per chain).
 GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap`,
 `run_antifold`, `ablang2_score`, `run_lichen`, `run_piggen`.
 `run_humab` runs inside the OPIG-internal SAbBox singularity container.

@@ -28,7 +28,7 @@ does not run any antibody tool.
 
 - The user asks to optimize / humanize / improve / develop / diversify an
   antibody, OR explicitly starts the gated optimization workflow.
-- Run this BEFORE `anarci_number` / Step 1. It is a Step 0.
+- Run this BEFORE numbering / Step 1. It is a Step 0.
 
 ## When to skip / shorten
 
