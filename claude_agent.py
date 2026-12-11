@@ -282,6 +282,11 @@ def execute_check_availability() -> dict:
          "run `python -m abi_config fetch lichen_weights`"),
     ):
         if abi_config.locate(asset) is None:
+            if asset == "lichen_weights" and abi_config.auto_fetch_allowed():
+                # Not downloaded by setup any more: the first call fetches it.
+                report[tool] = {"available": True,
+                                "reason": "weights download on first use (98 MB)"}
+                continue
             report[tool] = {"available": False, "reason": f"missing {asset}; {hint}"}
         else:
             report[tool] = {"available": True, "reason": ""}
@@ -1244,6 +1249,12 @@ def execute_run_tap(heavy: str = None, light: str = None, ncores: int = None, an
                       "`uv sync --extra gpu` (or --extra cpu)."),
         }
 
+    # TAP shells out to ABodyBuilder2, which would otherwise download its
+    # weights into site-packages itself, where the next `uv sync` deletes them.
+    _w = _ensure_weights("abodybuilder2")
+    if _w:
+        return _w
+
     batch_mode = antibodies is not None
     if batch_mode:
         if not isinstance(antibodies, list) or not antibodies:
@@ -2077,7 +2088,7 @@ def _load_lichen(cpu: bool = False, ncpu: int = -1):
     from lichen import LICHEN
 
     try:
-        weights = abi_config.require("lichen_weights")
+        weights = abi_config.ensure("lichen_weights")   # downloads on first use
     except abi_config.MissingAsset as exc:
         return None, abi_config.missing_asset_result(exc)
     return LICHEN(weights, cpu=cpu, ncpu=ncpu), None

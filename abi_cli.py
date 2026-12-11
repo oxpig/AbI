@@ -134,7 +134,10 @@ def main(argv=None) -> int:
         print(json.dumps({"success": False, "error": str(exc)}), file=sys.stderr)
         return 1
 
-    with working_directory(namespace.run_dir):
+    # Anything a tool prints -- including the progress of a first-use weight
+    # download -- goes to stderr, so stdout holds the JSON result alone.
+    with working_directory(namespace.run_dir), \
+            contextlib.redirect_stdout(sys.stderr):
         result = abi_tools.invoke(tool, arguments)
 
     indent = None if namespace.compact else 2

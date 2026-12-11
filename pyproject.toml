@@ -1,6 +1,6 @@
 [project]
 name = "abi"
-version = "0.8.28"
+version = "0.8.30"
 description = "AbI - OPIG antibody engineering assistant"
 license = "BSD-3-Clause"
 authors = [{ name = "Oxford Protein Informatics Group" }]
@@ -274,4 +274,22 @@ torch = [
 torch_scatter = [
     { index = "pyg-cu126", extra = "gpu" },
     { index = "pyg-cpu", extra = "cpu" },
+]
+
+# Humatch declares tensorflow (the full GPU build, 621 MB) and ipykernel, but
+# needs neither: the extras above already install the TensorFlow that fits the
+# machine, and ipykernel is for its notebooks. On the CPU extra this pulled the
+# full tensorflow wheel IN ADDITION to tensorflow-cpu. Same fix as antifold.
+[[tool.uv.dependency-metadata]]
+name = "humatch"
+version = "1.0.1"
+requires-dist = [
+    "numpy>=1.26.4",
+    "pandas>=2.2.3",
+    "scikit-learn>=1.5.2",
+    "seaborn",
+    "matplotlib",
+    "pyyaml>=6.0.2",
+    "biopython>=1.84",
+    "hmmer==3.4.0.0",
 ]

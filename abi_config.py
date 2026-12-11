@@ -267,6 +267,100 @@ def missing_asset_result(exc: MissingAsset) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Downloading on first use
+# ---------------------------------------------------------------------------
+#
+# Setup no longer downloads model weights up front: they are 1.5 GB, and most
+# sessions use one or two of the tools that need them. A tool that finds its
+# weights missing fetches them on its first call instead -- but only after a
+# short probe of the host, so a compute node with no route out fails in
+# seconds, not after a multi-minute connection timeout inside a queued job.
+
+def auto_fetch_allowed() -> bool:
+    """False when $ABI_NO_AUTO_FETCH is set or the config says "auto_fetch": false."""
+    if os.environ.get("ABI_NO_AUTO_FETCH", "").strip() not in ("", "0"):
+        return False
+    try:
+        return load_config().get("auto_fetch", True) is not False
+    except MissingAsset:
+        return False
+
+
+def reachable(host: str, ipv4_only: bool = False, timeout: float = 5.0) -> bool:
+    """True when a TCP connection to host:443 opens within `timeout` seconds."""
+    import socket
+    family = socket.AF_INET if ipv4_only else socket.AF_UNSPEC
+    try:
+        infos = socket.getaddrinfo(host, 443, family, socket.SOCK_STREAM)
+    except OSError:
+        return False
+    for fam, kind, proto, _name, addr in infos:
+        try:
+            with socket.socket(fam, kind, proto) as sock:
+                sock.settimeout(timeout)
+                sock.connect(addr)
+                return True
+        except OSError:
+            continue
+    return False
+
+
+class fetch_lock:
+    """Serialise downloads of one asset across processes.
+
+    Two tools called at once would otherwise both download the same weights
+    and race to move them into the cache. A no-op where fcntl is missing.
+    """
+
+    def __init__(self, name: str):
+        self.path = cache_root() / "locks" / f"{name}.lock"
+        self.handle = None
+
+    def __enter__(self):
+        try:
+            import fcntl
+        except ImportError:
+            return self
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = open(self.path, "w")
+        fcntl.flock(self.handle, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        if self.handle is not None:
+            self.handle.close()     # closing releases the lock
+        return False
+
+
+def ensure(name: str) -> str:
+    """Like require(), but download a fetchable asset on first use.
+
+    Only assets with a single default source qualify (the LICHEN weights);
+    the OAS database comes in tiers whose choice is the user's, and is never
+    fetched implicitly.
+    """
+    found = locate(name)
+    if found is not None:
+        return found
+    asset = ASSETS[name]
+    source = asset.sources.get("default")
+    if source is None or len(asset.sources) != 1 or not auto_fetch_allowed():
+        raise MissingAsset(describe_missing(name))
+    from urllib.parse import urlparse
+    if not reachable(urlparse(source.url).hostname):
+        raise MissingAsset(
+            describe_missing(name) +
+            f"\n(Tried to download it automatically, but "
+            f"{urlparse(source.url).hostname} is not reachable from here.)")
+    with fetch_lock(name):
+        found = locate(name)            # another process may have finished it
+        if found is not None:
+            return found
+        fetch(name)
+    return require(name)
+
+
+# ---------------------------------------------------------------------------
 # Fetching
 # ---------------------------------------------------------------------------
 
