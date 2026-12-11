@@ -667,9 +667,14 @@ function bootStructure() {
   });
 
   if (typeof $3Dmol === "undefined") {
-    el("view").innerHTML = '<p class="empty" style="padding:12px">The 3D '
-      + "viewer did not load. The sequence strip below holds the same "
-      + "annotation.</p>";
+    // Deliberate, not a failure: the viewer is half a megabyte and this host
+    // rendered nothing at all when it was in the page. The strip below is
+    // the same annotation, residue by residue, in one dimension.
+    el("view").innerHTML = '<p class="empty" style="padding:12px">No 3D view '
+      + "in the panel — the viewer is half a megabyte and the panel "
+      + "would not load with it. The sequence strip below carries the same "
+      + "annotation, and the HTML report draws the structure.</p>";
+    el("view").style.height = "auto";
   } else {
     // 3Dmol builds VDW surfaces in a WebWorker spawned from a blob URL, which
     // is refused wherever the page has an opaque origin -- and a panel frame

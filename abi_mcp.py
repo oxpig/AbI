@@ -517,13 +517,13 @@ class Server:
                              "is missing)")
         text = path.read_text()
         if "/*VIEWER_LIBRARY*/" in text:
-            # The 3D viewer rides with the page, not with the run: the page is
-            # fetched once and cached, so half a megabyte here is paid once a
-            # session, where the same bytes in every result would be paid per
-            # call. Inlined rather than fetched, because a panel frame has an
-            # opaque origin and no network.
-            from abi_report import viewer_js
-            text = text.replace("/*VIEWER_LIBRARY*/", viewer_js())
+            # No 3D viewer in the page, for now. A 20 kB template rendered on
+            # this host; the same template with the 0.5 MB viewer in it
+            # rendered as nothing at all, which is the only difference
+            # between the two attempts. Until the size a page can be is
+            # measured, the panel is the light one that works, and the 3D
+            # view stays where it already works -- the HTML report.
+            text = text.replace("/*VIEWER_LIBRARY*/", "")
         return {"contents": [{
             "uri": uri,
             "mimeType": UI_MIME,
