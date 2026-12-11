@@ -7,6 +7,8 @@ call convention and the Core Principles are in `abi_reference.md`.
 ```python
 execute_anarci_number(sequence: str, chain_name: str = "Chain") -> dict  # CPU | 0 MB GPU | ~0.4s
 # Returns: is_antibody, chain_type (H/K/L/A/B), species, cdrs, germlines, sequence_quality
+# numbering: {IMGT position -> residue} in sequence order, insertion codes included ("111A").
+#   numbered_positions is its length, a count — not the mapping.
 # species is the species of the best-matching germline HMM. Upstream: "we do not recommend using
 #   ANARCI as your primary species annotation tool" — report it as an indication, not a finding.
 
