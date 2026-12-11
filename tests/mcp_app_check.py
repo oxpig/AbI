@@ -149,6 +149,7 @@ def main() -> int:
 
     # -- the results panel --------------------------------------------------
     import abi_panel.results as panel_results
+    from abi_report import patches as abi_report_patches
 
     server = abi_mcp.Server({})
     handler = abi_mcp.PANEL_TOOLS["show_results"]["handler"]
@@ -185,11 +186,56 @@ def main() -> int:
         check("the page is served under the MCP Apps type with its data in it",
               page["mimeType"] == "text/html;profile=mcp-app"
               and '"candidates"' in page["text"])
+        # Nothing is pulled in from outside: no CDN tag, no stylesheet, no
+        # font. 3Dmol's own source carries RCSB and PubChem URLs for the
+        # `download()` helper the panel never calls, and comment links, so
+        # the test is about what the page fetches rather than what it quotes.
         check("the page loads nothing from the network",
-              "http://" not in page["text"] and "https://" not in page["text"])
+              "<script src" not in page["text"]
+              and "<link" not in page["text"]
+              and "@import" not in page["text"])
+        template = (Path(abi_mcp.__file__).resolve().parent / "abi_panel"
+                    / "results.html").read_text()
+        check("the panel's own markup names no outside address at all",
+              "http://" not in template and "https://" not in template)
+        check("the page carries the three tabs",
+              all(f'data-tab="{name}"' in page["text"]
+                  for name in ("compare", "developability", "structure")))
+        check("no tab is left saying it is not built yet",
+              "not built yet" not in page["text"])
         second = handler(server, {"run_dir": str(candidate)})
         check("the same run gives the same page URI",
               second["_meta"]["ui"]["resourceUri"] == uri)
+
+        built = panel_results.build(str(candidate))
+        check("every candidate carries TAP's five flags",
+              len(built["developability"]) == len(built["candidates"])
+              and all([flag["key"] for flag in row["flags"]]
+                      == list(panel_results.TAP_KEYS)
+                      for row in built["developability"]))
+        check("a flag is a word and a value, never a colour alone",
+              all(set(flag) >= {"key", "name", "value", "flag"}
+                  and (flag["flag"]["state"] != "ok"
+                       or flag["flag"]["value"] in ("green", "amber", "red",
+                                                    "grey"))
+                  for row in built["developability"] for flag in row["flags"]))
+        check("the thresholds are TAP's own, not a second copy",
+              built["thresholds"] == abi_report_patches.thresholds())
+        if built["structures"]:
+            inlined = [s for s in built["structures"] if s["payload"].get("pdb")]
+            check("a structure carries its name, its residues and its sequence",
+                  all(s["name"] and s["payload"]["residues"] is not None
+                      and s["payload"]["seq"] for s in built["structures"]))
+            check("the structure tab inlines at most the capped number",
+                  len(inlined) <= panel_results.MAX_STRUCTURES)
+            check("the inlined structures stay inside the byte budget",
+                  sum(len(s["payload"]["pdb"]) for s in inlined)
+                  <= panel_results.MAX_STRUCTURE_BYTES)
+            check("the 3D viewer is inlined with the structures",
+                  "$3Dmol" in page["text"]
+                  and "setSyncSurface(true)" in page["text"])
+        else:
+            print("skip  this run has no TAP-annotated structure")
 
     # A measurement that was not taken must survive into the page as "not
     # run": the page renders that, and renders nothing green for it.
@@ -203,6 +249,15 @@ def main() -> int:
         parental = None
 
     row = panel_results.candidates(_Run())[0]
+    no_tap = panel_results.developability(panel_results.candidates(_Run()), None)
+    check("with no TAP run, every flag reads 'not run' rather than green",
+          all(flag["value"]["state"] == "not run"
+              and flag["flag"]["state"] == "not run"
+              for flag in no_tap[0]["flags"])
+          and no_tap[0]["has_tap_run"] is False)
+    check("with no TAP run, the structure tab has nothing rather than a blank",
+          panel_results.structures(panel_results.candidates(_Run()), None) == [])
+
     check("a metric that was never measured reads 'not run'",
           row["humanness"]["CNN_P"]["state"] == "not run"
           and row["tap"]["TAP_PSH"]["state"] == "not run"

@@ -22,6 +22,19 @@ OUTPUTS = HERE / "outputs"
 #: Humatch's pass mark, the same figure the HTML report tints against.
 HUMANNESS_GOOD = 0.9
 
+#: TAP's five flags, in TAP's own order. The results table spells them
+#: `TAP_PSH`; TAP's own output spells them `PSH`.
+TAP_KEYS = ("L", "PSH", "PPC", "PNC", "SFvCSP")
+
+#: How many structures to inline, and how many bytes of PDB text to spend on
+#: them. Everything the panel shows has to be inside the page: this host
+#: refuses a `tools/call` from a panel, so there is no way to fetch a
+#: structure after the page has opened (`abi_panel/HOST_FINDINGS.md`). Past
+#: these caps an antibody keeps its flags, its residues and its sequence and
+#: loses only the 3D view, which is the one part that costs 100 kB.
+MAX_STRUCTURES = 6
+MAX_STRUCTURE_BYTES = 1_400_000
+
 
 class NotAllowed(ValueError):
     """A path the panel will not read."""
@@ -148,7 +161,118 @@ def candidates(run) -> list:
     return rows
 
 
-def build(run_dir, table: str | None = None) -> dict:
+def tap_runs(run_dir: Path) -> list[Path]:
+    """TAP output directories under a run, found by schema and not by name.
+
+    A TAP run is a directory holding a results JSON and the annotated models
+    TAP writes beside it. Keying off the `tap_output_*` naming would miss the
+    older runs, which is the same reason `abi_report.run` tests schemas.
+    """
+    found = {path.parent for path in run_dir.rglob("TAP_Results_*.json")}
+    return sorted(d for d in found if (d / "Final_Models").is_dir())
+
+
+def _tap_dir_for(run_dir: Path, names) -> Path | None:
+    """Whichever TAP run covers the most of these candidates."""
+    wanted = {run_module._normalize(name) for name in names}
+    best, best_score = None, ()
+    for directory in tap_runs(run_dir):
+        try:
+            models = patches.abi_tap_annotation.models_in(directory)
+        except Exception:                   # noqa: BLE001 - a bad dir is skipped
+            continue
+        if not models:
+            continue
+        covered = len(wanted & {run_module._normalize(m) for m in models})
+        score = (covered, len(models), directory.name)
+        if score > best_score:
+            best, best_score = directory, score
+    return best
+
+
+def _trim_structures(payload: dict) -> None:
+    """Drop the 3D view of anything past the page's byte budget."""
+    spent = 0
+    for antibody in payload["antibodies"]:
+        pdb = antibody["payload"].get("pdb")
+        if not pdb:
+            continue
+        if spent + len(pdb) > MAX_STRUCTURE_BYTES:
+            antibody["payload"]["pdb"] = None
+            payload["dropped"].append(antibody["name"])
+        else:
+            spent += len(pdb)
+    payload["structure_bytes"] = spent
+
+
+def developability(rows: list, tap: dict | None) -> list:
+    """The five TAP flags per candidate, with the value behind each one.
+
+    Two things are being merged. TAP's own output directory has the numbers
+    and the flags; a results table has only the flag word. So a candidate
+    TAP was run on shows `110.58 amber`, one that only reached the table
+    shows the word alone, and one that was never measured says so. The
+    thresholds are TAP's, read once in `build`.
+    """
+    by_name = {}
+    if tap:
+        for antibody in tap["antibodies"]:
+            by_name[run_module._normalize(antibody["name"])] = antibody
+    out = []
+    for row in rows:
+        antibody = by_name.get(run_module._normalize(row["name"]))
+        measured = {m["key"]: m for m in (antibody["metrics"] if antibody else [])}
+        flags = []
+        for key in TAP_KEYS:
+            metric = measured.get(key)
+            # The table's own flag, for a candidate TAP's output no longer
+            # covers -- a run can hold ten candidates and four TAP directories.
+            table_flag = row["tap"].get(f"TAP_{key}", {"state": "not run"})
+            if metric is not None:
+                flags.append({
+                    "key": key, "name": patches.METRIC_NAMES[key],
+                    "value": {"value": metric["value"], "state": "ok"},
+                    "flag": {"value": metric.get("flag", "grey"), "state": "ok"},
+                    "source": "tap",
+                })
+            else:
+                flags.append({
+                    "key": key, "name": patches.METRIC_NAMES[key],
+                    "value": {"value": None, "state": "not run"},
+                    "flag": (table_flag if table_flag.get("state") == "ok"
+                             else {"value": None, "state": "not run"}),
+                    "source": "table" if table_flag.get("state") == "ok" else None,
+                })
+        out.append({"name": row["name"], "is_parental": row["is_parental"],
+                    "flags": flags,
+                    "has_tap_run": antibody is not None})
+    return out
+
+
+def structures(rows: list, tap: dict | None) -> list:
+    """Each antibody TAP modelled: the structure, the residues, the sequence.
+
+    The contents come straight from `abi_report.patches`, which is what the
+    patch-map report renders, so the panel's 3D view and the report's are the
+    same structure annotated the same way.
+    """
+    if not tap:
+        return []
+    in_table = {run_module._normalize(row["name"]) for row in rows}
+    out = []
+    for antibody in tap["antibodies"]:
+        out.append({
+            "name": antibody["name"],
+            "chains": antibody["chains"],
+            "counts": antibody["counts"],
+            "in_table": run_module._normalize(antibody["name"]) in in_table,
+            "payload": antibody["payload"],
+        })
+    return out
+
+
+def build(run_dir, table: str | None = None,
+          max_structures: int = MAX_STRUCTURES) -> dict:
     """Everything the panel needs from one run directory.
 
     A run can hold several results tables; the one with the most structures
@@ -172,21 +296,53 @@ def build(run_dir, table: str | None = None) -> dict:
         chosen = max(found, key=_informativeness)
 
     rows = candidates(chosen)
+    warnings = list(chosen.warnings)
+
+    # The developability and structure tabs both come out of TAP's own output
+    # directory, through the same `abi_report.patches` the patch-map report
+    # uses. A run without one keeps the Compare tab and says "not run" in the
+    # other two, which is the honest reading.
+    tap = None
+    tap_dir = _tap_dir_for(run_dir, [row["name"] for row in rows])
+    if tap_dir is not None:
+        try:
+            tap = patches.build_payload(tap_dir, max_structures=max_structures)
+            _trim_structures(tap)
+        except Exception as error:          # noqa: BLE001 - one bad TAP run
+            tap = None
+            warnings.append(f"TAP output at {tap_dir.name} could not be read: "
+                            f"{error}")
+    else:
+        warnings.append(
+            "No TAP output directory under this run, so the Developability "
+            "and Structure tabs have nothing to show. Run TAP on these "
+            "candidates to fill them.")
+
+    dev = developability(rows, tap)
+    structs = structures(rows, tap)
     return {
         "run": str(run_dir),
         "table": chosen.label,
         "other_tables": [r.label for r in found if r is not chosen],
         "thresholds": patches.thresholds(),
         "metric_names": patches.METRIC_NAMES,
+        "tap_keys": list(TAP_KEYS),
+        "tap_run": str(tap_dir) if tap_dir else None,
         "candidates": rows,
+        "developability": dev,
+        "structures": structs,
+        "no_structure_for": list(tap["dropped"]) if tap else [],
         "counts": {
             "candidates": len(rows),
             "with_structure": sum(1 for r in rows if r["has_structure"]),
             "humanness_at_pass": sum(
                 1 for r in rows
                 if (r["humanness"]["CNN_P"]["value"] or 0) >= HUMANNESS_GOOD),
+            "with_tap": sum(1 for row in dev if row["has_tap_run"]),
+            "structures_inlined": sum(
+                1 for s in structs if s["payload"].get("pdb")),
         },
-        "warnings": list(chosen.warnings),
+        "warnings": warnings,
     }
 
 
@@ -196,8 +352,14 @@ def summary(payload: dict) -> str:
     lines = [f"{counts['candidates']} candidates in {payload['table']}, "
              f"{counts['humanness_at_pass']} at or above CNN_P "
              f"{HUMANNESS_GOOD}, {counts['with_structure']} with a structure."]
-    reds = [row["name"] for row in payload["candidates"]
-            if any(m["value"] == "red" for m in row["tap"].values())]
+    lines.append(f"TAP flags for {counts.get('with_tap', 0)} of them, "
+                 f"{counts.get('structures_inlined', 0)} structures in the "
+                 "panel.")
+    reds = [row["name"] for row in payload.get("developability", [])
+            if any(flag["flag"].get("value") == "red" for flag in row["flags"])]
+    if not reds:
+        reds = [row["name"] for row in payload["candidates"]
+                if any(m["value"] == "red" for m in row["tap"].values())]
     if reds:
         lines.append("Red TAP flag: " + ", ".join(reds[:6])
                      + ("…" if len(reds) > 6 else "") + ".")

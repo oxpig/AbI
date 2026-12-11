@@ -14,6 +14,7 @@
     --muted: color-mix(in srgb, var(--text) 55%, transparent);
     --border: color-mix(in srgb, var(--text) 12%, transparent);
     --rule: color-mix(in srgb, var(--text) 7%, transparent);
+    --band: color-mix(in srgb, var(--text) 5%, transparent);
     --green: #1B715C;
     --amber: #9a6700;
     --red: #b42318;
@@ -63,9 +64,65 @@
     font-size: 11.5px; border: 1px solid var(--border); color: var(--muted);
   }
   .green { color: var(--green); } .amber { color: var(--amber); } .red { color: var(--red); }
+  .word { font-size: 11.5px; letter-spacing: .02em; }
   .note { color: var(--muted); margin: 10px 0 0; }
   .warn { color: var(--amber); }
   .empty { color: var(--muted); padding: 8px 0; }
+  .limits { margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted);
+            font-size: 12px; }
+  .limits li { padding: 2px 0; }
+  .limits b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+  /* --- structure tab ---------------------------------------------------- */
+  .picker { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 12px; }
+  .pick-btn {
+    appearance: none; font: 500 12px var(--mono); color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pick-btn[aria-pressed="true"] {
+    color: var(--text); border-color: var(--accent); background: var(--band);
+  }
+  .dots { display: inline-flex; gap: 2px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .dot.green { background: var(--green); } .dot.amber { background: var(--amber); }
+  .dot.red { background: var(--red); } .dot.grey { background: var(--muted); }
+  .sname { font: 600 14px var(--mono); margin: 0 0 8px; }
+  .sname span { font: 400 12px var(--font); color: var(--muted); }
+  .modes { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+  .mode {
+    appearance: none; font: 500 12px var(--font); color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .mode[aria-pressed="true"] { color: var(--card); background: var(--accent);
+                               border-color: var(--accent); }
+  .swatch { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+  #view { position: relative; width: 100%; height: 340px;
+          border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+  .readout { font-family: var(--mono); font-size: 12px; color: var(--muted);
+             margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  .readout b { color: var(--text); font-weight: 600; }
+  .readout button { appearance: none; font: inherit; color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 0 7px; cursor: pointer; }
+  .seq { margin: 10px 0 0; overflow-x: auto; }
+  .srow { white-space: nowrap; font-family: var(--mono); font-size: 11px;
+          line-height: 1.45; }
+  .srow.ruler { color: var(--muted); }
+  .slbl { display: inline-block; width: 1.5rem; color: var(--muted); }
+  .seq i { font-style: normal; display: inline-block; width: 8.2px;
+           text-align: center; cursor: pointer; border-radius: 2px; }
+  .seq i.ns { color: var(--muted); }
+  .seq i.on { color: #fff; }
+  .seq i.cdr { box-shadow: inset 0 -2px 0 var(--accent); }
+  .seq i.sel { outline: 2px solid var(--text); outline-offset: -1px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 0 0;
+            font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -80,14 +137,28 @@
   <button class="tab" role="tab" data-tab="structure" aria-selected="false">Structure</button>
 </div>
 
-<div class="card" id="panel"></div>
+<div class="card" id="tab-compare"></div>
+<div class="card" id="tab-developability" hidden></div>
+<div class="card" id="tab-structure" hidden>
+  <div class="picker" id="picker"></div>
+  <p class="sname" id="sname"></p>
+  <div class="modes" id="modes"></div>
+  <div class="readout" id="readout" hidden></div>
+  <div id="view"></div>
+  <p class="note" id="viewmsg" hidden></p>
+  <div class="seq" id="seq"></div>
+  <div class="legend" id="legend"></div>
+  <p class="note" id="vicinity"></p>
+</div>
 
 <script id="panel-data" type="application/json">/*PANEL_DATA*/</script>
+<script>/*VIEWER_LIBRARY*/</script>
 <script>
 "use strict";
 
 const DATA = JSON.parse(document.getElementById("panel-data").textContent);
 const el = (id) => document.getElementById(id);
+const has = (v) => v !== null && v !== undefined;
 
 // A measurement that was never taken reads "not run", never blank and never
 // green: a blank cell is read as a pass, which is the one reading that is
@@ -105,6 +176,14 @@ function flag(value) {
   // The word as well as the colour, so the panel is readable without it.
   return known ? '<span class="' + word + '">' + word + "</span>" : String(value);
 }
+
+function shownValue(v) {
+  return !has(v) ? "&mdash;"
+    : Math.abs(v) >= 10 ? Number(v).toFixed(2)
+    : (v === Math.round(v) ? String(v) : Number(v).toFixed(3));
+}
+
+// --- Compare ---------------------------------------------------------------
 
 function compare() {
   const rows = DATA.candidates.map((candidate) => {
@@ -135,21 +214,444 @@ function compare() {
     + DATA.warnings.map((w) => '<p class="note warn">' + w + "</p>").join("");
 }
 
-function placeholder(what) {
-  return '<p class="empty">The ' + what + " tab is not built yet.</p>";
+// --- Developability --------------------------------------------------------
+// TAP's five flags, each with the number behind it. The word is printed next
+// to the value, never the colour alone: a colour is unreadable to anyone who
+// cannot see it and unquotable by everyone else.
+
+function limitsLine(key) {
+  const t = DATA.thresholds[key] || {};
+  const bits = [];
+  if (has(t.red_below)) bits.push("red below " + t.red_below);
+  if (has(t.amber_up_to)) bits.push("amber up to " + t.amber_up_to);
+  if (has(t.amber_from)) bits.push("amber from " + t.amber_from);
+  if (has(t.red_above)) bits.push("red above " + t.red_above);
+  return bits.length ? bits.join(", ") : "no threshold";
 }
 
+function developability() {
+  if (!DATA.developability.length) {
+    return '<p class="empty">No candidates to flag.</p>';
+  }
+  const keys = DATA.tap_keys;
+  const rows = DATA.developability.map((row) => {
+    const by = {};
+    row.flags.forEach((f) => { by[f.key] = f; });
+    return "<tr" + (row.is_parental ? ' class="parental"' : "") + ">"
+      + '<td class="name">' + row.name
+      + (row.is_parental ? ' <span class="chip">parental</span>' : "")
+      + "</td>"
+      + keys.map((key) => {
+          const f = by[key];
+          // Four readings, kept apart on purpose: measured, flagged by the
+          // results table but with the number gone, and never run at all.
+          if (!f || (f.value.state !== "ok" && f.flag.state !== "ok")) {
+            return '<td class="num"><span class="chip">not run</span></td>';
+          }
+          const value = f.value.state === "ok"
+            ? shownValue(f.value.value)
+            : '<span class="chip">no value</span>';
+          const word = f.flag.state === "ok"
+            ? ' <span class="word">' + flag(f.flag.value) + "</span>"
+            : ' <span class="chip">unflagged</span>';
+          return '<td class="num">' + value + word + "</td>";
+        }).join("")
+      + "</tr>";
+  }).join("");
+
+  return '<table><thead><tr><th>antibody</th>'
+    + keys.map((k) => '<th class="num" title="' + DATA.metric_names[k] + '">'
+        + k + "</th>").join("")
+    + "</tr></thead><tbody>" + rows + "</tbody></table>"
+    + '<ul class="limits">'
+    + keys.map((k) => "<li><b>" + k + "</b> &middot; " + DATA.metric_names[k]
+        + " &middot; " + limitsLine(k) + "</li>").join("")
+    + "</ul>"
+    + '<p class="note">Thresholds are TAP\'s own, calibrated on the variable '
+    + "regions of 934 post-Phase-I clinical-stage therapeutics. A value "
+    + "sitting on a threshold is flagged amber."
+    + (DATA.tap_run
+        ? " Values read from " + '<span class="name">'
+          + DATA.tap_run.split("/").pop() + "</span>."
+        : "")
+    + "</p>"
+    + (DATA.counts.with_tap < DATA.counts.candidates
+        ? '<p class="note warn">' + (DATA.counts.candidates - DATA.counts.with_tap)
+          + " of " + DATA.counts.candidates + " candidates have no TAP run in "
+          + "this directory; their rows say so rather than showing a pass.</p>"
+        : "");
+}
+
+// --- Structure -------------------------------------------------------------
+// The structure, the residue annotation and the sequence strip are the ones
+// `abi_report.patches` builds for the patch-map report, so the panel and the
+// report show the same model annotated the same way.
+
+const STRUCTS = DATA.structures || [];
+const HYDRO = ["#f0d9a8", "#e8b45c", "#dd8c2a", "#c35f17", "#9e3310"];
+const POS = "#2563d4", NEG = "#cf3620", CDRC = "#12a08c";
+const GROUND_BY = { H: "#6c7c87", L: "#c2c9c3", K: "#c2c9c3" };
+const groundOf = (chain) => GROUND_BY[chain] || "#9aa6a0";
+
+const LAYERS = [
+  { id: "psh", label: "Hydrophobic", swatch: "#dd8c2a", on: true,
+    color: (r) => (r.h > 0 ? hydroColor(r.h) : null) },
+  { id: "pnc", label: "Negative patch", swatch: NEG, on: true,
+    color: (r) => (r.q < 0 ? NEG : null) },
+  { id: "ppc", label: "Positive patch", swatch: POS, on: false,
+    color: (r) => (r.q > 0 ? POS : null) },
+  { id: "cdr", label: "CDR backbone", swatch: CDRC, on: false, geometry: true },
+];
+const ORDER = ["pnc", "ppc", "psh"];     // later entries lose a shared residue
+const layerOn = (id) => LAYERS.some((l) => l.id === id && l.on);
+
+let AB = null, RES = [], CDR = [], SEQ = [], hMin = 0, hMax = 1, current = -1;
+let viewer = null, booted = false, surface = true, picked = null;
+
+function hydroColor(h) {
+  const t = hMax > hMin ? (h - hMin) / (hMax - hMin) : 0.5;
+  return HYDRO[Math.min(HYDRO.length - 1, Math.max(0, Math.floor(t * HYDRO.length)))];
+}
+
+function flagsOf(name) {
+  const row = DATA.developability.find((r) => r.name === name);
+  return row ? row.flags : [];
+}
+
+function colorMap() {
+  const out = {};
+  for (const id of ORDER) {
+    const layer = LAYERS.find((l) => l.id === id);
+    if (!layer.on) continue;
+    for (const r of RES) {
+      const key = r.c + ":" + r.i;
+      if (out[key]) continue;              // an earlier layer claimed it
+      const colour = layer.color(r);
+      if (colour) out[key] = colour;
+    }
+  }
+  return out;
+}
+
+function buildPicker() {
+  el("picker").innerHTML = STRUCTS.map((s, i) => {
+    const dots = DATA.tap_keys.map((key) => {
+      const f = flagsOf(s.name).find((x) => x.key === key);
+      const word = f && f.flag.state === "ok" ? f.flag.value : "grey";
+      return '<span class="dot ' + word + '" title="' + key + " " + word + '"></span>';
+    }).join("");
+    return '<button class="pick-btn" type="button" data-i="' + i
+      + '" aria-pressed="false">' + s.name
+      + '<span class="dots">' + dots + "</span></button>";
+  }).join("");
+}
+
+function buildSeq() {
+  if (!SEQ.length) { el("seq").innerHTML = ""; return; }
+  const map = colorMap();
+  let html = "", chain = null, ruler = "", letters = "";
+  const flush = () => {
+    if (chain === null) return;
+    html += '<div class="srow ruler"><span class="slbl">' + chain + "</span>"
+      + ruler + '</div><div class="srow"><span class="slbl"></span>'
+      + letters + "</div>";
+    ruler = letters = "";
+  };
+  for (const r of SEQ) {
+    if (r.c !== chain) { flush(); chain = r.c; }
+    const n = parseInt(r.i, 10);
+    ruler += "<i>" + (n % 10 === 0 ? (String(n).slice(-2, -1) || "|") : "·") + "</i>";
+    const bg = r.s ? map[r.c + ":" + r.i] : null;
+    const cls = (r.s ? "s" : "ns") + (bg ? " on" : "") + (r.cdr ? " cdr" : "")
+      + (picked && picked.c === r.c && String(picked.i) === String(r.i) ? " sel" : "");
+    letters += '<i class="' + cls + '" data-c="' + r.c + '" data-i="' + r.i
+      + '" title="' + r.c + r.i + " " + r.a + (r.cdr ? " · CDR" : "")
+      + (r.s ? "" : " · not scored by TAP") + '"'
+      + (bg ? ' style="background:' + bg + '"' : "") + ">" + r.a + "</i>";
+  }
+  flush();
+  el("seq").innerHTML = html;
+}
+
+function buildLegend() {
+  if (!AB) return;
+  const bits = [];
+  if (layerOn("psh")) {
+    bits.push("<span>" + HYDRO.map((c) => '<i style="background:' + c + '"></i>').join("")
+      + hMin.toFixed(2) + " → " + hMax.toFixed(2)
+      + " per residue type (the PSH input, not the PSH score)</span>");
+  }
+  if (layerOn("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
+  if (layerOn("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
+  if (layerOn("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
+  bits.push("<span>" + AB.chains.map((ch) =>
+    '<i style="background:' + groundOf(ch) + '"></i>' + ch).join("")
+    + "&nbsp;not scored by TAP</span>");
+  el("legend").innerHTML = bits.join("");
+}
+
+function showReadout() {
+  const bar = el("readout");
+  if (!picked) { bar.hidden = true; return; }
+  const r = picked.r, sq = picked.seq;
+  const bits = [picked.c + picked.i + (r ? " " + r.n : (sq ? " " + sq.a : ""))];
+  bits.push((r ? r.cdr : sq && sq.cdr) ? "CDR" : "framework");
+  if (r) {
+    bits.push(r.h > 0 ? "hydrophobicity " + r.h.toFixed(3) : "no hydrophobicity");
+    bits.push(r.q === 0 ? "neutral"
+      : "charge " + (r.q > 0 ? "+" : "−") + Math.abs(r.q).toFixed(2));
+  } else {
+    // Every residue is worth a look; only TAP's CDR-vicinity set has numbers.
+    bits.push("not scored — TAP annotates the CDR vicinity only");
+  }
+  bar.innerHTML = "<b>" + AB.name + " " + bits[0] + "</b> · "
+    + bits.slice(1).join(" · ")
+    + '<button type="button" id="unpick">clear</button>';
+  bar.hidden = false;
+  el("unpick").addEventListener("click", () => pick(null, null));
+}
+
+function pick(chain, position) {
+  if (chain === null) {
+    picked = null;
+  } else {
+    const same = (x) => x.c === chain && String(x.i) === String(position);
+    const sq = SEQ.find(same), r = RES.find(same);
+    if (!sq && !r) return;
+    picked = { c: chain, i: position, seq: sq || null, r: r || null };
+  }
+  showReadout();
+  draw();
+  if (viewer) {
+    // Fit the residue plus everything within 12 A of it, not the residue
+    // alone: fitting one side chain fills the frame with it and loses the
+    // patch it belongs to, which is the reason for looking.
+    viewer.zoomTo(picked
+      ? { chain: picked.c, resi: [parseInt(picked.i, 10)], expand: 12 }
+      : {}, 600);
+  }
+}
+
+function draw() {
+  buildSeq();
+  buildLegend();
+  if (!viewer || !AB || !AB.payload.pdb) return;
+  viewer.removeAllSurfaces();
+  viewer.removeAllLabels();
+  const map = colorMap(), by = {}, claimed = [];
+  for (const key of Object.keys(map)) {
+    const [chain, position] = key.split(":"), colour = map[key];
+    by[colour] = by[colour] || {};
+    by[colour][chain] = (by[colour][chain] || []).concat([parseInt(position, 10)]);
+    claimed.push(parseInt(position, 10));
+  }
+  const translucent = surface && layerOn("cdr");
+  for (const ch of AB.chains) {
+    viewer.setStyle({ chain: ch }, { cartoon: { color: groundOf(ch) } });
+  }
+  if (layerOn("cdr")) {
+    const cdrBy = {};
+    for (const r of CDR) {
+      cdrBy[r.c] = (cdrBy[r.c] || []).concat([parseInt(r.i, 10)]);
+    }
+    for (const ch of Object.keys(cdrBy)) {
+      viewer.setStyle({ chain: ch, resi: cdrBy[ch] },
+        { cartoon: { color: CDRC, thickness: 1.0 } });
+    }
+  }
+  if (surface) {
+    // The ground surface covers only what no layer claimed, so a coloured
+    // patch is never drawn underneath an opaque grey shell.
+    for (const ch of AB.chains) {
+      viewer.addSurface($3Dmol.SurfaceType.VDW,
+        { opacity: translucent ? 0.55 : 0.9, color: groundOf(ch) },
+        claimed.length ? { chain: ch, not: { resi: claimed } } : { chain: ch });
+    }
+    for (const colour of Object.keys(by)) {
+      for (const ch of Object.keys(by[colour])) {
+        viewer.addSurface($3Dmol.SurfaceType.VDW,
+          { opacity: translucent ? 0.72 : 1.0, color: colour },
+          { chain: ch, resi: by[colour][ch] });
+      }
+    }
+  } else {
+    for (const colour of Object.keys(by)) {
+      for (const ch of Object.keys(by[colour])) {
+        viewer.setStyle({ chain: ch, resi: by[colour][ch] },
+          { cartoon: { color: colour }, stick: { color: colour, radius: 0.2 } });
+      }
+    }
+  }
+  if (picked) {
+    const sel = { chain: picked.c, resi: [parseInt(picked.i, 10)] };
+    // Keep the residue's own colour: a marker colour would throw away the one
+    // thing the click asks about, which patch it is in.
+    const own = map[picked.c + ":" + picked.i] || groundOf(picked.c);
+    viewer.addStyle(sel, { stick: { color: own, radius: 0.32 } });
+    if (surface) {
+      viewer.addSurface($3Dmol.SurfaceType.VDW, { opacity: 1.0, color: own }, sel);
+    }
+    viewer.addResLabels(sel, { fontSize: 11, fontColor: "white",
+                               backgroundColor: "black", backgroundOpacity: 0.8 });
+  }
+  viewer.render();
+}
+
+function selectStructure(index) {
+  if (index === current || !STRUCTS[index]) return;
+  current = index;
+  AB = STRUCTS[index];
+  RES = AB.payload.residues || [];
+  CDR = AB.payload.cdr || [];
+  SEQ = AB.payload.seq || [];
+  const hs = RES.map((r) => r.h).filter((h) => h > 0);
+  hMin = hs.length ? Math.min.apply(null, hs) : 0;
+  hMax = hs.length ? Math.max.apply(null, hs) : 1;
+  picked = null;
+  el("readout").hidden = true;
+
+  // The name sits above the view at all times. A structure with no label is a
+  // picture of an antibody, which is not the same as evidence about one.
+  el("sname").innerHTML = AB.name + " <span>" + AB.chains.join(" + ")
+    + " chains · " + AB.counts.residues + " residues · ABodyBuilder2 "
+    + "model, annotated by TAP"
+    + (AB.in_table ? "" : " · not in this results table") + "</span>";
+  el("vicinity").innerHTML = "<b>" + AB.counts.scored + " of "
+    + AB.counts.residues + "</b> residues are scored at all ("
+    + AB.counts.positive + " positive, " + AB.counts.negative + " negative, "
+    + AB.counts.cdr + " marked CDR). Grey means not scored, not zero — TAP "
+    + "annotates the CDR vicinity. Click any letter to see what that residue is.";
+
+  for (const button of el("picker").querySelectorAll("button")) {
+    button.setAttribute("aria-pressed",
+      String(parseInt(button.dataset.i, 10) === current));
+  }
+
+  if (!AB.payload.pdb) {
+    el("view").hidden = true;
+    el("viewmsg").hidden = false;
+    el("viewmsg").textContent = "No 3D view for " + AB.name
+      + " — the panel inlines the first few structures only, because it "
+      + "cannot fetch one after the page opens. Its flags, residues and "
+      + "sequence below are complete; the HTML report shows it in 3D.";
+    buildSeq();
+    buildLegend();
+    if (viewer) {
+      viewer.removeAllModels(); viewer.removeAllLabels();
+      viewer.removeAllSurfaces(); viewer.render();
+    }
+    size();
+    return;
+  }
+  el("view").hidden = false;
+  el("viewmsg").hidden = true;
+  buildSeq();
+  buildLegend();
+  if (viewer) {
+    viewer.removeAllModels();
+    viewer.removeAllLabels();
+    viewer.removeAllSurfaces();
+    viewer.addModel(AB.payload.pdb, "pdb");
+    viewer.zoomTo();
+    draw();
+  }
+  size();
+}
+
+function bootStructure() {
+  if (booted) return;
+  booted = true;
+  if (!STRUCTS.length) {
+    el("tab-structure").innerHTML =
+      '<p class="empty">No TAP-annotated structure under this run, so there '
+      + "is nothing to show here. The 3D view comes from the annotated model "
+      + "TAP writes beside its results; run TAP on these candidates to fill "
+      + "this tab.</p>";
+    return;
+  }
+  buildPicker();
+  el("modes").innerHTML = LAYERS.map((l) =>
+    '<button class="mode" type="button" data-id="' + l.id + '" aria-pressed="'
+    + l.on + '"><i class="swatch" style="background:' + l.swatch + '"></i>'
+    + l.label + "</button>").join("")
+    + '<button class="mode" type="button" id="surfbtn" aria-pressed="true">Surface</button>';
+
+  el("picker").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (button) selectStructure(parseInt(button.dataset.i, 10));
+  });
+  el("modes").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.id === "surfbtn") {
+      surface = !surface;
+      button.setAttribute("aria-pressed", String(surface));
+      button.textContent = surface ? "Surface" : "Cartoon";
+    } else if (button.dataset.id) {
+      for (const l of LAYERS) { if (l.id === button.dataset.id) l.on = !l.on; }
+      button.setAttribute("aria-pressed", String(layerOn(button.dataset.id)));
+    }
+    showReadout();
+    draw();
+  });
+  el("seq").addEventListener("click", (event) => {
+    const letter = event.target.closest("i[data-c]");
+    if (!letter) return;
+    // The same letter again puts it back, so there is a way out that does not
+    // need a second control.
+    if (picked && picked.c === letter.dataset.c
+        && String(picked.i) === letter.dataset.i) {
+      pick(null, null);
+    } else {
+      pick(letter.dataset.c, letter.dataset.i);
+    }
+  });
+
+  if (typeof $3Dmol === "undefined") {
+    el("view").innerHTML = '<p class="empty" style="padding:12px">The 3D '
+      + "viewer did not load. The sequence strip below holds the same "
+      + "annotation.</p>";
+  } else {
+    // 3Dmol builds VDW surfaces in a WebWorker spawned from a blob URL, which
+    // is refused wherever the page has an opaque origin -- and a panel frame
+    // always does. The exception is swallowed, so the cartoon draws and the
+    // surface silently never appears. Take the synchronous path always.
+    try {
+      if ($3Dmol.setSyncSurface) { $3Dmol.setSyncSurface(true); }
+    } catch (error) { /* leave the worker path in place */ }
+    // createViewer throws where there is no WebGL, and an uncaught throw here
+    // takes the rest of the page with it.
+    try {
+      viewer = $3Dmol.createViewer(el("view"), { backgroundAlpha: 0 });
+    } catch (error) { viewer = null; }
+    if (!viewer) {
+      el("view").innerHTML = '<p class="empty" style="padding:12px">The 3D '
+        + "view needs WebGL, which this view does not have. The sequence strip "
+        + "below holds the same annotation.</p>";
+    }
+  }
+  selectStructure(0);
+}
+
+// --- tabs ------------------------------------------------------------------
+
 const TABS = {
-  compare,
-  developability: () => placeholder("developability"),
-  structure: () => placeholder("structure"),
+  compare: () => { el("tab-compare").innerHTML = compare(); },
+  developability: () => { el("tab-developability").innerHTML = developability(); },
+  structure: bootStructure,
 };
+const built = {};
 
 function show(name) {
   for (const tab of document.querySelectorAll(".tab")) {
     tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
   }
-  el("panel").innerHTML = TABS[name]();
+  for (const key of Object.keys(TABS)) {
+    el("tab-" + key).hidden = key !== name;
+  }
+  // Built once and kept in the DOM: the 3D viewer is bound to its element, so
+  // re-rendering the tab on every switch would strand the old one.
+  if (!built[name]) { built[name] = true; TABS[name](); }
   size();
 }
 

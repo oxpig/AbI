@@ -282,9 +282,18 @@ def _show_results(server, arguments: dict) -> dict:
                                                  "error": str(exc)}, indent=2)}],
                 "isError": True}
 
-    page = (HERE / "abi_panel" / "results.html").read_text().replace(
-        "/*PANEL_DATA*/", json.dumps(payload, separators=(",", ":"),
-                                     default=str))
+    # The 3D viewer is half a megabyte, so it goes in only when there is a
+    # structure to draw. Inlined rather than fetched: the page has no network
+    # and no CDN, which is also what makes it work from a file:// report.
+    viewer = ""
+    if any(s["payload"].get("pdb") for s in payload.get("structures", [])):
+        from abi_report import viewer_js
+        viewer = viewer_js()
+
+    page = ((HERE / "abi_panel" / "results.html").read_text()
+            .replace("/*PANEL_DATA*/", json.dumps(payload, separators=(",", ":"),
+                                                  default=str))
+            .replace("/*VIEWER_LIBRARY*/", viewer))
     digest = hashlib.sha256(page.encode()).hexdigest()[:16]
     uri = f"ui://abi/run-{digest}.html"
     server.pages[uri] = page
