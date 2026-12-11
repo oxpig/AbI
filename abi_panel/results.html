@@ -345,7 +345,11 @@ function developability() {
 // `abi_report.patches` builds for the patch-map report, so the panel and the
 // report show the same model annotated the same way.
 
-const STRUCTS = DATA.structures || [];
+// Filled when a run arrives, not when the script loads: the page is served
+// empty and the run comes later, so reading `DATA` here threw before a line
+// of the panel had been drawn -- and a script that throws renders as an
+// empty box, which is exactly what two rounds of "nothing on screen" were.
+let STRUCTS = [];
 const HYDRO = ["#f0d9a8", "#e8b45c", "#dd8c2a", "#c35f17", "#9e3310"];
 const POS = "#2563d4", NEG = "#cf3620", CDRC = "#12a08c";
 const GROUND_BY = { H: "#6c7c87", L: "#c2c9c3", K: "#c2c9c3" };
@@ -723,14 +727,33 @@ for (const tab of document.querySelectorAll(".tab")) {
   tab.addEventListener("click", () => show(tab.dataset.tab));
 }
 
+// What the panel tells the conversation about itself.
+//
+// Nothing else can: the page cannot call a tool and the server never hears
+// from it, so whether a panel drew anything has been a question only the
+// person looking at the screen could answer. `ui/update-model-context` is
+// the one channel out that this host advertises, and one line through it
+// turns "I see nothing" into something the model can read. It overwrites
+// the previous line rather than adding to it, so the panel's own report
+// never accumulates in the conversation.
+function report(line) {
+  try {
+    request("ui/update-model-context",
+            { content: [{ type: "text", text: "AbI panel: " + line }] })
+      .catch(() => {});
+  } catch (error) { /* a host without it loses a diagnostic, nothing more */ }
+}
+
 function waiting(message) {
   document.querySelector(".tabs").hidden = true;
   el("tab-compare").hidden = false;
   el("tab-compare").innerHTML = '<p class="empty">' + message + "</p>";
   size();
+  report("open, drawing no run. " + message);
 }
 
 function start() {
+  STRUCTS = DATA.structures || [];
   document.querySelector(".tabs").hidden = false;
   el("title").textContent = DATA.counts.candidates + " candidates";
   el("run").textContent = DATA.run;
@@ -742,6 +765,9 @@ function start() {
   viewer = null;
   picked = null;
   show("compare");
+  report("drawing " + DATA.counts.candidates + " candidates from "
+    + DATA.table + ", " + DATA.counts.with_tap + " with TAP flags, "
+    + DATA.counts.structures_inlined + " structures.");
 }
 
 // --- host handshake --------------------------------------------------------

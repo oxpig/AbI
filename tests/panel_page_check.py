@@ -1,0 +1,192 @@
+"""Run the panel page's own code, with a run delivered the way the host does.
+
+`mcp_app_check.py` checks what the server advertises. Nothing checked what
+the page *does*, and the page is where the panel actually failed: a single
+top-level read of the run data threw while the page was still empty, and a
+script that throws renders as a blank box. On screen that is indistinguishable
+from a page that never loaded, so two rounds were spent blaming the host.
+
+So the script is executed here, under a document stub small enough to read, in
+two conditions:
+
+  * loaded with no run, which is how the host serves it; and
+  * handed a real `show_results` result as `ui/notifications/tool-result`.
+
+It needs `node`, and skips rather than fails without one.
+
+    PYTHONPATH=$AbI_HOME $AbI_PYTHON tests/panel_page_check.py
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import abi_mcp                                               # noqa: E402
+
+HARNESS = r"""
+// A document stub: enough of one for the panel, and no more. Every element
+// is made on demand and remembers what was written into it, which is all the
+// assertions below need.
+const nodes = {};
+const make = (id) => ({
+  id, innerHTML: "", textContent: "", hidden: false,
+  dataset: {}, style: { setProperty() {}, height: "" },
+  scrollWidth: 800, scrollHeight: 600,
+  addEventListener() {}, removeEventListener() {},
+  querySelectorAll: () => [], querySelector: () => null,
+  closest: () => null, getAttribute: () => null, setAttribute() {},
+});
+const node_for = (id) => (nodes[id] = nodes[id] || make(id));
+
+const tabs = ["compare", "developability", "structure"].map((name) => {
+  const node = make("tab-button-" + name);
+  node.dataset.tab = name;
+  return node;
+});
+
+globalThis.document = {
+  getElementById: node_for,
+  querySelector: (sel) => (sel === ".tabs" ? node_for("tabs") : null),
+  querySelectorAll: (sel) => (sel === ".tab" ? tabs : []),
+  documentElement: { dataset: {}, style: { setProperty() {} } },
+  addEventListener() {},
+  get body() { return node_for("body"); },
+  readyState: "complete",
+};
+document.getElementById("panel-data").textContent = "/*PANEL_DATA*/";
+
+const sent = [];
+const listeners = [];
+globalThis.window = {
+  parent: { postMessage: (m) => sent.push(m) },
+  addEventListener: (type, fn) => { if (type === "message") listeners.push(fn); },
+  removeEventListener: (type, fn) => {
+    const at = listeners.indexOf(fn);
+    if (at >= 0) listeners.splice(at, 1);
+  },
+};
+globalThis.deliver = (message) => {
+  for (const fn of listeners.slice()) fn({ data: message });
+};
+globalThis.sent = sent;
+globalThis.panelNodes = nodes;
+"""
+
+CHECKS = r"""
+const out = { sent_methods: sent.map((m) => m.method).filter(Boolean) };
+out.empty_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
+deliver(TOOL_RESULT);
+out.after_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
+out.title = (panelNodes["title"] || {}).textContent || "";
+out.context = sent.filter((m) => m.method === "ui/update-model-context")
+                  .map((m) => m.params.content[0].text);
+// Every tab is rendered, because a tab that throws when it is opened is the
+// same blank box as a page that throws when it loads.
+for (const name of ["developability", "structure"]) {
+  show(name);
+  out[name] = (panelNodes["tab-" + name] || {}).innerHTML || "";
+}
+for (const id of ["picker", "sname", "view", "seq"]) {
+  out[id] = (panelNodes[id] || {}).innerHTML || "";
+}
+console.log(JSON.stringify(out));
+"""
+
+FAILURES = []
+
+
+def check(label, condition, detail=""):
+    print(f"{'ok  ' if condition else 'FAIL'}  {label}"
+          + (f"  [{detail}]" if detail and not condition else ""))
+    if not condition:
+        FAILURES.append(label)
+
+
+def main() -> int:
+    node = shutil.which("node")
+    if not node:
+        print("skip  node is not installed; the page's code was not run")
+        return 0
+
+    page = (Path(abi_mcp.__file__).resolve().parent / "abi_panel"
+            / "results.html").read_text()
+    script = re.findall(r"<script>(.*?)</script>", page, re.S)[-1]
+
+    runs = sorted(p for p in (Path(abi_mcp.__file__).resolve().parent
+                              / "outputs").glob("claude_code/*") if p.is_dir())
+    result = None
+    for candidate in runs:
+        opened = abi_mcp.PANEL_TOOLS["show_results"]["handler"](
+            type("S", (), {"pages": {}})(),
+            {"run_dir": str(candidate), "max_structures": 1})
+        if not opened.get("isError"):
+            result = opened
+            break
+    if result is None:
+        print("skip  no run directory to deliver")
+        return 0
+
+    notification = {"jsonrpc": "2.0", "method": "ui/notifications/tool-result",
+                    "params": {"result": result}}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "page.js"
+        path.write_text(HARNESS
+                        + "\nconst TOOL_RESULT = "
+                        + json.dumps(notification) + ";\n"
+                        + script + "\n" + CHECKS)
+        done = subprocess.run([node, str(path)], capture_output=True, text=True)
+
+    check("the page runs with no run in it, instead of throwing",
+          done.returncode == 0, done.stderr.strip()[-400:])
+    if done.returncode != 0:
+        print("\n1 check(s) failed:\n  - the page's script threw on load")
+        return 1
+
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    table = json.loads(result["content"][1]["text"])
+    first = table["candidates"][0]["name"]
+
+    check("an empty page says it is waiting rather than showing nothing",
+          "Opening the run" in out["empty_text"])
+    check("the page asks the host to initialise it",
+          "ui/initialize" in out["sent_methods"])
+    check("a delivered result draws the candidates",
+          "<table" in out["after_text"] and first in out["after_text"])
+    check("the header counts the candidates it drew",
+          str(table["counts"]["candidates"]) in out["title"])
+    check("the panel reports back what it drew",
+          any("drawing" in line for line in out["context"]))
+    check("the developability tab renders its flags",
+          "<table" in out["developability"]
+          and "green" in out["developability"] + "amber" + "red")
+    structure_names = [s["name"] for s in table.get("structures", [])]
+    if structure_names:
+        check("the structure tab lists the antibodies and labels the one shown",
+              all(name in out["picker"] for name in structure_names)
+              and structure_names[0] in out["sname"])
+        check("the sequence strip is drawn without a 3D viewer present",
+              "srow" in out["seq"] and "No 3D view" in out["view"])
+    else:
+        check("a run with no TAP structure says so in the structure tab",
+              "No TAP" in out["structure"])
+
+    print()
+    if FAILURES:
+        print(f"{len(FAILURES)} check(s) failed:")
+        for label in FAILURES:
+            print(f"  - {label}")
+        return 1
+    print("all panel page checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
