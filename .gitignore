@@ -68,3 +68,4 @@ space2_clusters_*.csv
 *.bak_*
 testset_with_issues.csv
 abagent_reference_cot.md
+raw_video/

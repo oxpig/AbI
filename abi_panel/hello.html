@@ -167,8 +167,16 @@ function applyHostContext(context) {
   }
 }
 
+let lastResult = {};
+
 function showResult(result) {
   if (!result) return;
+  lastResult = result;
+  const payload = (result.structuredContent || {}).payload;
+  if (payload !== undefined) {
+    check("payload", "Bulk data arrived in structuredContent", "pass",
+          payload.length + " chars");
+  }
   const value = (result.structuredContent || {}).value;
   if (value !== undefined) {
     el("value").textContent = String(value);
@@ -184,29 +192,35 @@ function showResult(result) {
 
 // --- bridge probes ---------------------------------------------------------
 // Rendering the page proves less than it looks: the panel is only useful if it
-// can also pull its own data. These two calls are what Part 3 would depend on.
-async function probeTools() {
-  check("tools", "Page can call a tool (tools/call)", "wait", "calling…");
+// can also get at its data. A first run in Claude on a remote session rendered
+// the page and refused both of these, so each is now asked more than one way --
+// the failure mode decides whether the structures come through a tool call the
+// page makes, or have to ride along in the tool result that opened the panel.
+async function probeTool(key, label, name, args) {
+  check(key, label, "wait", "calling…");
   try {
-    const result = await request("tools/call",
-      { name: "abi_panel_probe", arguments: { echo: "panel" } });
+    const result = await request("tools/call", { name, arguments: args || {} });
+    if (result.isError) throw new Error((result.content || [])
+      .map((c) => c.text).join(" ").slice(0, 90) || "isError");
     const value = (result.structuredContent || {}).echo
-      || (result.content || []).map((c) => c.text).join(" ");
-    check("tools", "Page can call a tool (tools/call)", "pass", String(value).slice(0, 80));
+      ?? (result.structuredContent || {}).value
+      ?? (result.content || []).map((c) => c.text).join(" ");
+    check(key, label, "pass", String(value).slice(0, 70));
   } catch (error) {
-    check("tools", "Page can call a tool (tools/call)", "fail", error.message);
+    check(key, label, "fail", error.message.slice(0, 90));
   }
 }
 
-async function probeResources() {
-  check("resources", "Page can read a resource (resources/read)", "wait", "reading…");
+async function probeResource(key, label, uri) {
+  check(key, label, "wait", "reading…");
   try {
-    const result = await request("resources/read", { uri: "abi://panel/probe.json" });
-    const text = ((result.contents || [])[0] || {}).text || "";
-    check("resources", "Page can read a resource (resources/read)", "pass",
-          text.replace(/\s+/g, " ").slice(0, 80));
+    const result = await request("resources/read", { uri });
+    const first = (result.contents || [])[0] || {};
+    const size = (first.text || first.blob || "").length;
+    check(key, label, size ? "pass" : "fail",
+          size ? size + " chars" : "empty contents");
   } catch (error) {
-    check("resources", "Page can read a resource (resources/read)", "fail", error.message);
+    check(key, label, "fail", error.message.slice(0, 90));
   }
 }
 
@@ -254,8 +268,22 @@ check("handshake", "Host answered ui/initialize", "wait", "waiting…");
     }
   }, 8000);
 
-  await probeTools();
-  await probeResources();
+  // Two tools: one the model may also call, one the page alone may call. If
+  // only the app-only tool is refused, the block is visibility; if both are,
+  // the host does not proxy page-initiated calls at all.
+  await probeTool("tool-app", "tools/call — panel_probe (app-only)",
+                  "panel_probe", { echo: "panel" });
+  await probeTool("tool-model", "tools/call — panel_hello (model + app)",
+                  "panel_hello", { value: "from the page" });
+  // Three resources: the page's own ui:// URI, the plain markdown document
+  // this server has served since before any of this, and the small JSON one.
+  await probeResource("res-ui", "resources/read — ui://abi/hello.html",
+                      "ui://abi/hello.html");
+  await probeResource("res-ref", "resources/read — abi://reference",
+                      "abi://reference");
+  await probeResource("res-json", "resources/read — abi://panel/probe.json",
+                      "abi://panel/probe.json");
+
   notify("ui/notifications/size-changed",
          { width: document.body.scrollWidth, height: document.body.scrollHeight });
 })();

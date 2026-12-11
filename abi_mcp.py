@@ -135,9 +135,17 @@ def _version() -> str:
 def _hello(server, arguments: dict) -> dict:
     """The spike's tool: open the panel and hand it one value."""
     value = arguments.get("value") or "hello from AbI"
+    structured = {"value": value, "ui_capability": server.ui_capability}
+    # A host that will not let the page fetch its own data leaves one route
+    # for a PDB: the result that opened the panel. The spec says
+    # structuredContent is not added to model context, so this asks the host
+    # whether that holds -- the page reports the size it received, and the
+    # session reports whether the bulk reached the conversation.
+    kilobytes = arguments.get("payload_kb") or 0
+    if kilobytes:
+        structured["payload"] = "ATOM" * (256 * int(kilobytes))
     return {
-        "structuredContent": {"value": value,
-                              "ui_capability": server.ui_capability},
+        "structuredContent": structured,
         "content": [{"type": "text", "text": json.dumps(
             {"success": True, "value": value,
              "panel": "ui://abi/hello.html",
@@ -166,9 +174,15 @@ PANEL_TOOLS = {
                         "this tool's result, and reports which parts of the "
                         "MCP Apps bridge the host provides."),
         "schema": {"type": "object",
-                   "properties": {"value": {
-                       "type": "string",
-                       "description": "Text for the panel to display."}},
+                   "properties": {
+                       "value": {"type": "string",
+                                 "description": "Text for the panel to display."},
+                       "payload_kb": {
+                           "type": "integer",
+                           "description": "Diagnostic: also return this many "
+                                          "kB of filler in structuredContent, "
+                                          "to see what the host does with "
+                                          "bulk data in a tool result."}},
                    "required": []},
         "visibility": ["model", "app"],
         "resourceUri": "ui://abi/hello.html",
