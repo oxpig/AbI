@@ -277,8 +277,15 @@ check("handshake", "Host answered ui/initialize", "wait", "waiting…");
                   "panel_hello", { value: "from the page" });
   // Three resources: the page's own ui:// URI, the plain markdown document
   // this server has served since before any of this, and the small JSON one.
-  await probeResource("res-ui", "resources/read — ui://abi/hello.html",
-                      "ui://abi/hello.html");
+  // The page's URI is content-hashed, so the server has to tell it which.
+  for (let i = 0; i < 30 && !lastResult.structuredContent; i++) {
+    await new Promise((r) => setTimeout(r, 100));     // the result is a notification
+  }
+  const pageUri = (lastResult.structuredContent || {}).page_uri;
+  if (pageUri) {
+    await probeResource("res-ui", "resources/read — the page's own ui:// URI",
+                        pageUri);
+  }
   await probeResource("res-ref", "resources/read — abi://reference",
                       "abi://reference");
   await probeResource("res-json", "resources/read — abi://panel/probe.json",

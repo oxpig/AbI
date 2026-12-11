@@ -45,7 +45,7 @@ def call(method, params=None, tools=None):
 def main() -> int:
     # -- the page resource --------------------------------------------------
     listing = call("resources/list")["result"]["resources"]
-    ui = [r for r in listing if r["uri"] == "ui://abi/hello.html"]
+    ui = [r for r in listing if r["uri"] == abi_mcp.HELLO_URI]
     check("the panel page is listed as a resource", len(ui) == 1)
     if ui:
         check("it is served under the MCP Apps MIME type",
@@ -54,7 +54,7 @@ def main() -> int:
     check("the page's probe resource is listed",
           any(r["uri"] == "abi://panel/probe.json" for r in listing))
 
-    read = call("resources/read", {"uri": "ui://abi/hello.html"})["result"]
+    read = call("resources/read", {"uri": abi_mcp.HELLO_URI})["result"]
     content = read["contents"][0]
     check("reading the page gives HTML under the same MIME type",
           content["mimeType"] == "text/html;profile=mcp-app"
@@ -77,6 +77,14 @@ def main() -> int:
     unknown = call("resources/read", {"uri": "ui://abi/nope.html"})
     check("an unknown ui:// resource is an error, not an empty page",
           "error" in unknown)
+    check("the page's URI carries a hash of the page, so a host cache cannot "
+          "serve a stale panel",
+          abi_mcp.HELLO_URI.startswith("ui://abi/hello-")
+          and abi_mcp.HELLO_URI.endswith(".html")
+          and len(abi_mcp.HELLO_URI) == len("ui://abi/hello-.html") + 16)
+    check("the hash follows the page's contents",
+          abi_mcp._ui_uri("abi_panel/hello.html", "hello") == abi_mcp.HELLO_URI
+          and abi_mcp._ui_uri("abi_mcp.py", "hello") != abi_mcp.HELLO_URI)
 
     # -- the tools ----------------------------------------------------------
     tools = {t["name"]: t for t in call("tools/list")["result"]["tools"]}
@@ -84,7 +92,7 @@ def main() -> int:
     hello = tools.get("panel_hello", {})
     check("it points at the page through _meta.ui.resourceUri",
           hello.get("_meta", {}).get("ui", {}).get("resourceUri")
-          == "ui://abi/hello.html")
+          == abi_mcp.HELLO_URI)
     check("it is visible to both the model and the app",
           hello.get("_meta", {}).get("ui", {}).get("visibility")
           == ["model", "app"])
@@ -96,6 +104,17 @@ def main() -> int:
                                  "arguments": {"value": "x"}})["result"]
     check("the panel tool returns structuredContent for the page",
           result["structuredContent"]["value"] == "x")
+    # This host hands structuredContent to the model and drops the text
+    # block, so what is small here is a correctness matter, not tidiness.
+    check("structuredContent stays small when no payload is asked for",
+          len(json.dumps(result["structuredContent"])) < 200,
+          str(len(json.dumps(result["structuredContent"]))))
+    check("the page is told its own content-hashed URI",
+          result["structuredContent"]["page_uri"] == abi_mcp.HELLO_URI)
+    big = call("tools/call", {"name": "panel_hello",
+                              "arguments": {"payload_kb": 2}})["result"]
+    check("payload_kb returns the bulk it was asked for",
+          len(big["structuredContent"]["payload"]) == 2048)
     check("it also returns text, for a client that cannot render the page",
           json.loads(result["content"][0]["text"])["value"] == "x")
     check("the panel tool works with no arguments",

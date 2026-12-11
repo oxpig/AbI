@@ -38,6 +38,7 @@ Two implementation notes, both deliberate:
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -92,9 +93,27 @@ UI_MIME = "text/html;profile=mcp-app"
 #: return their text summary.
 UI_EXTENSION = "io.modelcontextprotocol/ui"
 
+def _ui_uri(path: str, stem: str) -> str:
+    """A `ui://` URI that changes when the page does.
+
+    The host caches a panel page against its URI: editing the HTML and calling
+    the tool again re-renders the version the host already has, which cost an
+    hour the first time it happened. Hashing the file into the URI means a
+    changed page is a different resource, so an updated AbI never leaves a
+    user looking at the panel that shipped with the version before.
+    """
+    file = HERE / path
+    if not file.is_file():
+        return f"ui://abi/{stem}.html"
+    digest = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
+    return f"ui://abi/{stem}-{digest}.html"
+
+
+HELLO_URI = _ui_uri("abi_panel/hello.html", "hello")
+
 #: The panel pages, as `ui://` resources. One for now -- the Part 1 spike.
 UI_RESOURCES = {
-    "ui://abi/hello.html": {
+    HELLO_URI: {
         "path": "abi_panel/hello.html",
         "name": "abi_panel_hello",
         "title": "AbI panel (hello)",
@@ -135,7 +154,12 @@ def _version() -> str:
 def _hello(server, arguments: dict) -> dict:
     """The spike's tool: open the panel and hand it one value."""
     value = arguments.get("value") or "hello from AbI"
-    structured = {"value": value, "ui_capability": server.ui_capability}
+    # `page_uri` is here because the page cannot know its own content-hashed
+    # URI, and a resource read of itself is the cleanest test of whether the
+    # host proxies reads at all. It is a few dozen characters; on this host
+    # structuredContent reaches the model, so nothing bulky belongs in it.
+    structured = {"value": value, "ui_capability": server.ui_capability,
+                  "page_uri": HELLO_URI}
     # A host that will not let the page fetch its own data leaves one route
     # for a PDB: the result that opened the panel. The spec says
     # structuredContent is not added to model context, so this asks the host
@@ -185,7 +209,7 @@ PANEL_TOOLS = {
                                           "bulk data in a tool result."}},
                    "required": []},
         "visibility": ["model", "app"],
-        "resourceUri": "ui://abi/hello.html",
+        "resourceUri": HELLO_URI,
         "handler": _hello,
     },
     "panel_probe": {
