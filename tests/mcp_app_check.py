@@ -69,6 +69,17 @@ def main() -> int:
           "http://" not in content["text"]
           and "https://" not in content["text"])
 
+    # Claude proxies a resource read for the page only when the URI is
+    # ui://, so the panel's data has to live under that scheme too.
+    data = call("resources/read",
+                {"uri": "ui://abi/probe-data.json"})["result"]
+    check("a ui:// resource that is not a page reads as JSON",
+          json.loads(data["contents"][0]["text"])["scheme"] == "ui")
+    bulk = call("resources/read",
+                {"uri": "ui://abi/probe-bulk.txt"})["result"]
+    check("a structure-sized ui:// resource reads whole",
+          len(bulk["contents"][0]["text"]) == 512 * 1024)
+
     probe = call("resources/read",
                  {"uri": "abi://panel/probe.json"})["result"]
     check("the probe resource reads as JSON from this server",

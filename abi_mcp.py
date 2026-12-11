@@ -129,8 +129,40 @@ def _panel_probe(_params: dict) -> dict:
             "text": json.dumps({"from": "abi_mcp", "version": _version()})}
 
 
+def _panel_data_probe(_params: dict) -> dict:
+    """The same JSON, under a `ui://` URI instead of an `abi://` one.
+
+    Claude reads the panel page's own `ui://` resource for the page and
+    refuses `abi://` outright, so the question for Part 3 is whether the
+    scheme is all that matters, or whether only the one resource named in the
+    tool's `_meta` may be read. This is a `ui://` URI that is not a page.
+    """
+    return {"mimeType": "application/json",
+            "text": json.dumps({"from": "abi_mcp", "scheme": "ui"})}
+
+
+def _panel_bulk_probe(_params: dict) -> dict:
+    """About the size of a real Fv's PDB, to find the ceiling on a read."""
+    return {"mimeType": "text/plain", "text": "ATOM" * (128 * 1024)}
+
+
 #: Resources that are generated rather than read off disk.
 DYNAMIC_RESOURCES = {
+    "ui://abi/probe-data.json": {
+        "name": "abi_panel_data_probe",
+        "title": "AbI panel data probe",
+        "description": "Small JSON under a ui:// URI, read by the panel page.",
+        "mimeType": "application/json",
+        "build": _panel_data_probe,
+    },
+    "ui://abi/probe-bulk.txt": {
+        "name": "abi_panel_bulk_probe",
+        "title": "AbI panel bulk probe",
+        "description": "Half a megabyte under a ui:// URI, the size of a "
+                       "structure the panel would load.",
+        "mimeType": "text/plain",
+        "build": _panel_bulk_probe,
+    },
     "abi://panel/probe.json": {
         "name": "abi_panel_probe_resource",
         "title": "AbI panel probe",
@@ -160,11 +192,11 @@ def _hello(server, arguments: dict) -> dict:
     # structuredContent reaches the model, so nothing bulky belongs in it.
     structured = {"value": value, "ui_capability": server.ui_capability,
                   "page_uri": HELLO_URI}
-    # A host that will not let the page fetch its own data leaves one route
-    # for a PDB: the result that opened the panel. The spec says
-    # structuredContent is not added to model context, so this asks the host
-    # whether that holds -- the page reports the size it received, and the
-    # session reports whether the bulk reached the conversation.
+    # Measured, not assumed: Claude puts structuredContent into the model's
+    # context and drops the text block, the reverse of what the spec says. 40
+    # kB of filler sent this way arrived in the conversation unbroken, so no
+    # structure may travel in a tool result. This argument is kept only to
+    # re-check the behaviour on another host.
     kilobytes = arguments.get("payload_kb") or 0
     if kilobytes:
         structured["payload"] = "ATOM" * (256 * int(kilobytes))

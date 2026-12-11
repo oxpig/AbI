@@ -286,10 +286,15 @@ check("handshake", "Host answered ui/initialize", "wait", "waiting…");
     await probeResource("res-ui", "resources/read — the page's own ui:// URI",
                         pageUri);
   }
+  // The two questions left: may the page read a ui:// resource that is not
+  // itself a page, and how big may one be? Together they decide whether a
+  // structure can be fetched on demand instead of inlined into the panel.
+  await probeResource("res-ui-json", "resources/read — ui:// JSON (not a page)",
+                      "ui://abi/probe-data.json");
+  await probeResource("res-ui-bulk", "resources/read — ui:// bulk, 512 kB",
+                      "ui://abi/probe-bulk.txt");
   await probeResource("res-ref", "resources/read — abi://reference",
                       "abi://reference");
-  await probeResource("res-json", "resources/read — abi://panel/probe.json",
-                      "abi://panel/probe.json");
 
   notify("ui/notifications/size-changed",
          { width: document.body.scrollWidth, height: document.body.scrollHeight });
