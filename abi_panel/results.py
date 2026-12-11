@@ -247,6 +247,25 @@ def _trim_structures(payload: dict) -> None:
     payload["structure_bytes"] = spent
 
 
+#: What a run calls the antibody it started from. `abi_report.run` already
+#: treats these as the parental when it reads a results table; TAP's output
+#: directory is written by a different step and picks its own, so the row
+#: called `Original` and the model called `parental` are the same antibody
+#: under two names and have to be matched as one.
+PARENTAL_NAMES = {"parental", "parent", "wt", "original"}
+
+
+def _match(name: str, is_parental: bool, by_name: dict):
+    """One candidate's entry in a TAP run, by name or by both being parental."""
+    found = by_name.get(run_module._normalize(name))
+    if found is not None or not is_parental:
+        return found
+    for key, entry in by_name.items():
+        if key in PARENTAL_NAMES:
+            return entry
+    return None
+
+
 def developability(rows: list, tap: dict | None) -> list:
     """The five TAP flags per candidate, with the value behind each one.
 
@@ -262,7 +281,7 @@ def developability(rows: list, tap: dict | None) -> list:
             by_name[run_module._normalize(antibody["name"])] = antibody
     out = []
     for row in rows:
-        antibody = by_name.get(run_module._normalize(row["name"]))
+        antibody = _match(row["name"], row["is_parental"], by_name)
         measured = {m["key"]: m for m in (antibody["metrics"] if antibody else [])}
         flags = []
         for key in TAP_KEYS:
@@ -301,6 +320,8 @@ def structures(rows: list, tap: dict | None) -> list:
     if not tap:
         return []
     in_table = {run_module._normalize(row["name"]) for row in rows}
+    if any(row["is_parental"] for row in rows):
+        in_table |= PARENTAL_NAMES
     out = []
     for antibody in tap["antibodies"]:
         out.append({
@@ -373,7 +394,11 @@ def build(run_dir, table: str | None = None,
         "candidates": rows,
         "developability": dev,
         "structures": structs,
-        "no_structure_for": list(tap["dropped"]) if tap else [],
+        # Not the same thing as a candidate having no structure: these are
+        # the ones whose structure exists and was not sent, because the panel
+        # gets one message and a structure is 100 kB of it. A candidate with
+        # no structure at all shows as `has_structure: false`.
+        "structures_not_sent": list(tap["dropped"]) if tap else [],
         "counts": {
             "candidates": len(rows),
             "with_structure": sum(1 for r in rows if r["has_structure"]),
@@ -403,7 +428,14 @@ def light(payload: dict) -> dict:
         {**s, "payload": {"pdb": None, "residues": [], "cdr": [], "seq": []}}
         for s in payload.get("structures", [])
     ]
-    thin["heavy_parts_dropped"] = True
+    # The counts have to describe this copy, not the one it was cut from. A
+    # payload saying two structures were sent while every structure in it is
+    # empty is a payload nobody can reason about.
+    sent = [s["name"] for s in payload.get("structures", [])
+            if s["payload"].get("pdb")]
+    thin["counts"] = {**payload.get("counts", {}), "structures_inlined": 0}
+    thin["structures_not_sent"] = [s["name"] for s in payload.get("structures", [])]
+    thin["structures_held_back"] = sent
     return thin
 
 
