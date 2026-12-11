@@ -313,6 +313,13 @@ def ensure(names) -> list:
     for name in names:
         item = MANAGED[name]
         if has_weights_in_place(item):
+            if not is_linked(item):
+                # A package fetched them by itself (LICHEN loading AbLang2,
+                # TAP running ABodyBuilder2): move them into the cache before
+                # a `uv sync` deletes them. Offline, and once.
+                with abi_config.fetch_lock(name):
+                    if has_weights_in_place(item) and not is_linked(item):
+                        _relocate(item)
             continue
         if is_cached(item):
             _relocate(item)
@@ -324,7 +331,8 @@ def ensure(names) -> list:
                     print(f"AbI: downloading {item.what} on first use; "
                           f"it is cached, so this happens once.",
                           file=sys.stderr, flush=True)
-                [(_, outcome, _detail)] = fetch([name])
+                with abi_config.stdout_to_stderr():
+                    [(_, outcome, _detail)] = fetch([name])
             if outcome != "failed":
                 continue
         absent.append(name)

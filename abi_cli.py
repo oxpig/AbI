@@ -26,6 +26,7 @@ import os
 import sys
 from pathlib import Path
 
+import abi_config
 import abi_tools
 
 
@@ -137,6 +138,7 @@ def main(argv=None) -> int:
     # Anything a tool prints -- including the progress of a first-use weight
     # download -- goes to stderr, so stdout holds the JSON result alone.
     with working_directory(namespace.run_dir), \
+            abi_config.stdout_to_stderr(), \
             contextlib.redirect_stdout(sys.stderr):
         result = abi_tools.invoke(tool, arguments)
 

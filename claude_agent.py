@@ -2085,6 +2085,12 @@ def _load_lichen(cpu: bool = False, ncpu: int = -1):
     for gpu in tf.config.list_physical_devices('GPU'):
         tf.config.experimental.set_memory_growth(gpu, True)
 
+    # LICHEN loads AbLang2 itself. Without this, a first call downloads the
+    # AbLang2 weights into site-packages, where the next `uv sync` deletes them.
+    _w = _ensure_weights("ablang2-paired")
+    if _w:
+        return None, _w
+
     from lichen import LICHEN
 
     try:

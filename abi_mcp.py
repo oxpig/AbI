@@ -42,6 +42,7 @@ import json
 import sys
 from pathlib import Path
 
+import abi_config
 import abi_tools
 
 #: The protocol revision this server is written against. A client that asks
@@ -161,7 +162,12 @@ class Server:
                                   "error": "arguments must be an object"},
                                  is_error=True)
         # A backend that prints would otherwise write into the JSON-RPC stream.
-        with contextlib.redirect_stdout(sys.stderr):
+        # redirect_stdout catches Python prints; stdout_to_stderr moves file
+        # descriptor 1 itself, which catches child processes too -- AbLang's
+        # `tar -zxvf` during a first-use weight download, reached even from
+        # inside LICHEN, printed its file list straight into the protocol.
+        with abi_config.stdout_to_stderr(), \
+                contextlib.redirect_stdout(sys.stderr):
             result = abi_tools.invoke(tool, arguments)
         return self._content(result, is_error=not result.get("success"))
 
