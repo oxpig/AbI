@@ -736,13 +736,46 @@ for (const tab of document.querySelectorAll(".tab")) {
 // turns "I see nothing" into something the model can read. It overwrites
 // the previous line rather than adding to it, so the panel's own report
 // never accumulates in the conversation.
+//
+// Held until the handshake is done. The page used to send its first report
+// before `ui/initialize`, which the MCP Apps spec does not allow and the
+// working hello page never did; a host may answer that with anything, and
+// this one left every later report unread. Only the latest line is kept,
+// since each one replaces the last anyway.
+//
+// Each line names the panel by the time it loaded, because the host gives
+// the model one state for the tool and a conversation holds several panels.
+const LOADED = new Date().toTimeString().slice(0, 8);
+let initialized = false;
+let pendingReport = null;
+
 function report(line) {
+  const text = "AbI panel (loaded " + LOADED + "): " + line;
+  if (!initialized) { pendingReport = text; return; }
   try {
-    request("ui/update-model-context",
-            { content: [{ type: "text", text: "AbI panel: " + line }] })
+    request("ui/update-model-context", { content: [{ type: "text", text }] })
       .catch(() => {});
   } catch (error) { /* a host without it loses a diagnostic, nothing more */ }
 }
+
+// An error thrown while drawing used to leave the panel on "Opening the
+// run…" with nothing said, which reads the same as a result that never came.
+// Show it and report it instead: it is the one thing that tells the two apart.
+function failed(where, error) {
+  const message = (error && (error.stack || error.message)) || String(error);
+  DATA = DATA || {};                    // stop the 8 s timer overwriting this
+  try {
+    document.querySelector(".tabs").hidden = true;
+    el("tab-compare").hidden = false;
+    el("tab-compare").innerHTML = '<p class="empty">The panel hit an error '
+      + where + ": " + String(message).split("\n")[0]
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</p>";
+    size();
+  } catch (ignored) { /* the report below still goes out */ }
+  report("error " + where + ": " + String(message).split("\n").slice(0, 3).join(" | "));
+}
+window.addEventListener("error", (event) => failed("in the page", event.error || event.message));
+window.addEventListener("unhandledrejection", (event) => failed("in a promise", event.reason));
 
 function waiting(message) {
   document.querySelector(".tabs").hidden = true;
@@ -795,6 +828,7 @@ function request(method, params) {
 }
 
 function size() {
+  if (!initialized) return;             // sent once the handshake completes
   notify("ui/notifications/size-changed",
          { width: document.body.scrollWidth, height: document.body.scrollHeight });
 }
@@ -822,7 +856,15 @@ window.addEventListener("message", (event) => {
   if (message.method === "ui/notifications/host-context-changed") theme(message.params);
   // The run arrives here, as the result of the call that opened the panel.
   if (message.method === "ui/notifications/tool-result") {
-    adopt((message.params || {}).result || message.params);
+    // The spec's params are the CallToolResult itself, which is how the hello
+    // page reads them; a `result` wrapper is accepted too.
+    const params = message.params || {};
+    try {
+      adopt(params.structuredContent || params.content ? params
+            : params.result || params);
+    } catch (error) {
+      failed("drawing the run", error);
+    }
   }
   if (message.method === "ui/resource-teardown" && message.id !== undefined) {
     send({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -850,10 +892,23 @@ request("ui/initialize", {
   appInfo: { name: "AbI results", version: "0.1" },
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((hello) => {
-  theme(hello.hostContext);
-  notify("ui/notifications/initialized");
-  size();
-}).catch(() => { /* the page stands on its own; nothing to recover */ });
+  theme((hello || {}).hostContext);
+}).catch(() => { /* the page stands on its own; nothing to recover */ })
+  .then(() => {
+    // Initialised either way: a host that did not answer still gets the
+    // notification and the held report, which is the most it can be given.
+    notify("ui/notifications/initialized");
+    initialized = true;
+    size();
+    if (pendingReport) {
+      const text = pendingReport;
+      pendingReport = null;
+      try {
+        request("ui/update-model-context", { content: [{ type: "text", text }] })
+          .catch(() => {});
+      } catch (error) { /* diagnostic only */ }
+    }
+  });
 </script>
 </body>
 </html>

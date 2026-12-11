@@ -81,8 +81,18 @@ globalThis.panelNodes = nodes;
 """
 
 CHECKS = r"""
+(async () => {
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const out = { sent_methods: sent.map((m) => m.method).filter(Boolean) };
+// Everything the page sent before the host answered `ui/initialize`. The
+// spec allows only the initialize request itself there.
+out.before_init = out.sent_methods.slice();
 out.empty_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
+const init = sent.find((m) => m.method === "ui/initialize");
+if (init) deliver({ jsonrpc: "2.0", id: init.id,
+                    result: { protocolVersion: "2026-01-26", hostContext: {} } });
+await tick(); await tick();
+out.after_init = sent.map((m) => m.method).filter(Boolean);
 deliver(TOOL_RESULT);
 out.after_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
 out.title = (panelNodes["title"] || {}).textContent || "";
@@ -102,7 +112,19 @@ for (const id of ["picker", "sname", "view", "seq"]) {
 deliver({ method: "ui/notifications/tool-result", params: { result: {
   structuredContent: TOOL_RESULT.params.result.structuredContent } } });
 out.structured_only = (panelNodes["tab-compare"] || {}).innerHTML || "";
+// The spec's shape: params are the CallToolResult itself, with no wrapper.
+deliver({ method: "ui/notifications/tool-result",
+          params: { structuredContent: TOOL_RESULT.params.result.structuredContent } });
+out.unwrapped = (panelNodes["tab-compare"] || {}).innerHTML || "";
+// A result that makes drawing throw must say so, not sit on "Opening the run".
+deliver({ method: "ui/notifications/tool-result", params: { structuredContent: {
+  payload: { candidates: [], counts: null } } } });
+out.broken_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
+out.context_after_error = sent.filter((m) => m.method === "ui/update-model-context")
+                              .map((m) => m.params.content[0].text);
 console.log(JSON.stringify(out));
+process.exit(0);
+})();
 """
 
 FAILURES = []
@@ -185,6 +207,18 @@ def main() -> int:
 
     check("a result with only structuredContent still draws the table",
           "<table" in out["structured_only"] and first in out["structured_only"])
+    check("nothing but ui/initialize is sent before the host answers it",
+          out["before_init"] == ["ui/initialize"], str(out["before_init"]))
+    check("the page tells the host it is initialized once answered",
+          "ui/notifications/initialized" in out["after_init"])
+    check("a result passed as the bare CallToolResult draws the table",
+          "<table" in out["unwrapped"] and first in out["unwrapped"])
+    check("an error while drawing is shown in the panel",
+          "hit an error" in out["broken_text"], out["broken_text"][:200])
+    check("an error while drawing is reported back",
+          any("error" in line for line in out["context_after_error"]))
+    check("every report names the panel by its load time",
+          all("loaded " in line for line in out["context_after_error"]))
 
     print()
     if FAILURES:
