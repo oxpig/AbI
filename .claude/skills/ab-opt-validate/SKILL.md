@@ -5,7 +5,7 @@ description: >-
   1), before humanization or any developability tool. Use when the user asks to
   optimize / humanize / improve an antibody and the sequences have not yet been
   checked, or whenever ANARCI numbering / chain-type / species needs to be
-  confirmed on a candidate. Runs anarci_number on each chain, interprets the
+  confirmed on a candidate. Runs anarcii_number on each chain, interprets the
   result, stops on non-antibody / TCR / same-type inputs, restores incomplete
   sequences, and writes the validated chains + gate evidence to
   state.json["gates"]["validate"].
@@ -21,18 +21,18 @@ domains. Governed by Core Principle #3 (Validate Everything).
 
 ## Procedure
 
-Run `anarci_number` on both chains.
+Run `anarcii_number` on both chains.
 - **STOP** if `is_antibody=false` — tell user: "Not a valid antibody variable domain"
 - **STOP** if chain_type is A or B — it's a TCR, antibody tools cannot be used
 - If `sequence_quality="INCOMPLETE"` — use `ablang_restore` to fill missing residues, then re-validate
 - If both chains are the same type, flag the mismatch
-- Note chain types (H, K, L) and species
+- Note chain types (H, K, L). ANARCII returns no species or germline; run `anarci_number` only if the user asks for either.
 - If only heavy chain provided, generate light chains with `run_lichen`, if only light chain provided, generate heavy chains with `run_piggen`
 
-## Reading the `anarci_number` result
+## Reading the result
 
-`execute_anarci_number` returns: `is_antibody`, `chain_type`, `species`, `cdrs`,
-`germlines`, `sequence_quality`.
+`execute_anarcii_number` returns: `is_antibody`, `chain_type`, `cdrs`,
+`sequence_quality`, `score`, `note`.
 
 - **`is_antibody`** — the hard gate. `false` → not a variable domain, STOP.
 - **`chain_type`** — `H` (heavy), `K` (kappa light), `L` (lambda light), or
@@ -42,15 +42,11 @@ Run `anarci_number` on both chains.
   (Hu-mAb's *own* kappa/lambda classifier can mislabel kappa as lambda in score
   mode — trust ANARCI's `chain_type` over Hu-mAb's family call. See the Hu-mAb
   tool NOTE in the reference.)
-- **`species`** — human / mouse / etc. A non-human species is expected input for
-  a humanization campaign; it is context, not a stop condition.
 - **`cdrs`** — the annotated CDR loops. Record them; every later phase protects
   these (Core Principle #1). IMGT CDR bounds are in the reference's "CDR & IMGT
   Positions" table.
-- **`germlines`** — the closest germline V-gene call, advisory for humanization
-  V-gene targeting in Step 2.
 - **`sequence_quality`** — `INCOMPLETE` means missing/truncated residues; restore
-  with `ablang_restore` (mark gaps with `*`) and re-run `anarci_number` before
+  with `ablang_restore` (mark gaps with `*`) and re-number before
   proceeding. Never pass an INCOMPLETE chain forward.
 
 ## Exit gate
@@ -61,11 +57,11 @@ Before returning to the spine (Step 2 Humanize), confirm and write to
 ```json
 "validate": {
   "is_antibody": true,
-  "chains": {"H": {"chain_type": "H", "species": "...", "sequence_quality": "COMPLETE"},
-             "L": {"chain_type": "K|L", "species": "...", "sequence_quality": "COMPLETE"}},
+  "chains": {"H": {"chain_type": "H", "sequence_quality": "COMPLETE"},
+             "L": {"chain_type": "K|L", "sequence_quality": "COMPLETE"}},
   "restored": false,
   "generated_missing_chain": false,
-  "notes": "any flags (species mismatch, chain-type mismatch, restoration done)"
+  "notes": "any flags (chain-type mismatch, restoration done)"
 }
 ```
 

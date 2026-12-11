@@ -45,7 +45,9 @@ different interpreter, set `AbI_PYTHON`; to run from outside the repository, set
 
 ## Instructions
 
-read `$AbI_HOME/abi_reference.md` at the start of every session. It contains tool signatures, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
+Read `$AbI_HOME/abi_reference.md` at the start of every session. It contains the call convention, the Core Principles, the optimization **spine** (phase order + exit gates), and general task guidance. Follow it exactly.
+
+**Tool signatures are in `$AbI_HOME/abi_signatures.md`, and that file is read before the first tool call, not at session start.** It is as long as everything else put together, and a task that runs two tools does not need the other eighteen. Read it once you know which tools the plan calls for — reading it twice in a session is a waste, so read it whole, not in slices.
 
 **The spine is for a campaign, not for every request.** A campaign is a request
 that ends in a set of candidates to choose between — "optimize this antibody",
@@ -265,10 +267,10 @@ rather than specific to these antibodies, say so when you offer it.
 
 ## Resource Management
 
-Each tool's VRAM usage and runtime are listed next to its signature in `abi_reference.md`.
+Each tool's VRAM usage and runtime are listed next to its signature in `abi_signatures.md`.
 
 1. **At session start**, run `nvidia-smi` and `nproc` to check available GPU memory, CPU cores, and what users/jobs are already holding resources.
 2. **CPU-only tools** (liabilities, ANARCI, SCALOP, mutate, SPACE2, KA-Search) use no GPU — run freely in parallel with anything.
-3. **GPU tools**: consult the VRAM figures in `abi_reference.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
+3. **GPU tools**: consult the VRAM figures in `abi_signatures.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
 4. **On CUDA OOM:** see the `OOM` row in `failures.md` for the fixed recovery procedure.
 

@@ -4,7 +4,7 @@ argument-hint: "[run directory, or a CSV of candidates]"
 ---
 
 Build an HTML report for antibody candidates and show the user what is in it.
-Do NOT read `abi_reference.md` or the optimization phase skills — this is a
+Do NOT read `abi_reference.md`, `abi_signatures.md` or the optimization phase skills — this is a
 reporting task and works on any candidate table, whether or not AbI
 produced it.
 
