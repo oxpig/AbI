@@ -6,7 +6,7 @@
     {
       "name": "abi",
       "source": ".",
-      "description": "Antibody optimization, characterization, structure analysis and OAS search. Run /abi:setup first to install the environment and model weights.",
+      "description": "Antibody optimization, characterization, structure analysis and OAS search. Run /abi:setup first to install the environment; model weights download on first use.",
       "category": "science"
     }
   ]

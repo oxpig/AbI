@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -305,6 +306,33 @@ def reachable(host: str, ipv4_only: bool = False, timeout: float = 5.0) -> bool:
     return False
 
 
+class stdout_to_stderr:
+    """Point file descriptor 1 at stderr for the duration, at the OS level.
+
+    A first-use download now runs inside a tool call, and under the MCP
+    server stdout carries protocol messages only. contextlib.redirect_stdout
+    catches Python prints but not child processes: AbLang and AbLang2 unpack
+    their weights with `tar -zxvf`, whose file listing went straight to the
+    protocol stream and broke the session. dup2 covers both.
+    """
+
+    def __enter__(self):
+        sys.stdout.flush()
+        try:
+            self.saved = os.dup(1)
+            os.dup2(2, 1)
+        except OSError:
+            self.saved = None
+        return self
+
+    def __exit__(self, *exc):
+        sys.stdout.flush()
+        if self.saved is not None:
+            os.dup2(self.saved, 1)
+            os.close(self.saved)
+        return False
+
+
 class fetch_lock:
     """Serialise downloads of one asset across processes.
 
@@ -356,7 +384,8 @@ def ensure(name: str) -> str:
         found = locate(name)            # another process may have finished it
         if found is not None:
             return found
-        fetch(name)
+        with stdout_to_stderr():
+            fetch(name)
     return require(name)
 
 

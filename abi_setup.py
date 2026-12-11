@@ -207,6 +207,50 @@ def patch_immunebuilder_threads(quiet=False):
     return True
 
 
+# Package directories abi_weights replaces with links into the cache, and whose
+# zero-byte placeholders it deletes. Missing files there are expected, and a
+# reinstall would write placeholders through the link over the real weights.
+WEIGHT_DIRS = ("ImmuneBuilder/trained_model/", "ablang/model-weights-",
+               "ablang2/model-weights-", "models/")
+
+
+def damaged_packages():
+    """Installed packages with files missing from disk, by their RECORD.
+
+    Two distributions that install into one directory break each other when
+    one is removed. tensorflow and tensorflow-cpu both own tensorflow/, and
+    0.8.29 and earlier installed both on the CPU extra; 0.8.30 drops
+    tensorflow, and uninstalling it deleted 12,000 of tensorflow-cpu's files.
+    Checking every RECORD costs well under a second and catches any such
+    collision, not just this one.
+    """
+    import csv
+    damaged = []
+    for site in VENV.glob("lib/python3*/site-packages"):
+        for record in site.glob("*.dist-info/RECORD"):
+            try:
+                with open(record, newline="") as handle:
+                    paths = [row[0] for row in csv.reader(handle) if row]
+            except OSError:
+                continue
+            missing = [p for p in paths
+                       if "__pycache__" not in p
+                       and not p.startswith(WEIGHT_DIRS)
+                       and not (site / p).exists()]
+            if missing:
+                meta = record.parent / "METADATA"
+                name = record.parent.name.split("-")[0]
+                try:
+                    for line in meta.read_text(errors="replace").splitlines():
+                        if line.startswith("Name:"):
+                            name = line.split(":", 1)[1].strip()
+                            break
+                except OSError:
+                    pass
+                damaged.append(name)
+    return sorted(set(damaged))
+
+
 def sync_environment(found, extra):
     head(f"Building the {extra.upper()} environment")
     if extra == "cpu" and found["gpu"]:
@@ -222,6 +266,17 @@ def sync_environment(found, extra):
     if done.returncode != 0:
         say("  uv sync failed. Nothing else can run until it succeeds.")
         return False
+    damaged = damaged_packages()
+    if damaged:
+        say(f"  repairing packages with missing files: {', '.join(damaged)}")
+        cmd = [found["uv"], "sync", "--locked", "--extra", extra]
+        for name in damaged:
+            cmd += ["--reinstall-package", name]
+        if run(cmd, env=env).returncode != 0 or damaged_packages():
+            say("  the repair did not complete; delete the environment and "
+                "run setup again:")
+            say(f"      rm -rf {VENV} && python3 abi_setup.py")
+            return False
     say(f"  environment ready: {VENV}")
     patch_immunebuilder_threads()
     return True
@@ -545,6 +600,11 @@ def main(argv=None):
         run([str(VENV_PY), "-m", "abi_config", "status"])
         smoke = smoke_test(full=True)
         capabilities(found, smoke)
+        damaged = damaged_packages()
+        if damaged:
+            say()
+            say(f"  These packages have files missing: {', '.join(damaged)}.")
+            say("  Run `python3 abi_setup.py` (without --check) to repair them.")
         if immunebuilder_threads_bug_present():
             say()
             say("  ImmuneBuilder has an upstream bug that makes TAP report no")
