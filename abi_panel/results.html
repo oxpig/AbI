@@ -1,0 +1,1537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AbI results</title>
+<style>
+  :root {
+    color-scheme: light;
+    --accent: #1B715C;
+    --bg: var(--color-background-primary, #ffffff);
+    --card: var(--color-background-primary, #ffffff);
+    --text: var(--color-text-primary, #121212);
+    --muted: color-mix(in srgb, var(--text) 55%, transparent);
+    --border: color-mix(in srgb, var(--text) 12%, transparent);
+    --rule: color-mix(in srgb, var(--text) 7%, transparent);
+    --band: color-mix(in srgb, var(--text) 5%, transparent);
+    --green: #1B715C;
+    --amber: #9a6700;
+    --red: #b42318;
+    --font: var(--font-family-base, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: var(--color-background-primary, #1f1f1f);
+    --card: var(--color-background-secondary, #262626);
+    --text: var(--color-text-primary, #ececec);
+    --green: #4ec9a5;
+    --amber: #e0b341;
+    --red: #ff8a7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 13.5px; line-height: 1.5;
+  }
+  header { margin: 0 0 14px; }
+  h1 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+  .run { color: var(--muted); font-family: var(--mono); font-size: 12px;
+         overflow-wrap: anywhere; }
+  .tabs { display: flex; gap: 4px; margin: 0 0 14px; }
+  .tab {
+    appearance: none; border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font: inherit; font-size: 13px; padding: 6px 14px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--card); background: var(--accent); border-color: var(--accent);
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; margin: 0 0 14px;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+  th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  tr.parental td { color: var(--muted); }
+  tr.pick td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .name { font-family: var(--mono); }
+  .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 11.5px; border: 1px solid var(--border); color: var(--muted);
+  }
+  .green { color: var(--green); } .amber { color: var(--amber); } .red { color: var(--red); }
+  .word { font-size: 11.5px; letter-spacing: .02em; }
+  .note { color: var(--muted); margin: 10px 0 0; }
+  .warn { color: var(--amber); }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .limits { margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted);
+            font-size: 12px; }
+  .limits li { padding: 2px 0; }
+  .limits b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+  /* --- structure tab ---------------------------------------------------- */
+  .picker { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 12px; }
+  .pick-btn {
+    appearance: none; font: 500 12px var(--mono); color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pick-btn[aria-pressed="true"] {
+    color: var(--text); border-color: var(--accent); background: var(--band);
+  }
+  .dots { display: inline-flex; gap: 2px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .dot.green { background: var(--green); } .dot.amber { background: var(--amber); }
+  .dot.red { background: var(--red); } .dot.grey { background: var(--muted); }
+  .sname { font: 600 14px var(--mono); margin: 0 0 8px; }
+  .sname span { font: 400 12px var(--font); color: var(--muted); }
+  .modes { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+  .mode {
+    appearance: none; font: 500 12px var(--font); color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .mode[aria-pressed="true"] { color: var(--card); background: var(--accent);
+                               border-color: var(--accent); }
+  .swatch { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+  #view { position: relative; width: 100%; height: 340px;
+          border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+  .readout { font-family: var(--mono); font-size: 12px; color: var(--muted);
+             margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  .readout b { color: var(--text); font-weight: 600; }
+  .readout button { appearance: none; font: inherit; color: var(--muted);
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 999px; padding: 0 7px; cursor: pointer; }
+  .seq { margin: 10px 0 0; overflow-x: auto; }
+  .srow { white-space: nowrap; font-family: var(--mono); font-size: 11px;
+          line-height: 1.45; }
+  .srow.ruler { color: var(--muted); }
+  .slbl { display: inline-block; width: 1.5rem; color: var(--muted); }
+  .seq i { font-style: normal; display: inline-block; width: 8.2px;
+           text-align: center; cursor: pointer; border-radius: 2px; }
+  .seq i.ns { color: var(--muted); }
+  .seq i.on { color: #fff; }
+  .seq i.cdr { box-shadow: inset 0 -2px 0 var(--accent); }
+  .seq i.sel { outline: 2px solid var(--text); outline-offset: -1px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 0 0;
+            font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+  /* --- selection, mutations, files ------------------------------------- */
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--band); }
+  tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+  .bar select, .bar input[type="search"] {
+    font: inherit; font-size: 12.5px; color: var(--text); background: var(--card);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
+  }
+  .bar input[type="search"] { min-width: 180px; flex: 1; }
+  .bar label { color: var(--muted); font-size: 12.5px; display: inline-flex; gap: 5px; align-items: center; }
+  .btn {
+    appearance: none; font: 500 12.5px var(--font); color: var(--text);
+    background: transparent; border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.small { padding: 1px 8px; font-size: 11.5px; border-radius: 999px; }
+  .scroll { max-height: 440px; overflow: auto; border: 1px solid var(--rule); border-radius: 8px; }
+  .scroll table th { position: sticky; top: 0; background: var(--card); z-index: 1;
+                     cursor: pointer; user-select: none; }
+  .scroll table td { white-space: nowrap; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  th .arrow { color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+  .chip.on { color: var(--card); background: var(--accent); border-color: var(--accent); }
+  button.chip { appearance: none; font: inherit; font-size: 11.5px; background: transparent; cursor: pointer; }
+  .sub { font-family: var(--mono); font-weight: 600; }
+  .sub .arrowto { color: var(--muted); font-weight: 400; padding: 0 2px; }
+  .muted { color: var(--muted); }
+  .status { color: var(--muted); font-size: 12px; margin: 8px 0 0; min-height: 1em; }
+  .modesbar { float: right; display: flex; gap: 5px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="modesbar" id="displaybar" hidden></div>
+  <h1 id="title">AbI results</h1>
+  <div class="run" id="run"></div>
+</header>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" data-tab="compare" aria-selected="true">Compare</button>
+  <button class="tab" role="tab" data-tab="developability" aria-selected="false">Developability</button>
+  <button class="tab" role="tab" data-tab="structure" aria-selected="false">Structure</button>
+  <button class="tab" role="tab" data-tab="mutations" aria-selected="false">Mutations</button>
+  <button class="tab" role="tab" data-tab="files" aria-selected="false">Files</button>
+  <button class="tab" role="tab" data-tab="liabilities" aria-selected="false">Liabilities</button>
+</div>
+
+<div class="card" id="tab-compare"></div>
+<div class="card" id="tab-developability" hidden></div>
+<div class="card" id="tab-structure" hidden>
+  <div class="picker" id="picker"></div>
+  <p class="sname" id="sname"></p>
+  <div class="modes" id="schemes"></div>
+  <div class="modes" id="modes"></div>
+  <div class="readout" id="readout" hidden></div>
+  <div id="view"></div>
+  <p class="note" id="viewmsg" hidden></p>
+  <div class="seq" id="seq"></div>
+  <div class="legend" id="legend"></div>
+  <p class="note" id="vicinity"></p>
+</div>
+<div class="card" id="tab-mutations" hidden></div>
+<div class="card" id="tab-files" hidden></div>
+<div class="card" id="tab-liabilities" hidden></div>
+
+<script id="panel-data" type="application/json">/*PANEL_DATA*/</script>
+<script>/*VIEWER_LIBRARY*/</script>
+<script>
+"use strict";
+
+const el = (id) => document.getElementById(id);
+
+// Where the run's data comes from.
+//
+// One page is served, at the address the tool declares, and the host caches
+// it there. It is the same page for every run, so the run cannot be baked
+// into it: what arrives per call is the tool's result, which the host hands
+// the page as `ui/notifications/tool-result`. That is the one route into a
+// panel this host allows -- it refuses a `tools/call` from a page and lets a
+// page read only its own resource.
+//
+// The table travels in a text content block rather than in
+// `structuredContent`, because on this host `structuredContent` lands in the
+// conversation and the text block does not. A page built around its data
+// still works, so a run can be inlined for a client that does not deliver
+// results.
+let DATA = null;
+try {
+  const raw = document.getElementById("panel-data").textContent;
+  if (raw.indexOf("PANEL_DATA") === -1) DATA = JSON.parse(raw);
+} catch (error) { DATA = null; }
+// Where the drawn run came from, for the report: "page" when the run was
+// built into this page (structures included, nothing through the
+// conversation), "result" when it arrived in the tool result.
+let SOURCE = DATA ? "page" : null;
+
+// A table is an object with a `candidates` list and a `counts` object, and
+// nothing less. The test used to be a truthy `candidates`, which the result's
+// own summary also passes -- its `candidates` is the count, 10 -- and this
+// host hands the page that summary as a text block (it serialises
+// structuredContent into the content). The page adopted it and threw on
+// `DATA.counts`. A table may sit at the top level or under `payload`.
+function tableIn(value) {
+  if (!value || typeof value !== "object") return null;
+  if (Array.isArray(value.candidates) && value.counts
+      && typeof value.counts === "object") return value;
+  return value.payload ? tableIn(value.payload) : null;
+}
+
+function payloadIn(result) {
+  if (!result) return null;
+  for (const block of result.content || []) {
+    if (block && block.type === "text") {
+      let value = null;
+      try { value = JSON.parse(block.text); } catch (error) { value = null; }
+      const found = tableIn(value);
+      if (found) return found;
+    }
+  }
+  return tableIn((result._meta || {}).abi) || tableIn(result.structuredContent);
+}
+
+// What a result held, in one line, for when it held no table: the keys are
+// what decide which route the data took, and they cannot be seen otherwise.
+function shapeOf(result) {
+  const keys = (v) => (v && typeof v === "object" ? Object.keys(v).join(",") : typeof v);
+  const blocks = (result && result.content || []).map((b) => {
+    try { return "text{" + keys(JSON.parse(b.text)) + "}"; }
+    catch (error) { return b && b.type; }
+  });
+  return "result{" + keys(result) + "} content[" + blocks.join(" ")
+    + "] structuredContent{" + keys(result && result.structuredContent) + "}";
+}
+
+function adopt(result) {
+  const payload = payloadIn(result);
+  if (!payload && SOURCE === "page" && DATA) {
+    // The usual case: the run is built into this page, and the result
+    // carries only the short summary the conversation sees.
+    report("drawing " + DATA.counts.candidates + " candidates from "
+      + DATA.table + " from the page itself, "
+      + DATA.counts.structures_inlined + " structures.");
+    return;
+  }
+  if (!payload) {
+    // A result arrived and held no table. Say so: the alternative is a blank
+    // panel, which looks exactly like one that never loaded.
+    waiting("The panel received the call's result, but no table came with it. "
+      + "That means this host passes a tool result to a page without its text "
+      + "content, so the run's data has no way in. The summary in the "
+      + "conversation is complete. Received: " + shapeOf(result));
+    return;
+  }
+  // The page's own copy is the full one. A result for the same run carries
+  // the light copy, without structures, so it must not replace it.
+  if (SOURCE === "page" && DATA && payload.run === DATA.run
+      && payload.table === DATA.table) {
+    report("drawing " + DATA.counts.candidates + " candidates from "
+      + DATA.table + " from the page itself, "
+      + DATA.counts.structures_inlined + " structures; the result matched it.");
+    return;
+  }
+  DATA = payload;
+  SOURCE = "result";
+  start();
+}
+
+const has = (v) => v !== null && v !== undefined;
+
+// A measurement that was never taken reads "not run", never blank and never
+// green: a blank cell is read as a pass, which is the one reading that is
+// always wrong.
+function cell(metric, format) {
+  if (!metric || metric.state !== "ok" || metric.value === null) {
+    return '<span class="chip">' + ((metric && metric.state) || "not run") + "</span>";
+  }
+  return format ? format(metric.value) : String(metric.value);
+}
+
+function flag(value) {
+  const word = String(value).toLowerCase();
+  const known = ["green", "amber", "red"].includes(word);
+  // The word as well as the colour, so the panel is readable without it.
+  return known ? '<span class="' + word + '">' + word + "</span>" : String(value);
+}
+
+function shownValue(v) {
+  return !has(v) ? "&mdash;"
+    : Math.abs(v) >= 10 ? Number(v).toFixed(2)
+    : (v === Math.round(v) ? String(v) : Number(v).toFixed(3));
+}
+
+// --- Compare ---------------------------------------------------------------
+
+function compare() {
+  // A column every row reads "not run" in says nothing: a Humatch call on
+  // its own has no parental, so no substitutions and no light-chain check.
+  const any = (get) => DATA.candidates.some((c) => { const v = get(c); return v && v.state !== "not run"; });
+  const showSubs = any((c) => c.substitutions.VH) || any((c) => c.substitutions.VL);
+  const showLight = any((c) => c.light_chain_preserved);
+  const showGenes = DATA.candidates.some((c) => c.v_genes);
+  if (!DATA.candidates.length) {
+    return '<p class="empty">Nothing to show.</p>'
+      + DATA.warnings.map((w) => '<p class="note warn">' + esc(w) + "</p>").join("");
+  }
+  const rows = DATA.candidates.map((candidate) => {
+    const classes = [candidate.is_parental ? "parental" : "",
+                     candidate.pick ? "pick" : ""].join(" ").trim();
+    return '<tr data-name="' + esc(candidate.name) + '" class="row'
+      + (classes ? " " + classes : "") + '">'
+      + '<td class="name">' + candidate.name
+      + (candidate.is_parental ? ' <span class="chip">parental</span>' : "")
+      + "</td>"
+      + ["CNN_H", "CNN_L", "CNN_P"].map((key) =>
+          '<td class="num">' + cell(candidate.humanness[key]) + "</td>").join("")
+      + (showGenes ? '<td class="name">' + esc(candidate.v_genes || "—") + "</td>" : "")
+      + (showSubs ? '<td class="num">' + cell(candidate.substitutions.VH) + "</td>"
+        + '<td class="num">' + cell(candidate.substitutions.VL) + "</td>" : "")
+      + (showLight ? "<td>" + cell(candidate.light_chain_preserved,
+                      (value) => value ? "preserved" : '<span class="amber">changed</span>')
+        + "</td>" : "")
+      + "</tr>";
+  }).join("");
+
+  return '<table><thead><tr><th>candidate</th>'
+    + '<th class="num">CNN_H</th><th class="num">CNN_L</th><th class="num">CNN_P</th>'
+    + (showGenes ? "<th>best V-genes</th>" : "")
+    + (showSubs ? '<th class="num">subs VH</th><th class="num">subs VL</th>' : "")
+    + (showLight ? "<th>light chain</th>" : "")
+    + "</tr></thead><tbody>" + rows + "</tbody></table>"
+    + (DATA.other_tables.length
+        ? '<p class="note">Showing <span class="name">' + DATA.table
+          + "</span>. This run also holds " + DATA.other_tables.length
+          + " other results table(s).</p>"
+        : "")
+    + DATA.warnings.map((w) => '<p class="note warn">' + w + "</p>").join("");
+}
+
+// --- Developability --------------------------------------------------------
+// TAP's five flags, each with the number behind it. The word is printed next
+// to the value, never the colour alone: a colour is unreadable to anyone who
+// cannot see it and unquotable by everyone else.
+
+function limitsLine(key) {
+  const t = DATA.thresholds[key] || {};
+  const bits = [];
+  if (has(t.red_below)) bits.push("red below " + t.red_below);
+  if (has(t.amber_up_to)) bits.push("amber up to " + t.amber_up_to);
+  if (has(t.amber_from)) bits.push("amber from " + t.amber_from);
+  if (has(t.red_above)) bits.push("red above " + t.red_above);
+  return bits.length ? bits.join(", ") : "no threshold";
+}
+
+function developability() {
+  if (!DATA.developability.length) {
+    return '<p class="empty">No candidates to flag.</p>';
+  }
+  const keys = DATA.tap_keys;
+  const rows = DATA.developability.map((row) => {
+    const by = {};
+    row.flags.forEach((f) => { by[f.key] = f; });
+    return "<tr" + (row.is_parental ? ' class="parental"' : "") + ">"
+      + '<td class="name">' + row.name
+      + (row.is_parental ? ' <span class="chip">parental</span>' : "")
+      + "</td>"
+      + keys.map((key) => {
+          const f = by[key];
+          // Four readings, kept apart on purpose: measured, flagged by the
+          // results table but with the number gone, and never run at all.
+          if (!f || (f.value.state !== "ok" && f.flag.state !== "ok")) {
+            return '<td class="num"><span class="chip">not run</span></td>';
+          }
+          const value = f.value.state === "ok"
+            ? shownValue(f.value.value)
+            : '<span class="chip">no value</span>';
+          const word = f.flag.state === "ok"
+            ? ' <span class="word">' + flag(f.flag.value) + "</span>"
+            : ' <span class="chip">unflagged</span>';
+          return '<td class="num">' + value + word + "</td>";
+        }).join("")
+      + "</tr>";
+  }).join("");
+
+  return '<table><thead><tr><th>antibody</th>'
+    + keys.map((k) => '<th class="num" title="' + DATA.metric_names[k] + '">'
+        + k + "</th>").join("")
+    + "</tr></thead><tbody>" + rows + "</tbody></table>"
+    + '<ul class="limits">'
+    + keys.map((k) => "<li><b>" + k + "</b> &middot; " + DATA.metric_names[k]
+        + " &middot; " + limitsLine(k) + "</li>").join("")
+    + "</ul>"
+    + '<p class="note">Thresholds are TAP\'s own, calibrated on the variable '
+    + "regions of 934 post-Phase-I clinical-stage therapeutics. A value "
+    + "sitting on a threshold is flagged amber."
+    + (DATA.tap_run
+        ? " Values read from " + '<span class="name">'
+          + DATA.tap_run.split("/").pop() + "</span>."
+        : "")
+    + "</p>"
+    + (DATA.counts.with_tap < DATA.counts.candidates
+        ? '<p class="note warn">' + (DATA.counts.candidates - DATA.counts.with_tap)
+          + " of " + DATA.counts.candidates + " candidates have no TAP run in "
+          + "this directory; their rows say so rather than showing a pass.</p>"
+        : "");
+}
+
+// --- Structure -------------------------------------------------------------
+// The structure, the residue annotation and the sequence strip are the ones
+// `abi_report.patches` builds for the patch-map report, so the panel and the
+// report show the same model annotated the same way.
+
+// Filled when a run arrives, not when the script loads: the page is served
+// empty and the run comes later, so reading `DATA` here threw before a line
+// of the panel had been drawn -- and a script that throws renders as an
+// empty box, which is exactly what two rounds of "nothing on screen" were.
+let STRUCTS = [];
+const HYDRO = ["#f0d9a8", "#e8b45c", "#dd8c2a", "#c35f17", "#9e3310"];
+const POS = "#2563d4", NEG = "#cf3620", CDRC = "#12a08c";
+const GROUND_BY = { H: "#6c7c87", L: "#c2c9c3", K: "#c2c9c3" };
+const groundOf = (chain) => GROUND_BY[chain] || "#9aa6a0";
+
+const LAYERS = [
+  { id: "psh", label: "Hydrophobic", swatch: "#dd8c2a", on: true,
+    color: (r) => (r.h > 0 ? hydroColor(r.h) : null) },
+  { id: "pnc", label: "Negative patch", swatch: NEG, on: true,
+    color: (r) => (r.q < 0 ? NEG : null) },
+  { id: "ppc", label: "Positive patch", swatch: POS, on: false,
+    color: (r) => (r.q > 0 ? POS : null) },
+  { id: "cdr", label: "CDR backbone", swatch: CDRC, on: false, geometry: true },
+];
+const ORDER = ["pnc", "ppc", "psh"];     // later entries lose a shared residue
+
+// What the structure is coloured by. TAP's patches are one reading of the
+// surface; the paratope, the loop's flexibility and the substitutions are
+// three more, from Paragraph, ITsFlexible and the parental comparison.
+const SCHEMES = [
+  { id: "patches", label: "TAP patches" },
+  { id: "paratope", label: "Paratope" },
+  { id: "flex", label: "CDR-H3 flexibility" },
+  { id: "muts", label: "Substitutions" },
+];
+let SCHEME = "patches";
+const CALL = () => ((DATA && DATA.mutations) || {}).paratope_call || 0.734;
+const PARA = ["#ede4fb", "#cdb6f3", "#a27ce6", "#6d3fd0"];   // Paragraph score
+const FLEX = ["#fde7d0", "#f7bd84", "#ec8a3c", "#c4570f"];    // ITsFlexible score
+const MUT_CDR = "#c2410c", MUT_FR = "#1B715C";
+const ramp = (colours, p) =>
+  colours[Math.min(colours.length - 1, Math.max(0, Math.floor(p * colours.length)))];
+const digits = (i) => parseInt(String(i).replace(/[^0-9]/g, ""), 10);
+function mutationsOf(name) {
+  return ((DATA.mutations || {}).rows || []).filter((m) => m.cand === name);
+}
+function schemeMap() {
+  const out = {};
+  if (!AB) return out;
+  if (SCHEME === "paratope") {
+    const para = AB.payload.paratope || {};
+    for (const key of Object.keys(para)) {
+      if (para[key] >= 0.2) out[key] = ramp(PARA, para[key]);
+    }
+  } else if (SCHEME === "flex") {
+    for (const loop of AB.payload.flex || []) {
+      for (const r of SEQ) {
+        const n = digits(r.i);
+        if (r.c === loop.c && n >= loop.start && n <= loop.end) {
+          out[r.c + ":" + r.i] = ramp(FLEX, loop.p);
+        }
+      }
+    }
+  } else if (SCHEME === "muts") {
+    for (const m of mutationsOf(AB.name)) {
+      out[m.chain + ":" + m.imgt] = m.region.indexOf("CDR") === 0 ? MUT_CDR : MUT_FR;
+    }
+  }
+  return out;
+}
+const layerOn = (id) => LAYERS.some((l) => l.id === id && l.on);
+
+let AB = null, RES = [], CDR = [], SEQ = [], hMin = 0, hMax = 1, current = -1;
+let viewer = null, booted = false, surface = true, picked = null;
+
+function hydroColor(h) {
+  const t = hMax > hMin ? (h - hMin) / (hMax - hMin) : 0.5;
+  return HYDRO[Math.min(HYDRO.length - 1, Math.max(0, Math.floor(t * HYDRO.length)))];
+}
+
+function flagsOf(name) {
+  const row = DATA.developability.find((r) => r.name === name);
+  return row ? row.flags : [];
+}
+
+function colorMap() {
+  if (SCHEME !== "patches") return schemeMap();
+  const out = {};
+  for (const id of ORDER) {
+    const layer = LAYERS.find((l) => l.id === id);
+    if (!layer.on) continue;
+    for (const r of RES) {
+      const key = r.c + ":" + r.i;
+      if (out[key]) continue;              // an earlier layer claimed it
+      const colour = layer.color(r);
+      if (colour) out[key] = colour;
+    }
+  }
+  return out;
+}
+
+function buildPicker() {
+  el("picker").innerHTML = STRUCTS.map((s, i) => {
+    const dots = DATA.tap_keys.map((key) => {
+      const f = flagsOf(s.name).find((x) => x.key === key);
+      const word = f && f.flag.state === "ok" ? f.flag.value : "grey";
+      return '<span class="dot ' + word + '" title="' + key + " " + word + '"></span>';
+    }).join("");
+    return '<button class="pick-btn" type="button" data-i="' + i
+      + '" aria-pressed="false">' + s.name
+      + '<span class="dots">' + dots + "</span></button>";
+  }).join("");
+}
+
+function buildSeq() {
+  if (!SEQ.length) { el("seq").innerHTML = ""; return; }
+  const map = colorMap();
+  let html = "", chain = null, ruler = "", letters = "";
+  const flush = () => {
+    if (chain === null) return;
+    html += '<div class="srow ruler"><span class="slbl">' + chain + "</span>"
+      + ruler + '</div><div class="srow"><span class="slbl"></span>'
+      + letters + "</div>";
+    ruler = letters = "";
+  };
+  for (const r of SEQ) {
+    if (r.c !== chain) { flush(); chain = r.c; }
+    const n = parseInt(r.i, 10);
+    ruler += "<i>" + (n % 10 === 0 ? (String(n).slice(-2, -1) || "|") : "·") + "</i>";
+    // TAP colours only what it scored; the other schemes colour any residue.
+    const bg = (r.s || SCHEME !== "patches") ? map[r.c + ":" + r.i] : null;
+    const cls = (r.s ? "s" : "ns") + (bg ? " on" : "") + (r.cdr ? " cdr" : "")
+      + (picked && picked.c === r.c && String(picked.i) === String(r.i) ? " sel" : "");
+    letters += '<i class="' + cls + '" data-c="' + r.c + '" data-i="' + r.i
+      + '" title="' + r.c + r.i + " " + r.a + (r.cdr ? " · CDR" : "")
+      + (r.s ? "" : " · not scored by TAP") + '"'
+      + (bg ? ' style="background:' + bg + '"' : "") + ">" + r.a + "</i>";
+  }
+  flush();
+  el("seq").innerHTML = html;
+}
+
+function schemeLegend() {
+  const sw = (c) => '<i style="background:' + c + '"></i>';
+  if (SCHEME === "paratope") {
+    const para = AB.payload.paratope || {};
+    const n = Object.keys(para).length;
+    if (!n) return ["<span>Paragraph: not run for " + AB.name + "</span>"];
+    const called = Object.values(para).filter((p) => p >= CALL()).length;
+    return ["<span>" + PARA.map(sw).join("") + "Paragraph score 0.2 → 1 · "
+      + called + " residues at or above " + CALL()
+      + " (paratope) of " + n + " scored</span>"];
+  }
+  if (SCHEME === "flex") {
+    const loops = AB.payload.flex || [];
+    if (!loops.length) return ["<span>ITsFlexible: not run for " + AB.name + "</span>"];
+    return loops.map((l) => "<span>" + sw(ramp(FLEX, l.p)) + l.c + l.start + "–"
+      + l.end + " loop, ITsFlexible score " + l.p.toFixed(3)
+      + " (0 rigid → 1 flexible)</span>");
+  }
+  if (SCHEME === "muts") {
+    const n = mutationsOf(AB.name).length;
+    if (AB.name === (DATA.mutations || {}).parental) return ["<span>The parental: nothing to compare.</span>"];
+    return ["<span>" + sw(MUT_CDR) + "in a CDR</span>",
+            "<span>" + sw(MUT_FR) + "in the framework</span>",
+            "<span>" + n + " substitutions against " + ((DATA.mutations || {}).parental || "the parental") + "</span>"];
+  }
+  return [];
+}
+
+function buildLegend() {
+  if (!AB) return;
+  if (SCHEME !== "patches") {
+    el("legend").innerHTML = schemeLegend().join("")
+      + "<span>" + AB.chains.map((ch) => '<i style="background:' + groundOf(ch)
+        + '"></i>' + ch).join("") + "&nbsp;uncoloured</span>";
+    return;
+  }
+  const bits = [];
+  if (layerOn("psh")) {
+    bits.push("<span>" + HYDRO.map((c) => '<i style="background:' + c + '"></i>').join("")
+      + hMin.toFixed(2) + " → " + hMax.toFixed(2)
+      + " per residue type (the PSH input, not the PSH score)</span>");
+  }
+  if (layerOn("pnc")) bits.push('<span><i style="background:' + NEG + '"></i>ASP / GLU</span>');
+  if (layerOn("ppc")) bits.push('<span><i style="background:' + POS + '"></i>LYS / ARG / HIS</span>');
+  if (layerOn("cdr")) bits.push('<span><i style="background:' + CDRC + '"></i>CDR backbone</span>');
+  bits.push("<span>" + AB.chains.map((ch) =>
+    '<i style="background:' + groundOf(ch) + '"></i>' + ch).join("")
+    + "&nbsp;not scored by TAP</span>");
+  el("legend").innerHTML = bits.join("");
+}
+
+function showReadout() {
+  const bar = el("readout");
+  if (!picked) { bar.hidden = true; return; }
+  const r = picked.r, sq = picked.seq;
+  const bits = [picked.c + picked.i + (r ? " " + r.n : (sq ? " " + sq.a : ""))];
+  bits.push((r ? r.cdr : sq && sq.cdr) ? "CDR" : "framework");
+  if (r) {
+    bits.push(r.h > 0 ? "hydrophobicity " + r.h.toFixed(3) : "no hydrophobicity");
+    bits.push(r.q === 0 ? "neutral"
+      : "charge " + (r.q > 0 ? "+" : "−") + Math.abs(r.q).toFixed(2));
+  } else {
+    // Every residue is worth a look; only TAP's CDR-vicinity set has numbers.
+    bits.push("not scored — TAP annotates the CDR vicinity only");
+  }
+  const key = picked.c + ":" + picked.i;
+  const para = (AB.payload.paratope || {})[key];
+  bits.push(has(para) ? "Paragraph " + para.toFixed(3)
+    + (para >= CALL() ? " (paratope)" : "") : "Paragraph: not scored");
+  const sub = mutationsOf(AB.name).find((m) => m.chain + ":" + m.imgt === key);
+  if (sub) bits.push("substituted " + sub.from + "→" + sub.to);
+  bar.innerHTML = "<b>" + AB.name + " " + bits[0] + "</b> · "
+    + bits.slice(1).join(" · ")
+    + '<button type="button" id="unpick">clear</button>';
+  bar.hidden = false;
+  el("unpick").addEventListener("click", () => pick(null, null));
+}
+
+function pick(chain, position) {
+  if (chain === null) {
+    picked = null;
+  } else {
+    const same = (x) => x.c === chain && String(x.i) === String(position);
+    const sq = SEQ.find(same), r = RES.find(same);
+    if (!sq && !r) return;
+    picked = { c: chain, i: position, seq: sq || null, r: r || null };
+  }
+  showReadout();
+  draw();
+  if (viewer) {
+    // Fit the residue plus everything within 12 A of it, not the residue
+    // alone: fitting one side chain fills the frame with it and loses the
+    // patch it belongs to, which is the reason for looking.
+    viewer.zoomTo(picked
+      ? { chain: picked.c, resi: [parseInt(picked.i, 10)], expand: 12 }
+      : {}, 600);
+  }
+}
+
+function draw() {
+  buildSeq();
+  buildLegend();
+  if (!viewer || !AB || !AB.payload.pdb) return;
+  viewer.removeAllSurfaces();
+  viewer.removeAllLabels();
+  const map = colorMap(), by = {}, claimed = [];
+  for (const key of Object.keys(map)) {
+    const [chain, position] = key.split(":"), colour = map[key];
+    by[colour] = by[colour] || {};
+    by[colour][chain] = (by[colour][chain] || []).concat([parseInt(position, 10)]);
+    claimed.push(parseInt(position, 10));
+  }
+  const translucent = surface && layerOn("cdr");
+  for (const ch of AB.chains) {
+    viewer.setStyle({ chain: ch }, { cartoon: { color: groundOf(ch) } });
+  }
+  if (layerOn("cdr")) {
+    const cdrBy = {};
+    for (const r of CDR) {
+      cdrBy[r.c] = (cdrBy[r.c] || []).concat([parseInt(r.i, 10)]);
+    }
+    for (const ch of Object.keys(cdrBy)) {
+      viewer.setStyle({ chain: ch, resi: cdrBy[ch] },
+        { cartoon: { color: CDRC, thickness: 1.0 } });
+    }
+  }
+  if (surface) {
+    // The ground surface covers only what no layer claimed, so a coloured
+    // patch is never drawn underneath an opaque grey shell.
+    for (const ch of AB.chains) {
+      viewer.addSurface($3Dmol.SurfaceType.VDW,
+        { opacity: translucent ? 0.55 : 0.9, color: groundOf(ch) },
+        claimed.length ? { chain: ch, not: { resi: claimed } } : { chain: ch });
+    }
+    for (const colour of Object.keys(by)) {
+      for (const ch of Object.keys(by[colour])) {
+        viewer.addSurface($3Dmol.SurfaceType.VDW,
+          { opacity: translucent ? 0.72 : 1.0, color: colour },
+          { chain: ch, resi: by[colour][ch] });
+      }
+    }
+  } else {
+    for (const colour of Object.keys(by)) {
+      for (const ch of Object.keys(by[colour])) {
+        viewer.setStyle({ chain: ch, resi: by[colour][ch] },
+          { cartoon: { color: colour }, stick: { color: colour, radius: 0.2 } });
+      }
+    }
+  }
+  if (picked) {
+    const sel = { chain: picked.c, resi: [parseInt(picked.i, 10)] };
+    // Keep the residue's own colour: a marker colour would throw away the one
+    // thing the click asks about, which patch it is in.
+    const own = map[picked.c + ":" + picked.i] || groundOf(picked.c);
+    viewer.addStyle(sel, { stick: { color: own, radius: 0.32 } });
+    if (surface) {
+      viewer.addSurface($3Dmol.SurfaceType.VDW, { opacity: 1.0, color: own }, sel);
+    }
+    viewer.addResLabels(sel, { fontSize: 11, fontColor: "white",
+                               backgroundColor: "black", backgroundOpacity: 0.8 });
+  }
+  viewer.render();
+}
+
+function selectStructure(index) {
+  if (index === current || !STRUCTS[index]) return;
+  current = index;
+  AB = STRUCTS[index];
+  RES = AB.payload.residues || [];
+  CDR = AB.payload.cdr || [];
+  SEQ = AB.payload.seq || [];
+  const hs = RES.map((r) => r.h).filter((h) => h > 0);
+  hMin = hs.length ? Math.min.apply(null, hs) : 0;
+  hMax = hs.length ? Math.max.apply(null, hs) : 1;
+  picked = null;
+  el("readout").hidden = true;
+
+  // The name sits above the view at all times. A structure with no label is a
+  // picture of an antibody, which is not the same as evidence about one.
+  el("sname").innerHTML = AB.name + " <span>" + AB.chains.join(" + ")
+    + " chains · " + AB.counts.residues + " residues · ABodyBuilder2 "
+    + "model, annotated by TAP"
+    + (AB.in_table ? "" : " · not in this results table") + "</span>";
+  el("vicinity").innerHTML = "<b>" + AB.counts.scored + " of "
+    + AB.counts.residues + "</b> residues are scored at all ("
+    + AB.counts.positive + " positive, " + AB.counts.negative + " negative, "
+    + AB.counts.cdr + " marked CDR). Grey means not scored, not zero — TAP "
+    + "annotates the CDR vicinity. Click any letter to see what that residue is.";
+
+  for (const button of el("picker").querySelectorAll("button")) {
+    button.setAttribute("aria-pressed",
+      String(parseInt(button.dataset.i, 10) === current));
+  }
+
+  if (!AB.payload.pdb) {
+    el("view").hidden = true;
+    el("viewmsg").hidden = false;
+    el("viewmsg").textContent = "Nothing was sent for " + AB.name
+      + " but its flags — the panel gets everything in one message, and "
+      + "a structure costs 100 kB of it, so only the first few travel. Its "
+      + "five flags on the Developability tab are complete; the HTML report "
+      + "shows every structure in 3D.";
+    buildSeq();
+    buildLegend();
+    if (viewer) {
+      viewer.removeAllModels(); viewer.removeAllLabels();
+      viewer.removeAllSurfaces(); viewer.render();
+    }
+    size();
+    return;
+  }
+  el("view").hidden = false;
+  el("viewmsg").hidden = true;
+  buildSeq();
+  buildLegend();
+  if (viewer) {
+    viewer.removeAllModels();
+    viewer.removeAllLabels();
+    viewer.removeAllSurfaces();
+    viewer.addModel(AB.payload.pdb, "pdb");
+    viewer.zoomTo();
+    draw();
+  }
+  size();
+}
+
+function syncModes() {
+  for (const button of el("schemes").querySelectorAll("button[data-scheme]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.scheme === SCHEME));
+  }
+  // TAP's layer switches mean something only while TAP is the colouring.
+  for (const button of el("modes").querySelectorAll("button[data-id]")) {
+    button.hidden = SCHEME !== "patches" && button.dataset.id !== "cdr";
+  }
+}
+
+function setScheme(id) {
+  SCHEME = id;
+  if (booted) { syncModes(); showReadout(); draw(); }
+}
+
+function bootStructure() {
+  if (booted) return;
+  booted = true;
+  if (!STRUCTS.length) {
+    el("tab-structure").innerHTML =
+      '<p class="empty">No TAP-annotated structure under this run, so there '
+      + "is nothing to show here. The 3D view comes from the annotated model "
+      + "TAP writes beside its results; run TAP on these candidates to fill "
+      + "this tab.</p>";
+    return;
+  }
+  buildPicker();
+  el("modes").innerHTML = LAYERS.map((l) =>
+    '<button class="mode" type="button" data-id="' + l.id + '" aria-pressed="'
+    + l.on + '"><i class="swatch" style="background:' + l.swatch + '"></i>'
+    + l.label + "</button>").join("")
+    + '<button class="mode" type="button" id="surfbtn" aria-pressed="true">Surface</button>';
+
+  el("schemes").innerHTML = '<span class="muted" style="font-size:12px">Colour by</span>'
+    + SCHEMES.map((x) => '<button class="mode" type="button" data-scheme="' + x.id
+      + '" aria-pressed="' + (x.id === SCHEME) + '">' + x.label + "</button>").join("");
+  el("schemes").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-scheme]");
+    if (button) setScheme(button.dataset.scheme);
+  });
+  syncModes();
+
+  el("picker").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (button) selectStructure(parseInt(button.dataset.i, 10));
+  });
+  el("modes").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.id === "surfbtn") {
+      surface = !surface;
+      button.setAttribute("aria-pressed", String(surface));
+      button.textContent = surface ? "Surface" : "Cartoon";
+    } else if (button.dataset.id) {
+      for (const l of LAYERS) { if (l.id === button.dataset.id) l.on = !l.on; }
+      button.setAttribute("aria-pressed", String(layerOn(button.dataset.id)));
+    }
+    showReadout();
+    draw();
+  });
+  el("seq").addEventListener("click", (event) => {
+    const letter = event.target.closest("i[data-c]");
+    if (!letter) return;
+    // The same letter again puts it back, so there is a way out that does not
+    // need a second control.
+    if (picked && picked.c === letter.dataset.c
+        && String(picked.i) === letter.dataset.i) {
+      pick(null, null);
+    } else {
+      pick(letter.dataset.c, letter.dataset.i);
+    }
+  });
+
+  if (typeof $3Dmol === "undefined") {
+    // Deliberate, not a failure: the viewer is half a megabyte and this host
+    // rendered nothing at all when it was in the page. The strip below is
+    // the same annotation, residue by residue, in one dimension.
+    el("view").innerHTML = '<p class="empty" style="padding:12px">No 3D view '
+      + "in the panel — the viewer is half a megabyte and the panel "
+      + "would not load with it. The sequence strip below carries the same "
+      + "annotation, and the HTML report draws the structure.</p>";
+    el("view").style.height = "auto";
+  } else {
+    // 3Dmol builds VDW surfaces in a WebWorker spawned from a blob URL, which
+    // is refused wherever the page has an opaque origin -- and a panel frame
+    // always does. The exception is swallowed, so the cartoon draws and the
+    // surface silently never appears. Take the synchronous path always.
+    try {
+      if ($3Dmol.setSyncSurface) { $3Dmol.setSyncSurface(true); }
+    } catch (error) { /* leave the worker path in place */ }
+    // createViewer throws where there is no WebGL, and an uncaught throw here
+    // takes the rest of the page with it.
+    try {
+      viewer = $3Dmol.createViewer(el("view"), { backgroundAlpha: 0 });
+    } catch (error) { viewer = null; }
+    if (!viewer) {
+      el("view").innerHTML = '<p class="empty" style="padding:12px">The 3D '
+        + "view needs WebGL, which this view does not have. The sequence strip "
+        + "below holds the same annotation.</p>";
+    }
+  }
+  selectStructure(0);
+}
+
+
+// --- selection -------------------------------------------------------------
+// A click on a row selects it, and the selection goes to the conversation
+// through `ui/update-model-context` -- the host shows nothing in the chat by
+// itself; the next thing the user asks is read with it. One selection at a
+// time: a new one replaces the last.
+let SELECTION = null;
+const esc = (v) => String(v === null || v === undefined ? "" : v)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+function selectRow(row, text) {
+  for (const old of document.querySelectorAll("tr.sel")) old.classList.remove("sel");
+  if (row) row.classList.add("sel");
+  SELECTION = text;
+  publish();
+  const where = document.querySelector(".card:not([hidden]) .status");
+  if (where) where.textContent = text ? "Selected — ask about it in the chat: " + text : "";
+}
+
+function statusLine() { return '<p class="status"></p>'; }
+
+function candidateText(name) {
+  const c = DATA.candidates.find((x) => x.name === name);
+  if (!c) return name;
+  const h = c.humanness, flags = flagsOf(name)
+    .filter((f) => f.flag.state === "ok" && f.flag.value !== "green")
+    .map((f) => f.key + " " + f.flag.value + " (" + f.value.value + ")");
+  return "candidate " + name + (c.is_parental ? " (parental)" : "")
+    + ": CNN_P " + shownValue(h.CNN_P) + ", CNN_L " + shownValue(h.CNN_L)
+    + ", substitutions VH " + shownValue(c.substitutions.VH) + " VL "
+    + shownValue(c.substitutions.VL)
+    + (flags.length ? ", TAP " + flags.join(", ") : ", TAP all green");
+}
+
+// --- Mutations -------------------------------------------------------------
+// Every substitution against the parental, on the structures' own IMGT
+// numbering, with what Paragraph and ITsFlexible say about that position.
+const MUT = { cand: "all", region: "all", paratopeOnly: false };
+
+function mutations() {
+  const M = DATA.mutations;
+  if (!M || !M.parental) {
+    return '<p class="empty">' + esc((M && M.note) || "Substitutions: not run "
+      + "— this run has no parental structure to number them on.") + "</p>";
+  }
+  const names = [...new Set(M.rows.map((m) => m.cand))];
+  const counts = (n) => M.rows.filter((m) => m.cand === n).length;
+  const chips = '<div class="chips"><button class="chip' + (MUT.cand === "all" ? " on" : "")
+    + '" data-cand="all">all · ' + M.rows.length + "</button>"
+    + names.map((n) => '<button class="chip' + (MUT.cand === n ? " on" : "")
+      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n) + "</button>").join("")
+    + "</div>";
+  const bar = '<div class="bar"><select id="mregion">'
+    + [["all", "every region"], ["cdr", "CDRs only"], ["fr", "framework only"]]
+      .map(([v, t]) => '<option value="' + v + '"' + (MUT.region === v ? " selected" : "")
+        + ">" + t + "</option>").join("")
+    + '</select><label><input type="checkbox" id="mpara"' + (MUT.paratopeOnly ? " checked" : "")
+    + "> paratope only</label></div>";
+  const rows = M.rows.filter((m) =>
+    (MUT.cand === "all" || m.cand === MUT.cand)
+    && (MUT.region === "all" || (MUT.region === "cdr") === m.region.startsWith("CDR"))
+    && (!MUT.paratopeOnly || m.in_paratope));
+  const body = rows.map((m, i) => {
+    const para = has(m.paratope)
+      ? '<span class="' + (m.in_paratope ? "amber" : "muted") + '">'
+        + m.paratope.toFixed(3) + (m.in_paratope ? " paratope" : " outside") + "</span>"
+      : '<span class="muted">not scored</span>';
+    const flex = has(m.loop_flex) ? m.loop_flex.toFixed(3) : '<span class="muted">—</span>';
+    return '<tr class="row" data-m="' + M.rows.indexOf(m) + '"><td class="name">' + esc(m.cand)
+      + "</td><td>" + m.chain + '</td><td class="num">' + esc(m.imgt) + "</td>"
+      + '<td class="sub">' + m.from + '<span class="arrowto">→</span>' + m.to + "</td>"
+      + '<td><span class="' + (m.region.startsWith("CDR") ? "amber" : "") + '">'
+      + m.region + "</span></td><td>" + para + '</td><td class="num">' + flex
+      + "</td><td>" + (hasView("structure") ? '<button class="btn small" data-show="'
+        + M.rows.indexOf(m) + '" type="button">3D</button>' : "") + "</td></tr>";
+  }).join("");
+  const missing = (M.no_structure || []).length
+    ? '<p class="note warn">No structure, so no IMGT numbering, for: '
+      + M.no_structure.map(esc).join(", ") + ". Their substitutions are not listed.</p>" : "";
+  return chips + bar
+    + '<div class="scroll"><table><thead><tr><th>candidate</th><th>chain</th>'
+    + '<th class="num">IMGT</th><th>substitution</th><th>region</th>'
+    + "<th>Paragraph</th><th class=\"num\">CDR-H3 flex</th><th></th></tr></thead><tbody>"
+    + (body || '<tr><td colspan="8" class="empty">No substitution matches these filters.</td></tr>')
+    + "</tbody></table></div>"
+    + '<p class="note">' + rows.length + " of " + M.rows.length
+    + " substitutions against <span class=\"name\">" + esc(M.parental) + "</span>. "
+    + "Paragraph scores residues near the CDRs only; elsewhere it reads <i>not scored</i>"
+    + (M.with_paratope.length ? "" : " — and Paragraph was not run on this run")
+    + ". Paratope means a score of " + CALL() + " or more. CDR-H3 flex is ITsFlexible's score "
+    + "for the loop the residue sits in (0 rigid, 1 flexible)"
+    + (M.with_flex.length ? "" : "; ITsFlexible was not run on this run") + ".</p>"
+    + missing + statusLine();
+}
+
+function bindMutations() {
+  const card = el("tab-mutations");
+  card.addEventListener("click", (event) => {
+    const chip = event.target.closest("button[data-cand]");
+    if (chip) { MUT.cand = chip.dataset.cand; redrawMutations(); return; }
+    const show3d = event.target.closest("button[data-show]");
+    const M = DATA.mutations;
+    if (show3d) { openOnStructure(M.rows[parseInt(show3d.dataset.show, 10)]); return; }
+    const row = event.target.closest("tr[data-m]");
+    if (row) {
+      const m = M.rows[parseInt(row.dataset.m, 10)];
+      selectRow(row, "substitution " + m.from + m.imgt + m.to + " on chain " + m.chain
+        + " of " + m.cand + " (" + m.region + ", IMGT " + m.imgt + "), Paragraph "
+        + (has(m.paratope) ? m.paratope.toFixed(3) + (m.in_paratope ? " = paratope" : "") : "not scored")
+        + (has(m.loop_flex) ? ", CDR-H3 flexibility " + m.loop_flex.toFixed(3) : ""));
+    }
+  });
+  card.addEventListener("change", (event) => {
+    if (event.target.id === "mregion") MUT.region = event.target.value;
+    if (event.target.id === "mpara") MUT.paratopeOnly = event.target.checked;
+    redrawMutations();
+  });
+}
+
+// --- Liabilities -----------------------------------------------------------
+// The motifs the scan found on one chain, each with its IMGT positions and
+// what it risks, and the chain with them marked.
+function liabilities() {
+  const L = DATA.liabilities;
+  if (!L) return '<p class="empty">Liability scan: not run.</p>';
+  const hit = {};
+  for (const item of L.items) for (const m of item.motifs) for (const p of m.positions) {
+    (hit[p] = hit[p] || []).push(item.liability);
+  }
+  const rows = L.items.map((item) => item.motifs.map((m, k) =>
+    '<tr class="row" data-liab="' + esc(item.liability + " " + m.motif + " at IMGT "
+      + m.positions.join("-") + (m.regions ? " (" + m.regions.join("/") + ")" : "")) + '"><td>' + (k ? "" : esc(item.liability)) + '</td><td class="sub">'
+    + esc(m.motif) + '</td><td class="num">' + esc(m.positions.join(", ")) + "</td><td>"
+    + (m.regions ? '<span class="' + (m.in_cdr ? "amber" : "muted") + '">'
+      + esc(m.regions.join(" / ")) + "</span>" : '<span class="muted">—</span>')
+    + "</td><td class=\"muted\">"
+    + (k ? "" : esc(item.risk || "")) + "</td></tr>").join("")).join("");
+  const word = /high/i.test(L.assessment || "") ? "red" : /moderate/i.test(L.assessment || "") ? "amber" : "green";
+  const inCdr = L.items.reduce((n, item) => n + item.motifs.filter((m) => m.in_cdr).length, 0);
+  return '<p><b>' + esc(L.chain) + "</b> · " + L.total + " liabilit" + (L.total === 1 ? "y" : "ies")
+    + ' · <span class="' + word + ' word">' + esc(L.assessment || "") + "</span>"
+    + ' · <span class="' + (inCdr ? "amber" : "muted") + '">' + inCdr + " in a CDR</span></p>"
+    + (L.items.length
+      ? "<table><thead><tr><th>liability</th><th>motif</th><th class=\"num\">IMGT</th><th>region</th><th>risk</th></tr></thead><tbody>"
+        + rows + "</tbody></table>"
+      : '<p class="empty">No liability motif found on this chain.</p>')
+    + '<p class="note">Positions are IMGT, from ANARCI; the region is IMGT\'s (CDR1 27–38, CDR2 56–65, CDR3 105–117). '
+    + "A motif in a CDR can touch binding; one in the framework usually does not. Click a row to ask about it.</p>" + statusLine();
+}
+
+function bindLiabilities() {
+  el("tab-liabilities").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-liab]");
+    if (row) selectRow(row, "liability " + row.dataset.liab + " on chain " + DATA.liabilities.chain);
+  });
+}
+
+function hasView(name) {
+  const v = DATA.view && DATA.view.views;
+  return !v || !v.length || v.includes(name);
+}
+
+function redrawMutations() { el("tab-mutations").innerHTML = mutations(); size(); }
+
+function openOnStructure(m) {
+  show("structure");
+  const index = STRUCTS.findIndex((x) => x.name === m.cand);
+  if (index < 0) return;
+  SCHEME = "muts";
+  syncModes();
+  selectStructure(index);
+  pick(m.chain, m.imgt);
+  selectRow(null, "substitution " + m.from + m.imgt + m.to + " on chain " + m.chain
+    + " of " + m.cand + ", shown on its structure");
+}
+
+// --- Files -----------------------------------------------------------------
+// Every CSV the run wrote, as it is in the file: sortable, filterable, and
+// exportable as the rows on screen.
+const FILE = { index: 0, filter: "", sort: null, desc: false, limit: 300 };
+
+function isNumber(v) { return v !== "" && v !== null && !isNaN(Number(v)); }
+
+function fileRows() {
+  const f = DATA.files[FILE.index];
+  let rows = f.rows.map((r, i) => ({ r, i }));
+  if (FILE.filter) {
+    const q = FILE.filter.toLowerCase();
+    rows = rows.filter(({ r }) => r.some((v) => String(v).toLowerCase().includes(q)));
+  }
+  if (FILE.sort !== null) {
+    const k = FILE.sort;
+    const numeric = rows.every(({ r }) => r[k] === "" || isNumber(r[k]));
+    rows.sort((a, b) => {
+      const x = a.r[k], y = b.r[k];
+      const d = numeric ? (Number(x) || 0) - (Number(y) || 0) : String(x).localeCompare(String(y));
+      return FILE.desc ? -d : d;
+    });
+  }
+  return rows;
+}
+
+function files() {
+  const all = DATA.files || [];
+  if (!all.length) return '<p class="empty">This run directory holds no CSV files.</p>';
+  const groups = {};
+  all.forEach((f, i) => {
+    const folder = f.path.includes("/") ? f.path.split("/")[0] : "run folder";
+    (groups[folder] = groups[folder] || []).push([f, i]);
+  });
+  const options = Object.keys(groups).map((g) => '<optgroup label="' + esc(g) + '">'
+    + groups[g].map(([f, i]) => '<option value="' + i + '"' + (i === FILE.index ? " selected" : "")
+      + ">" + esc(f.name) + " (" + f.n_rows + " rows)</option>").join("") + "</optgroup>").join("");
+  const f = all[FILE.index];
+  const head = '<div class="bar"><select id="fpick">' + options + "</select>"
+    + '<input type="search" id="ffilter" placeholder="Filter rows" value="' + esc(FILE.filter) + '">'
+    + '<button class="btn" id="fcsv" type="button">Download CSV</button>'
+    + '<button class="btn" id="fcopy" type="button">Copy for Excel</button></div>';
+  if (!f.columns.length) {
+    return head + '<p class="empty">' + esc(f.note || "This file is empty.") + "</p>" + statusLine();
+  }
+  const rows = fileRows();
+  const shown = rows.slice(0, FILE.limit);
+  const th = f.columns.map((c, k) => "<th data-k=\"" + k + '"' + (rows.length && isNumber((rows[0].r)[k]) ? ' class="num"' : "") + ">"
+    + esc(c) + (FILE.sort === k ? ' <span class="arrow">' + (FILE.desc ? "▼" : "▲") + "</span>" : "")
+    + "</th>").join("");
+  const body = shown.map(({ r, i }) => '<tr class="row" data-r="' + i + '">'
+    + f.columns.map((_, k) => "<td" + (isNumber(r[k]) ? ' class="num"' : "") + ' title="'
+      + esc(r[k]) + '">' + (r[k] === "" || r[k] === undefined
+        ? '<span class="muted">empty</span>' : esc(r[k])) + "</td>").join("") + "</tr>").join("");
+  return head + '<div class="scroll"><table><thead><tr>' + th + "</tr></thead><tbody>"
+    + body + "</tbody></table></div>"
+    + (rows.length > FILE.limit ? '<p class="note"><button class="btn small" id="fmore" type="button">Show '
+      + Math.min(500, rows.length - FILE.limit) + " more</button> of " + rows.length + " matching rows</p>" : "")
+    + '<p class="note"><span class="name">' + esc(f.path) + "</span> · " + rows.length
+    + (FILE.filter ? " of " + f.n_rows + " rows match" : " rows") + " · " + f.columns.length
+    + " columns" + (f.note ? " · " + esc(f.note) : "") + ". Click a column to sort it, a row to select it.</p>"
+    + statusLine();
+}
+
+function csvOf(rows, columns, sep) {
+  const cellOut = (v) => {
+    v = v === undefined || v === null ? "" : String(v);
+    return sep === "," && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v.replace(/\t|\n/g, " ");
+  };
+  return [columns, ...rows.map(({ r }) => r)].map((r) => r.map(cellOut).join(sep)).join("\n");
+}
+
+function exportFile(kind) {
+  const f = DATA.files[FILE.index], rows = fileRows();
+  const status = el("tab-files").querySelector(".status");
+  if (kind === "csv") {
+    try {
+      const blob = new Blob([csvOf(rows, f.columns, ",")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = f.name.replace(/\.csv$/, "") + (FILE.filter ? "_filtered" : "") + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      status.textContent = "Download started: " + rows.length + " rows. If nothing arrived, this "
+        + "host blocks downloads from the panel; the file itself is at " + f.path + ".";
+    } catch (error) {
+      status.textContent = "This host blocked the download. The file itself is at " + f.path + ".";
+    }
+  } else {
+    const text = csvOf(rows, f.columns, "\t");
+    const done = () => { status.textContent = "Copied " + rows.length + " rows — paste into Excel or Sheets."; };
+    const fallback = () => {
+      const area = document.createElement("textarea");
+      area.value = text; document.body.appendChild(area); area.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      area.remove();
+      if (ok) done(); else status.textContent = "This host blocked the clipboard. The file itself is at " + f.path + ".";
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+  }
+}
+
+function bindFiles() {
+  const card = el("tab-files");
+  card.addEventListener("change", (event) => {
+    if (event.target.id === "fpick") {
+      FILE.index = parseInt(event.target.value, 10);
+      FILE.filter = ""; FILE.sort = null; FILE.desc = false; FILE.limit = 300;
+      redrawFiles();
+    }
+  });
+  card.addEventListener("input", (event) => {
+    if (event.target.id !== "ffilter") return;
+    FILE.filter = event.target.value; FILE.limit = 300;
+    const at = event.target.selectionStart;
+    redrawFiles();
+    const box = el("ffilter"); box.focus(); box.setSelectionRange(at, at);
+  });
+  card.addEventListener("click", (event) => {
+    if (event.target.closest("#fcsv")) return exportFile("csv");
+    if (event.target.closest("#fcopy")) return exportFile("copy");
+    if (event.target.closest("#fmore")) { FILE.limit += 500; return redrawFiles(); }
+    const th = event.target.closest("th[data-k]");
+    if (th) {
+      const k = parseInt(th.dataset.k, 10);
+      FILE.desc = FILE.sort === k ? !FILE.desc : false;
+      FILE.sort = k;
+      return redrawFiles();
+    }
+    const row = event.target.closest("tr[data-r]");
+    if (row) {
+      const f = DATA.files[FILE.index], r = f.rows[parseInt(row.dataset.r, 10)];
+      selectRow(row, "row of " + f.path + ": " + f.columns.map((c, k) => c + "=" + r[k])
+        .join(", ").slice(0, 600));
+    }
+  });
+}
+
+function redrawFiles() { el("tab-files").innerHTML = files(); size(); }
+
+function bindCompare() {
+  el("tab-compare").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-name]");
+    if (row) selectRow(row, candidateText(row.dataset.name));
+  });
+}
+
+// --- tabs ------------------------------------------------------------------
+
+const TABS = {
+  compare: () => { el("tab-compare").innerHTML = compare() + statusLine(); },
+  developability: () => { el("tab-developability").innerHTML = developability(); },
+  structure: bootStructure,
+  mutations: redrawMutations,
+  files: redrawFiles,
+  liabilities: () => { el("tab-liabilities").innerHTML = liabilities(); },
+};
+// Listeners go on the cards once; the cards' contents are redrawn freely.
+bindCompare();
+bindMutations();
+bindFiles();
+bindLiabilities();
+const built = {};
+
+function show(name) {
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
+  }
+  for (const key of Object.keys(TABS)) {
+    el("tab-" + key).hidden = key !== name;
+  }
+  // Built once and kept in the DOM: the 3D viewer is bound to its element, so
+  // re-rendering the tab on every switch would strand the old one.
+  if (!built[name]) { built[name] = true; TABS[name](); }
+  size();
+}
+
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.addEventListener("click", () => show(tab.dataset.tab));
+}
+
+// What the panel tells the conversation about itself.
+//
+// Nothing else can: the page cannot call a tool and the server never hears
+// from it, so whether a panel drew anything has been a question only the
+// person looking at the screen could answer. `ui/update-model-context` is
+// the one channel out that this host advertises, and one line through it
+// turns "I see nothing" into something the model can read. It overwrites
+// the previous line rather than adding to it, so the panel's own report
+// never accumulates in the conversation.
+//
+// Held until the handshake is done. The page used to send its first report
+// before `ui/initialize`, which the MCP Apps spec does not allow and the
+// working hello page never did; a host may answer that with anything, and
+// this one left every later report unread. Only the latest line is kept,
+// since each one replaces the last anyway.
+//
+// Each line names the panel by the time it loaded, because the host gives
+// the model one state for the tool and a conversation holds several panels.
+const LOADED = new Date().toTimeString().slice(0, 8);
+let initialized = false;
+let pendingReport = null;
+
+// The panel's state and the user's selection share the one channel, which
+// keeps only the latest text, so each send carries both.
+let STATUS = "";
+function report(line) { STATUS = line; publish(); }
+
+function publish() {
+  const text = "AbI panel (loaded " + LOADED + "): " + STATUS
+    + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
+    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "");
+  if (!initialized) { pendingReport = text; return; }
+  try {
+    request("ui/update-model-context", { content: [{ type: "text", text }] })
+      .catch(() => {});
+  } catch (error) { /* a host without it loses a diagnostic, nothing more */ }
+}
+
+// An error thrown while drawing used to leave the panel on "Opening the
+// run…" with nothing said, which reads the same as a result that never came.
+// Show it and report it instead: it is the one thing that tells the two apart.
+function failed(where, error) {
+  const message = (error && (error.stack || error.message)) || String(error);
+  DATA = DATA || {};                    // stop the 8 s timer overwriting this
+  try {
+    document.querySelector(".tabs").hidden = true;
+    el("tab-compare").hidden = false;
+    el("tab-compare").innerHTML = '<p class="empty">The panel hit an error '
+      + where + ": " + String(message).split("\n")[0]
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</p>";
+    size();
+  } catch (ignored) { /* the report below still goes out */ }
+  report("error " + where + ": " + String(message).split("\n").slice(0, 3).join(" | "));
+}
+window.addEventListener("error", (event) => failed("in the page", event.error || event.message));
+window.addEventListener("unhandledrejection", (event) => failed("in a promise", event.reason));
+
+function waiting(message) {
+  document.querySelector(".tabs").hidden = true;
+  el("tab-compare").hidden = false;
+  el("tab-compare").innerHTML = '<p class="empty">' + message + "</p>";
+  size();
+  report("open, drawing no run. " + message);
+}
+
+// Open on what the question was about: a candidate's structure (and a
+// residue on it), or its row in the table.
+function openFocus(views, focus) {
+  if (focus && views.includes("structure")) {
+    show("structure");
+    const index = STRUCTS.findIndex((x) => x.name === focus.name);
+    if (index >= 0) {
+      selectStructure(index);
+      if (focus.residue) pick(focus.residue.c, focus.residue.i);
+    }
+    return;
+  }
+  show(views[0]);
+  if (focus) {
+    const row = document.querySelector('tr[data-name="' + focus.name + '"]');
+    if (row) row.classList.add("pick");
+  }
+}
+
+// The display the panel was opened for. Asked once, after the handshake,
+// and only for a mode the host lists.
+let displayAsked = false;
+function openDisplay() {
+  const wanted = DATA && DATA.view && DATA.view.display;
+  if (displayAsked || !wanted || wanted === DISPLAY || !HOST_MODES.includes(wanted)) return;
+  displayAsked = true;
+  request("ui/request-display-mode", { mode: wanted }).then((answer) => {
+    displayModes({ availableDisplayModes: HOST_MODES,
+                   displayMode: (answer && answer.mode) || wanted });
+    publish();
+  }).catch(() => {});
+}
+
+function start() {
+  STRUCTS = DATA.structures || [];
+  document.querySelector(".tabs").hidden = false;
+  el("title").textContent = DATA.counts.candidates + " candidates";
+  el("run").textContent = DATA.run;
+  // A second run arriving in the same panel rebuilds every tab, the 3D
+  // viewer included: it is bound to its element and to one antibody's model.
+  for (const key of Object.keys(built)) delete built[key];
+  booted = false;
+  current = -1;
+  viewer = null;
+  picked = null;
+  const view = DATA.view || {};
+  const views = (view.views && view.views.length) ? view.views : Object.keys(TABS);
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.hidden = !views.includes(tab.dataset.tab);
+  }
+  // One view needs no tabs: the panel is that view.
+  document.querySelector(".tabs").hidden = views.length < 2;
+  if (view.color_by) SCHEME = view.color_by;
+  if (view.title) el("title").textContent = view.title;
+  if (view.subset) {
+    el("title").textContent = DATA.counts.candidates + " candidates (selected, with the parental)";
+  }
+  openFocus(views, view.focus);
+  if (initialized) openDisplay();
+  report("drawing " + DATA.counts.candidates + " candidates from "
+    + DATA.table + ", " + DATA.counts.with_tap + " with TAP flags, "
+    + DATA.counts.structures_inlined + " structures, from the "
+    + (SOURCE || "page") + ".");
+}
+
+// --- host handshake --------------------------------------------------------
+// Same by-hand MCP Apps view as abi_panel/hello.html: raw JSON-RPC 2.0 over
+// postMessage, no SDK and nothing from the network. The data is already in
+// the page, so the panel is readable whether or not the host answers.
+let nextId = 1;
+const send = (m) => window.parent.postMessage(m, "*");
+const notify = (method, params) => send({ jsonrpc: "2.0", method, params: params || {} });
+
+function request(method, params) {
+  const id = nextId++;
+  send({ jsonrpc: "2.0", id, method, params: params || {} });
+  return new Promise((resolve, reject) => {
+    const done = (event) => {
+      const message = event.data;
+      if (!message || message.id !== id) return;
+      window.removeEventListener("message", done);
+      message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+    };
+    window.addEventListener("message", done);
+    setTimeout(() => { window.removeEventListener("message", done);
+                       reject(new Error("timed out")); }, 10000);
+  });
+}
+
+function size() {
+  if (!initialized) return;             // sent once the handshake completes
+  notify("ui/notifications/size-changed",
+         { width: document.body.scrollWidth, height: document.body.scrollHeight });
+}
+
+// Where the panel sits. Inline it scrolls away with the conversation; MCP
+// Apps lets a page ask for "pip" (a window that stays in view) or
+// "fullscreen", among the modes the host says it has. Offered only when the
+// host lists them, and what the host answers is reported, since the screen
+// is the only other place to learn it.
+let HOST_MODES = [], DISPLAY = "inline";
+function displayModes(context) {
+  HOST_MODES = context.availableDisplayModes || [];
+  DISPLAY = context.displayMode || DISPLAY;
+  const labels = { pip: "Keep in view", fullscreen: "Full screen", inline: "Back in chat" };
+  const offer = ["pip", "fullscreen", "inline"].filter((m) => HOST_MODES.includes(m) && m !== DISPLAY);
+  el("displaybar").innerHTML = offer.map((m) => '<button class="btn small" type="button" data-mode="'
+    + m + '">' + labels[m] + "</button>").join("");
+  el("displaybar").hidden = !offer.length;
+  DISPLAY_NOTE = "host display modes: " + (HOST_MODES.length ? HOST_MODES.join(", ") : "none listed")
+    + ", now " + DISPLAY;
+}
+let DISPLAY_NOTE = "";
+el("displaybar").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-mode]");
+  if (!button) return;
+  const mode = button.dataset.mode;
+  request("ui/request-display-mode", { mode }).then((answer) => {
+    displayModes({ availableDisplayModes: HOST_MODES,
+                   displayMode: (answer && answer.mode) || mode });
+    report(STATUS.split(" [")[0] + " [asked for " + mode + ", host answered "
+      + JSON.stringify(answer) + "]");
+  }).catch((error) => {
+    report(STATUS.split(" [")[0] + " [asked for " + mode + ", host refused: "
+      + ((error && error.message) || error) + "]");
+  });
+});
+
+function theme(context) {
+  if (!context) return;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const variables = (context.styles || {}).variables || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (typeof value === "string") {
+      document.documentElement.style.setProperty(
+        name.startsWith("--") ? name : "--" + name, value);
+    }
+  }
+}
+
+const seen = [];
+window.addEventListener("message", (event) => {
+  const message = event.data;
+  if (!message || !message.method) return;
+  // No `jsonrpc` test. The hello page accepted anything with a method and
+  // was handed its tool result; this one demanded the field and was handed
+  // nothing, which is a difference worth not having while that is unproven.
+  seen.push(message.method);
+  if (message.method === "ui/notifications/host-context-changed") {
+    theme(message.params);
+    if (message.params && (message.params.displayMode || message.params.availableDisplayModes)) {
+      displayModes({ availableDisplayModes: message.params.availableDisplayModes || HOST_MODES,
+                     displayMode: message.params.displayMode || DISPLAY });
+    }
+  }
+  // The run arrives here, as the result of the call that opened the panel.
+  if (message.method === "ui/notifications/tool-result") {
+    // The spec's params are the CallToolResult itself, which is how the hello
+    // page reads them; a `result` wrapper is accepted too.
+    const params = message.params || {};
+    try {
+      adopt(params.structuredContent || params.content ? params
+            : params.result || params);
+    } catch (error) {
+      failed("drawing the run", error);
+    }
+  }
+  if (message.method === "ui/resource-teardown" && message.id !== undefined) {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+  }
+});
+
+if (DATA) {
+  start();
+} else {
+  waiting("Opening the run…");
+  // A result that never comes is the failure worth naming: the panel is up,
+  // so the page loaded, and the only thing missing is the call's result.
+  setTimeout(() => {
+    if (!DATA) {
+      waiting("The panel is open but no run reached it. The page loads from "
+        + "the address the tool declares and the run travels in the call's "
+        + "result, so this means the result did not arrive. The summary in "
+        + "the conversation is complete.");
+    }
+  }, 8000);
+}
+
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "AbI results", version: "0.1" },
+  appCapabilities: { availableDisplayModes: ["inline", "fullscreen", "pip"] },
+}).then((hello) => {
+  theme((hello || {}).hostContext);
+  displayModes((hello || {}).hostContext || {});
+}).catch(() => { /* the page stands on its own; nothing to recover */ })
+  .then(() => {
+    // Initialised either way: a host that did not answer still gets the
+    // notification and the held report, which is the most it can be given.
+    notify("ui/notifications/initialized");
+    initialized = true;
+    size();
+    // Composed afresh, so it carries what the handshake just told us.
+    if (pendingReport) { pendingReport = null; publish(); }
+    openDisplay();
+  });
+</script>
+</body>
+</html>
