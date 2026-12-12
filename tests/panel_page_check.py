@@ -195,14 +195,19 @@ def main() -> int:
 
     runs = sorted(p for p in (Path(abi_mcp.__file__).resolve().parent
                               / "outputs").glob("claude_code/*") if p.is_dir())
-    result = None
-    for candidate in runs:
+    # The richest run, not the first that opens: a run with no TAP output
+    # draws a table and nothing else, and these checks are about the rest.
+    def score(folder):
         opened = abi_mcp.PANEL_TOOLS["show_results"]["handler"](
-            abi_mcp.Server({}),
-            {"run_dir": str(candidate), "max_structures": 1})
-        if not opened.get("isError"):
-            result = opened
-            break
+            abi_mcp.Server({}), {"run_dir": str(folder), "max_structures": 1})
+        if opened.get("isError"):
+            return None, None
+        built = json.loads(opened["content"][1]["text"])
+        return (built["counts"].get("with_tap", 0),
+                built["counts"].get("structures_inlined", 0)), opened
+    scored = [(rank, opened) for rank, opened in map(score, runs) if rank]
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    result = scored[0][1] if scored else None
     if result is None:
         print("skip  no run directory to deliver")
         return 0

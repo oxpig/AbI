@@ -196,14 +196,22 @@ def main() -> int:
     check("a read of the empty slot is held, not answered",
           held is None and server.held and server.held[0][1] == slot_before)
     server.held.clear()
-    opened = None
-    for candidate in runs:
+    # The richest run in outputs/, not the first one that opens: a run with
+    # no TAP output opens perfectly well and leaves half of what is checked
+    # below with nothing to check. A new run appearing in outputs/ must not
+    # decide what these checks cover.
+    def richness(folder):
         try:
-            opened = handler(server, {"run_dir": str(candidate)})
+            built = panel_results.build(str(folder), max_structures=0)
         except Exception:
-            continue
-        if not opened.get("isError"):
-            break
+            return None
+        return (built["counts"].get("with_tap", 0),
+                len(built.get("structures", [])),
+                built["counts"]["candidates"])
+    ranked = sorted(((richness(c), c) for c in runs),
+                    key=lambda pair: pair[0] or (-1, -1, -1), reverse=True)
+    candidate = ranked[0][1] if ranked and ranked[0][0] else None
+    opened = handler(server, {"run_dir": str(candidate)}) if candidate else None
     if opened is None or opened.get("isError"):
         print("skip  no run directory available to open")
     else:
