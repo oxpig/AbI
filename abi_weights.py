@@ -220,6 +220,10 @@ def _relocate(item: _Managed) -> str:
         else:
             shutil.move(str(where), str(target))
 
+    # Nothing was moved when the package's copy was a bare symlink, so the
+    # cache directory may not exist. Linking to it anyway leaves a dangling
+    # link, which the lazy download and `abi_weights fetch` both fail on.
+    target.mkdir(parents=True, exist_ok=True)
     where.parent.mkdir(parents=True, exist_ok=True)
     where.symlink_to(target, target_is_directory=True)
     return f"{where} -> {target}"
