@@ -72,3 +72,23 @@ caches a page against its URI and would otherwise keep showing the version it
 first saw. The hash is computed when the server starts, so **a page edit is
 only visible after the server restarts** -- `/mcp` then Reconnect, or a new
 session. Two rounds of this spike were spent looking at a cached page.
+
+## How a run's own page reaches the panel (12 December 2026)
+
+Measured with `ABI_MCP_TRACE` and the panel's own load-time report, and
+confirmed on screen with the 3D view drawn on the first try:
+
+- The host opens a call's panel, and reads its page, **before it sends the
+  call**: the read of the declared page arrived at 11:33:20.296, the
+  `tools/call` at 11:33:21.551. A page changed during the call is one call
+  late, and a page declared during the call shows only when an older panel is
+  redrawn (on reconnect, or scrolled back into view).
+- So `show_results` always declares an empty slot,
+  `ui://abi/run-<process token>-<n>.html`. The host's read of it is **held**;
+  the call builds the run's page (every structure and the 3D library), fills
+  the slot, answers the held read with it ahead of the call's result, and
+  declares the next slot with `notifications/tools/list_changed`. A read no
+  call fills within 20 s gets the template.
+- The page reaches the panel as a resource and never enters the
+  conversation, so it has no size budget: 2.1 MB for ten structures. The
+  result keeps to what the model needs, about 0.5 kB.
