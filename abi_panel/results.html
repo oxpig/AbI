@@ -1034,17 +1034,23 @@ function liabilities() {
   }
   const rows = L.items.map((item) => item.motifs.map((m, k) =>
     '<tr class="row" data-liab="' + esc(item.liability + " " + m.motif + " at IMGT "
-      + m.positions.join("-")) + '"><td>' + (k ? "" : esc(item.liability)) + '</td><td class="sub">'
-    + esc(m.motif) + '</td><td class="num">' + esc(m.positions.join("–")) + "</td><td class=\"muted\">"
+      + m.positions.join("-") + (m.regions ? " (" + m.regions.join("/") + ")" : "")) + '"><td>' + (k ? "" : esc(item.liability)) + '</td><td class="sub">'
+    + esc(m.motif) + '</td><td class="num">' + esc(m.positions.join(", ")) + "</td><td>"
+    + (m.regions ? '<span class="' + (m.in_cdr ? "amber" : "muted") + '">'
+      + esc(m.regions.join(" / ")) + "</span>" : '<span class="muted">—</span>')
+    + "</td><td class=\"muted\">"
     + (k ? "" : esc(item.risk || "")) + "</td></tr>").join("")).join("");
   const word = /high/i.test(L.assessment || "") ? "red" : /moderate/i.test(L.assessment || "") ? "amber" : "green";
+  const inCdr = L.items.reduce((n, item) => n + item.motifs.filter((m) => m.in_cdr).length, 0);
   return '<p><b>' + esc(L.chain) + "</b> · " + L.total + " liabilit" + (L.total === 1 ? "y" : "ies")
-    + ' · <span class="' + word + ' word">' + esc(L.assessment || "") + "</span></p>"
+    + ' · <span class="' + word + ' word">' + esc(L.assessment || "") + "</span>"
+    + ' · <span class="' + (inCdr ? "amber" : "muted") + '">' + inCdr + " in a CDR</span></p>"
     + (L.items.length
-      ? "<table><thead><tr><th>liability</th><th>motif</th><th class=\"num\">IMGT</th><th>risk</th></tr></thead><tbody>"
+      ? "<table><thead><tr><th>liability</th><th>motif</th><th class=\"num\">IMGT</th><th>region</th><th>risk</th></tr></thead><tbody>"
         + rows + "</tbody></table>"
       : '<p class="empty">No liability motif found on this chain.</p>')
-    + '<p class="note">Positions are IMGT, from ANARCI. Click a row to ask about it.</p>' + statusLine();
+    + '<p class="note">Positions are IMGT, from ANARCI; the region is IMGT\'s (CDR1 27–38, CDR2 56–65, CDR3 105–117). '
+    + "A motif in a CDR can touch binding; one in the framework usually does not. Click a row to ask about it.</p>" + statusLine();
 }
 
 function bindLiabilities() {

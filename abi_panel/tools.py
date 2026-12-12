@@ -129,6 +129,19 @@ def tap(arguments: dict, result: dict) -> dict:
     return data
 
 
+def _motif(found: dict) -> dict:
+    """One motif, with the IMGT region(s) its positions fall in."""
+    positions = [str(p) for p in found.get("imgt_positions", [])]
+    regions = []
+    for position in positions:
+        region = results._region(position)
+        if region not in regions:
+            regions.append(region)
+    return {"motif": found.get("motif"), "positions": positions,
+            "regions": regions,
+            "in_cdr": any(r.startswith("CDR") for r in regions)}
+
+
 def liabilities(arguments: dict, result: dict) -> dict:
     """The liability motifs found on one chain, with their IMGT positions."""
     data = _skeleton("Liabilities · " + str(result.get("chain_name")
@@ -140,9 +153,7 @@ def liabilities(arguments: dict, result: dict) -> dict:
         "total": result.get("total_liabilities", 0),
         "assessment": result.get("assessment"),
         "items": [{"liability": item.get("liability"), "risk": item.get("risk"),
-                   "motifs": [{"motif": m.get("motif"),
-                               "positions": [str(p) for p in m.get("imgt_positions", [])]}
-                              for m in item.get("motifs_found", [])]}
+                   "motifs": [_motif(m) for m in item.get("motifs_found", [])]}
                   for item in result.get("liabilities", [])],
     }
     return data
