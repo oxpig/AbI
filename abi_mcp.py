@@ -323,6 +323,7 @@ def _show_results(server, arguments: dict) -> dict:
                      .replace("</", "<\\/"))
             .replace("/*VIEWER_LIBRARY*/", viewer))
     run_uri = server.fill_slot(page)
+    server.remember(run_uri, arguments)
 
     table = json.dumps(payload, separators=(",", ":"), default=str)
     # Counted from the page's copy: that is what the panel shows.
@@ -543,6 +544,48 @@ class Server:
             {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
         return uri
 
+    #: Where each page address's arguments are kept, so a page asked for
+    #: after a restart can be built again. The host redraws a conversation's
+    #: panels when it reconnects, each asking for the address it was given;
+    #: without this every old panel came back as an empty template.
+    INDEX_KEEP = 300
+
+    @staticmethod
+    def _index_path() -> Path:
+        import os
+        root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        return root / "abi" / "panel_pages.json"
+
+    def _index(self) -> dict:
+        try:
+            return json.loads(self._index_path().read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def remember(self, uri: str, arguments: dict) -> None:
+        index = self._index()
+        index[uri] = arguments
+        try:
+            path = self._index_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            keep = dict(list(index.items())[-self.INDEX_KEEP:])
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(keep))
+            tmp.replace(path)
+        except OSError:
+            pass                    # a panel that cannot come back later
+
+    def rebuild(self, uri: str) -> str | None:
+        """The page at `uri` from an earlier server process, built again."""
+        arguments = self._index().get(uri)
+        if not isinstance(arguments, dict):
+            return None
+        helper = Server({})
+        helper.results_uri = uri
+        helper.remember = lambda *_: None
+        result = _show_results(helper, arguments)
+        return None if result.get("isError") else helper.pages.get(uri)
+
     # -- protocol methods ---------------------------------------------------
 
     def initialize(self, params: dict) -> dict:
@@ -638,10 +681,19 @@ class Server:
                                                            "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
-        if uri == self.results_uri or (uri.startswith("ui://abi/run-")
-                                       and uri not in self.pages):
-            # An empty slot: answered by `serve` once a call fills it.
+        if uri == self.results_uri:
+            # The empty slot: answered by `serve` once a call fills it.
             raise HoldRead(uri)
+        if uri.startswith("ui://abi/run-"):
+            # An earlier panel's page, from before a restart: built again
+            # from the arguments it was opened with, or the template.
+            page = self.rebuild(uri)
+            if page is not None:
+                self.pages[uri] = page
+                return self.resources_read(params)
+            served = self._read_ui(RESULTS_URI)
+            served["contents"][0]["uri"] = uri
+            return served
 
         if uri in DYNAMIC_RESOURCES:
             spec = DYNAMIC_RESOURCES[uri]

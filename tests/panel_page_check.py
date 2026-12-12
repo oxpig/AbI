@@ -29,6 +29,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import os                                                    # noqa: E402
+import tempfile as _tempfile                                 # noqa: E402
+
+# The server keeps an index of its panel pages in the user's cache; a check
+# must not write into the real one.
+os.environ["XDG_CACHE_HOME"] = _tempfile.mkdtemp(prefix="abi-check-cache-")
+
 import abi_mcp                                               # noqa: E402
 
 HARNESS = r"""

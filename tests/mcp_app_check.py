@@ -20,6 +20,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import os                                                    # noqa: E402
+import tempfile as _tempfile                                 # noqa: E402
+
+# The server keeps an index of its panel pages in the user's cache; a check
+# must not write into the real one.
+os.environ["XDG_CACHE_HOME"] = _tempfile.mkdtemp(prefix="abi-check-cache-")
+
 import abi_mcp                                               # noqa: E402
 
 FAILURES = []
@@ -351,6 +358,16 @@ def main() -> int:
             subset = handler(server, {"run_dir": str(candidate), "candidates": [names[0]]})
             check("a candidate subset keeps the parental as the reference",
                   subset["structuredContent"]["candidates"] <= 2)
+        # A restart: a new server process, asked for a page the old one
+        # served, as the host does when it redraws the conversation's panels.
+        old_uri = small["_meta"]["ui"]["resourceUri"]
+        again = abi_mcp.Server({}).resources_read({"uri": old_uri})["contents"][0]
+        check("after a restart, an old panel's page is built again",
+              again["uri"] == old_uri and again["text"] == page_small)
+        unknown = abi_mcp.Server({}).resources_read(
+            {"uri": "ui://abi/run-00000000-9.html"})["contents"][0]
+        check("an old page nobody indexed gets the template at once",
+              "function adopt" in unknown["text"] and "ATOM " not in unknown["text"])
         wrong = handler(server, {"run_dir": str(candidate), "views": ["nonsense"]})
         check("an unknown view is refused, naming the views there are",
               wrong["isError"] and "compare" in wrong["content"][0]["text"])
