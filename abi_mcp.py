@@ -38,6 +38,7 @@ Two implementation notes, both deliberate:
 from __future__ import annotations
 
 import contextlib
+import io
 import hashlib
 import json
 import sys
@@ -417,6 +418,28 @@ PANEL_TOOLS = {
 }
 
 
+class HoldRead(Exception):
+    """A read of the empty page slot, to answer when a call fills it."""
+
+
+#: How long a held read waits for a call before it gets the template.
+HOLD_WAIT = 20.0
+
+
+def _trace(text: str) -> None:
+    """One line per message, to ABI_MCP_TRACE when set: the host's order of
+    reads and calls cannot be seen any other way."""
+    import os, time
+    path = os.environ.get("ABI_MCP_TRACE")
+    if not path:
+        return
+    try:
+        with open(path, "a") as out:
+            out.write(f"{time.strftime('%H:%M:%S')}.{int(time.time()*1000)%1000:03d} {text}\n")
+    except OSError:
+        pass
+
+
 class Server:
     def __init__(self, tools: dict):
         self.tools = tools
@@ -433,7 +456,10 @@ class Server:
         #: host may have cached under the same address, from being reused.
         self.slot_token = __import__("secrets").token_hex(4)
         self.slot_count = 0
-        self.results_uri = RESULTS_URI
+        self.results_uri = self._slot()
+        #: Reads of the empty slot, held until a call fills it:
+        #: [(request id, uri, deadline)].
+        self.held = []
         #: Notifications to send before the next response.
         self.outbox = []
 
@@ -445,17 +471,18 @@ class Server:
     KEEP_SLOTS = 12
 
     def fill_slot(self, page: str) -> str:
-        """Serve a run's page under a new address, and declare that address.
+        """Fill the slot the tool declared with a run's page; declare the next.
 
-        Filled before it is declared, so a host that fetches a declared page
-        at once never caches it empty.
+        Measured: the host opens a call's panel, and reads its page, before
+        it sends the call. So the page a call shows is the slot declared
+        before it, and its read is held (`held`) until this fills it.
         """
-        self.slot_count += 1
-        uri = self._slot()
+        uri = self.results_uri
         self.pages[uri] = page
         for old in list(self.pages)[:-self.KEEP_SLOTS]:
             del self.pages[old]
-        self.results_uri = uri
+        self.slot_count += 1
+        self.results_uri = self._slot()
         self.outbox += [
             {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
             {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
@@ -556,6 +583,10 @@ class Server:
                                                            "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
+        if uri == self.results_uri or (uri.startswith("ui://abi/run-")
+                                       and uri not in self.pages):
+            # An empty slot: answered by `serve` once a call fills it.
+            raise HoldRead(uri)
 
         if uri in DYNAMIC_RESOURCES:
             spec = DYNAMIC_RESOURCES[uri]
@@ -666,6 +697,11 @@ class Server:
             return {"jsonrpc": "2.0", "id": message_id, "result": {}}
         try:
             result = getattr(self, attribute)(message.get("params") or {})
+        except HoldRead as held:
+            import time
+            self.held.append((message_id, held.args[0],
+                              time.monotonic() + HOLD_WAIT))
+            return None
         except ValueError as exc:
             # Raised deliberately for a bad parameter -- an unknown resource
             # URI, say. The message is written for the client, so it goes
@@ -683,7 +719,16 @@ def serve(stdin=None, stdout=None, tools=None) -> int:
     server = Server(tools if tools is not None else abi_tools.discover())
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
-    for line in source:
+
+    def write(message):
+        sink.write(json.dumps(message) + "\n")
+        sink.flush()
+
+    try:
+        server.reader = _Reader(source.fileno())
+    except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+        server.reader = None
+    for line in _lines(server, source, write):
         line = line.strip()
         if not line:
             continue
@@ -695,22 +740,106 @@ def serve(stdin=None, stdout=None, tools=None) -> int:
             response = {"jsonrpc": "2.0", "id": None,
                         "error": {"code": -32700, "message": "parse error"}}
         else:
+            params = message.get("params") or {}
+            _trace(f"<- {message.get('method')} id={message.get('id')} "
+                   f"{params.get('uri') or params.get('name') or ''}")
             response = server.handle(message)
+        # A page this message filled goes out before the call's result, so
+        # the panel is loading the run by the time the result reaches it.
+        _release(server, write)
         if server.outbox:
             # The notifications go first, and the response waits until the
             # host has re-read the tool list (or a short time has passed), so
-            # that by the time it renders this call's panel the declared page
-            # is already the new one.
+            # that the next call's panel is opened on the next slot.
             for note in server.outbox:
                 sink.write(json.dumps(note) + "\n")
             server.outbox.clear()
             sink.flush()
             if response is not None:
                 _answer_until_relisted(server, source, sink)
+                _release(server, write)
         if response is not None:
-            sink.write(json.dumps(response) + "\n")
-            sink.flush()
+            _trace(f"-> id={response.get('id')}")
+            write(response)
     return 0
+
+
+class _Reader:
+    """Lines from a file descriptor, with a timeout.
+
+    `select` on a buffered text stream misses lines already in its buffer,
+    so the descriptor is read directly and buffered here.
+    """
+
+    def __init__(self, fd: int):
+        self.fd = fd
+        self.buffer = b""
+
+    def readline(self, timeout=None):
+        """A line, '' at end of input, or None when `timeout` runs out."""
+        import os
+        import select
+        import time
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while b"\n" not in self.buffer:
+            left = None if deadline is None else max(0.0, deadline - time.monotonic())
+            ready, _, _ = select.select([self.fd], [], [], left)
+            if not ready:
+                return None
+            chunk = os.read(self.fd, 1 << 16)
+            if not chunk:
+                rest, self.buffer = self.buffer, b""
+                return rest.decode()
+            self.buffer += chunk
+        line, _, self.buffer = self.buffer.partition(b"\n")
+        return line.decode() + "\n"
+
+
+def _release(server, write, expired: bool = False) -> None:
+    """Answer the held reads whose slot is now filled, or that waited long
+    enough -- those get the template, which takes the run from the result."""
+    import time
+    now = time.monotonic()
+    still = []
+    for message_id, uri, deadline in server.held:
+        if uri in server.pages:
+            result = server.resources_read({"uri": uri})
+        elif expired and now >= deadline:
+            result = server._read_ui(RESULTS_URI)
+            result["contents"][0]["uri"] = uri
+        else:
+            still.append((message_id, uri, deadline))
+            continue
+        _trace(f"-> id={message_id} {uri} "
+               + ("run page" if uri in server.pages else "template (timed out)"))
+        write({"jsonrpc": "2.0", "id": message_id, "result": result})
+    server.held = still
+
+
+def _lines(server, source, write):
+    """The input's lines, waking for held reads that run out of time.
+
+    A source with no file descriptor (a test's list of lines) is read
+    plainly; its held reads are answered with the template at the end.
+    """
+    import time
+    reader = getattr(server, "reader", None)
+    if reader is None:
+        yield from source
+        server.held = [(i, u, 0) for i, u, _ in server.held]
+        _release(server, write, expired=True)
+        return
+    while True:
+        timeout = None
+        if server.held:
+            timeout = max(0.0, min(d for _, _, d in server.held) - time.monotonic())
+        line = reader.readline(timeout)
+        if line is None:
+            _release(server, write, expired=True)
+            continue
+        if not line:
+            return
+        yield line
 
 
 #: How long a response is held for the host to re-read the tool list.
@@ -728,18 +857,15 @@ def _answer_until_relisted(server, source, sink, wait: float = RELIST_WAIT):
     of lines) is not waited on. A host that never re-lists costs `wait`
     seconds on the call that opened a new run, and nothing after it.
     """
-    import select
     import time
-    try:
-        fd = source.fileno()
-    except (AttributeError, OSError, ValueError):
+    reader = getattr(server, "reader", None)
+    if reader is None:
         return
     deadline = time.monotonic() + wait
     while (left := deadline - time.monotonic()) > 0:
-        ready, _, _ = select.select([fd], [], [], left)
-        if not ready:
+        line = reader.readline(left)
+        if line is None:
             return
-        line = source.readline()
         if not line:
             return
         try:
