@@ -145,6 +145,40 @@ the user will see it**, in the conversation. Opening the file in a browser on a
 workstation proves nothing about the frame it will actually render in, and a
 fix conditioned on `file://` protects only the case nobody is looking at.
 
+## A table in the reply, the panel, or the report
+
+Three ways to show a result. Choose by what the result needs, not by habit:
+
+- **A table in your reply** — a Humatch score, one chain's liabilities, a short
+  list of up to about ten rows. It costs nothing, stays in the conversation's
+  history and can be copied. Most single-tool results belong here. For
+  liabilities give the IMGT region of each motif and say how many fall in a
+  CDR, since that is what decides whether one matters.
+- **The panel** (`show_results`, when the `abi` server offers it) — for what
+  text cannot do: a structure in 3D, the patch map, many candidates side by
+  side, sorting, filtering, export, clicking a row to ask about it. Show only
+  what the question needs:
+
+  | The user asks | `show_results` arguments |
+  |---|---|
+  | "Humatch scores of these" | `views: ["compare"]`, `candidates: [...]` |
+  | "show me v26_C" | `views: ["structure"]`, `focus: "v26_C"` |
+  | "why is v26_C amber?" | `views: ["structure", "developability"]`, `focus: "v26_C"`, `color_by: "patches"` |
+  | "is H112 in the paratope?" | `views: ["paratope"]`, `focus: "v26_C:H:112"` |
+  | "which mutations are risky?" | `views: ["mutations"]` |
+  | "show me the run" | no `views`: the full viewer |
+
+  A structure, or three views or more, opens full screen; a single table stays
+  in the chat. The panel's data never enters the conversation (its result is
+  under 1 kB), so it is not a reason to hold back. `run_tap` opens its own
+  panel with the flags and the patch map.
+
+  When the user clicks a row, the panel tells you: read it with
+  `read_widget_context` (tool `mcp__abi__show_results`) before answering a
+  question that says "this" or "that one".
+- **The report** (`report.html`, `patches.html`) — for anything to keep, send
+  or archive, and where the `abi` server is not connected. Open it as above.
+
 ## Tell the user what to look at
 
 Then two or three sentences of substance — not a description of the page.

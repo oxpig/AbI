@@ -168,4 +168,13 @@ def build(tool: str, arguments: dict, result: dict) -> dict:
         data = _skeleton(tool, [], {"views": ["compare"], "display": "inline"})
         data["warnings"].append(f"{tool} failed: {result.get('error', 'no reason given')}")
         return data
-    return BUILDERS[tool](arguments, result)
+    try:
+        return BUILDERS[tool](arguments, result)
+    except Exception as error:                 # noqa: BLE001 - shown, not raised
+        # A TAP directory without its annotated model, say: the panel says
+        # what it could not read rather than standing empty, and says it the
+        # same way when it is built again after a restart.
+        data = _skeleton(tool, [], {"views": ["compare"], "display": "inline"})
+        data["warnings"].append(f"The {tool} output could not be read for the "
+                                f"panel: {error}")
+        return data

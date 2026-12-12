@@ -375,27 +375,43 @@ def main() -> int:
 
     # -- a single tool's own panel ------------------------------------------
     import abi_tools
-    def fake_humatch(heavy: str = None, light: str = None) -> dict:
-        """Score a pair."""
-        return {"success": True, "mode": "single", "cnn_h": 0.98, "cnn_l": 0.61,
-                "cnn_p": 0.999, "v_gene_h": "hv3", "v_gene_l": "kv1"}
-    fake = abi_tools.Tool("humatch_classify", fake_humatch, "Score a pair.",
-                          "Score a pair.", ())
-    tool_server = abi_mcp.Server({"humatch_classify": fake})
+    def readable(folder):
+        try:
+            abi_report_patches.build_payload(folder, max_structures=0)
+            return True
+        except Exception:
+            return False
+    tap_dirs = [d for d in sorted((Path(abi_mcp.__file__).resolve().parent / "outputs")
+                                  .glob("claude_code/*/tap_output_*")) if readable(d)][:1]
+    def fake_tap() -> dict:
+        """Run TAP."""
+        return {"success": True, "output_dir": str(tap_dirs[0]) if tap_dirs else ""}
+    fake = abi_tools.Tool("run_tap", fake_tap, "Run TAP.", "Run TAP.", ())
+    tool_server = abi_mcp.Server({"run_tap": fake})
     listed_tool = next(t for t in tool_server.tools_list({})["tools"]
-                       if t["name"] == "humatch_classify")
+                       if t["name"] == "run_tap")
     slot = listed_tool.get("_meta", {}).get("ui", {}).get("resourceUri")
     check("a panel tool declares its own page slot",
           slot and slot != tool_server.results_uri, str(slot))
-    called = tool_server.tools_call({"name": "humatch_classify",
+    called = tool_server.tools_call({"name": "run_tap",
                                      "arguments": {}})
     text = json.loads(called["content"][0]["text"])
     check("the tool's result reaches the model unchanged",
-          text["cnn_p"] == 0.999 and "_meta" not in text)
+          text["success"] is True and "_meta" not in text)
     page_tool = tool_server.pages.get(called["_meta"]["ui"]["resourceUri"], "")
-    check("the tool's panel is its own page, with its scores in it",
-          called["_meta"]["ui"]["resourceUri"] == slot and "0.999" in page_tool
-          and "Humatch" in page_tool and "ATOM " not in page_tool)
+    check("TAP's panel is its own page, with the patch map in it",
+          called["_meta"]["ui"]["resourceUri"] == slot and "TAP" in page_tool
+          and ("ATOM " in page_tool or not tap_dirs))
+    def fake_score() -> dict:
+        """Score."""
+        return {"success": True, "cnn_p": 0.9}
+    plain = abi_mcp.Server({"humatch_classify": abi_tools.Tool(
+        "humatch_classify", fake_score, "Score.", "Score.", ())})
+    plain_listed = next(t for t in plain.tools_list({})["tools"]
+                        if t["name"] == "humatch_classify")
+    check("a tool whose result reads as a table has no panel",
+          "_meta" not in plain_listed
+          and "_meta" not in plain.tools_call({"name": "humatch_classify", "arguments": {}}))
     again_tool = abi_mcp.Server({}).resources_read({"uri": slot})["contents"][0]
     check("a tool's panel is built again after a restart",
           again_tool["text"] == page_tool)

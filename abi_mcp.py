@@ -261,8 +261,12 @@ def _hello(server, arguments: dict) -> dict:
     }
 
 
-#: Backend tools whose result also opens a panel.
-TOOL_PANEL_NAMES = ("humatch_classify", "run_tap", "check_liabilities")
+#: Backend tools whose result also opens a panel. Only where a panel shows
+#: what text cannot: TAP's patch map is 3D. A Humatch score or one chain's
+#: liabilities reads as well as a short table in the reply, which costs
+#: nothing and stays in the conversation, so those have no panel; their
+#: builders stay in `abi_panel/tools.py` for a run's viewer to use.
+TOOL_PANEL_NAMES = ("run_tap",)
 
 
 def _panel_page(data: dict) -> str:
