@@ -4,7 +4,8 @@ Detects the machine, installs the right environment, fetches every asset that
 can be fetched, verifies the result by running real tools, and prints what
 this machine can and cannot do.
 
-    python3 abi_setup.py              detect, install, fetch, verify
+    python3 abi_setup.py              detect, install, verify (a few minutes)
+    python3 abi_setup.py --fetch-weights   also download all model weights now
     python3 abi_setup.py --check      report only; change nothing
     python3 abi_setup.py --extra cpu  force the CPU environment
     python3 abi_setup.py --oas-tier small
@@ -206,6 +207,50 @@ def patch_immunebuilder_threads(quiet=False):
     return True
 
 
+# Package directories abi_weights replaces with links into the cache, and whose
+# zero-byte placeholders it deletes. Missing files there are expected, and a
+# reinstall would write placeholders through the link over the real weights.
+WEIGHT_DIRS = ("ImmuneBuilder/trained_model/", "ablang/model-weights-",
+               "ablang2/model-weights-", "models/")
+
+
+def damaged_packages():
+    """Installed packages with files missing from disk, by their RECORD.
+
+    Two distributions that install into one directory break each other when
+    one is removed. tensorflow and tensorflow-cpu both own tensorflow/, and
+    0.8.29 and earlier installed both on the CPU extra; 0.8.30 drops
+    tensorflow, and uninstalling it deleted 12,000 of tensorflow-cpu's files.
+    Checking every RECORD costs well under a second and catches any such
+    collision, not just this one.
+    """
+    import csv
+    damaged = []
+    for site in VENV.glob("lib/python3*/site-packages"):
+        for record in site.glob("*.dist-info/RECORD"):
+            try:
+                with open(record, newline="") as handle:
+                    paths = [row[0] for row in csv.reader(handle) if row]
+            except OSError:
+                continue
+            missing = [p for p in paths
+                       if "__pycache__" not in p
+                       and not p.startswith(WEIGHT_DIRS)
+                       and not (site / p).exists()]
+            if missing:
+                meta = record.parent / "METADATA"
+                name = record.parent.name.split("-")[0]
+                try:
+                    for line in meta.read_text(errors="replace").splitlines():
+                        if line.startswith("Name:"):
+                            name = line.split(":", 1)[1].strip()
+                            break
+                except OSError:
+                    pass
+                damaged.append(name)
+    return sorted(set(damaged))
+
+
 def sync_environment(found, extra):
     head(f"Building the {extra.upper()} environment")
     if extra == "cpu" and found["gpu"]:
@@ -214,10 +259,24 @@ def sync_environment(found, extra):
         say("  WARNING: no GPU detected, but --extra gpu was requested.")
     say("  This downloads several GB the first time.")
     env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(VENV))
-    done = run([found["uv"], "sync", "--extra", extra], env=env)
+    # --locked: install exactly what uv.lock records. Without it a lockfile
+    # that has drifted from pyproject.toml is silently re-resolved on the
+    # user's machine, so two installs of one version can differ.
+    done = run([found["uv"], "sync", "--locked", "--extra", extra], env=env)
     if done.returncode != 0:
         say("  uv sync failed. Nothing else can run until it succeeds.")
         return False
+    damaged = damaged_packages()
+    if damaged:
+        say(f"  repairing packages with missing files: {', '.join(damaged)}")
+        cmd = [found["uv"], "sync", "--locked", "--extra", extra]
+        for name in damaged:
+            cmd += ["--reinstall-package", name]
+        if run(cmd, env=env).returncode != 0 or damaged_packages():
+            say("  the repair did not complete; delete the environment and "
+                "run setup again:")
+            say(f"      rm -rf {VENV} && python3 abi_setup.py")
+            return False
     say(f"  environment ready: {VENV}")
     patch_immunebuilder_threads()
     return True
@@ -291,16 +350,23 @@ def ensure_config():
     say(f"  env:    {env_sh}")
 
 
-def fetch_assets(oas_tier):
-    head("Fetching model weights and data")
-    say("  Packages that download their own weights put them inside the")
-    say("  environment, where `uv sync` would delete them. These are moved")
-    say("  into the cache and linked back, so a rebuild costs no download.")
-    run([str(VENV_PY), "-m", "abi_weights", "fetch"])
-
-    say()
-    say("  Datasets and the weights that are not bundled with any package:")
-    run([str(VENV_PY), "-m", "abi_config", "fetch", "lichen_weights"])
+def fetch_assets(oas_tier, weights_now):
+    head("Model weights and data")
+    if weights_now:
+        say("  Packages that download their own weights put them inside the")
+        say("  environment, where `uv sync` would delete them. These are moved")
+        say("  into the cache and linked back, so a rebuild costs no download.")
+        run([str(VENV_PY), "-m", "abi_weights", "fetch"])
+        say()
+        say("  Weights that are not bundled with any package:")
+        run([str(VENV_PY), "-m", "abi_config", "fetch", "lichen_weights"])
+    else:
+        # 1.5 GB that most sessions only partly use. Each tool fetches its
+        # own on its first call, into the same cache, so nothing is lost.
+        say("  Model weights (about 1.5 GB) download on first use: each tool")
+        say("  fetches its own the first time it runs, once. To fetch them all")
+        say("  now -- on a cluster, do this on a login node -- run:")
+        say("      python3 abi_setup.py --fetch-weights")
     if oas_tier != "none":
         run([str(VENV_PY), "-m", "abi_config", "fetch", "kasearch_db",
              "--tier", oas_tier])
@@ -355,19 +421,32 @@ def structure():
     r = execute_predict_structure(heavy=H, light=L)
     return ok(r, "structure predicted")
 
+def structure_or_skip():
+    import abi_weights
+    if "abodybuilder2" in abi_weights.missing():
+        return "skipped: its weights download on first use"
+    return structure()
+
+FULL = sys.argv[1:] == ["full"]
 check("numbering (ANARCI)", numbering)
 check("liabilities", liabilities)
 check("torch", torch_device)
-check("tensorflow", tf_device)
-check("structure prediction", structure)
+if FULL:
+    check("tensorflow", tf_device)
+    check("structure prediction", structure_or_skip)
 print("SMOKE" + json.dumps({k: list(v) for k, v in results.items()}))
 """
 
 
-def smoke_test():
+def smoke_test(full=False):
+    """Run real tools. The quick form takes seconds; `full` adds TensorFlow
+    and a structure prediction, about a minute more on a CPU."""
     head("Verifying the install")
     say("  Running real tools, not just imports.")
-    done = subprocess.run([str(VENV_PY), "-c", SMOKE], cwd=str(HOME),
+    # Verification must never be what downloads a gigabyte.
+    env = dict(os.environ, ABI_NO_AUTO_FETCH="1")
+    done = subprocess.run([str(VENV_PY), "-c", SMOKE] + (["full"] if full else []),
+                          cwd=str(HOME), env=env,
                           capture_output=True, text=True, timeout=1800)
     results = {}
     for line in done.stdout.splitlines():
@@ -395,7 +474,7 @@ def capabilities(found, smoke):
     if smoke:
         passed, detail = smoke.get("torch", (False, ""))
         gpu_live = passed and "cuda=True" in detail
-        passed, detail = smoke.get("tensorflow", (False, ""))
+        passed, detail = smoke.get("tensorflow", (False, "gpus=0"))
         tf_gpu = passed and "gpus=0" not in detail
 
     ok, assets = capture([str(VENV_PY), "-c",
@@ -409,9 +488,14 @@ def capabilities(found, smoke):
         ("characterization, liabilities, numbering, paratope, flexibility",
          "yes, always"),
         ("structure prediction, AntiFold, AbLang2, p-IgGen", speed),
-        ("humanness (Humatch)", "full speed" if tf_gpu else "works, on CPU"),
-        ("light-chain generation (LICHEN)",
-         speed if have.get("lichen_weights") else "needs the LICHEN weights"),
+        # The quick check skips TensorFlow, so whether Humatch sees the GPU
+        # is only known after --check.
+        ("humanness (Humatch)",
+         ("works (--check tells whether it uses the GPU)" if found["gpu"]
+          else "works, on CPU")
+         if "tensorflow" not in (smoke or {}) else
+         "full speed" if tf_gpu else "works, on CPU"),
+        ("light-chain generation (LICHEN)", speed),
         ("OAS search (KA-Search)",
          "yes" if have.get("kasearch_db") else "needs the OAS database"),
         # TAP is an ordinary dependency since it was open-sourced, so it needs
@@ -458,6 +542,10 @@ def main(argv=None):
     parser.add_argument("--env-dir",
                         help="where to build the environment "
                              "(default: .venv beside this file)")
+    parser.add_argument("--fetch-weights", action="store_true",
+                        help="download every model weight now (1.5 GB) "
+                             "instead of each on its tool's first use. "
+                             "On a cluster, run this on a login node")
     parser.add_argument("--patch-only", action="store_true",
                         help="re-apply the ImmuneBuilder fix and nothing else")
     parser.add_argument("--oas-tier", default="none",
@@ -510,8 +598,13 @@ def main(argv=None):
         head("Assets")
         run([str(VENV_PY), "-m", "abi_weights", "status"])
         run([str(VENV_PY), "-m", "abi_config", "status"])
-        smoke = smoke_test()
+        smoke = smoke_test(full=True)
         capabilities(found, smoke)
+        damaged = damaged_packages()
+        if damaged:
+            say()
+            say(f"  These packages have files missing: {', '.join(damaged)}.")
+            say("  Run `python3 abi_setup.py` (without --check) to repair them.")
         if immunebuilder_threads_bug_present():
             say()
             say("  ImmuneBuilder has an upstream bug that makes TAP report no")
@@ -527,8 +620,8 @@ def main(argv=None):
     head("Configuration")
     ensure_config()
 
-    fetch_assets(args.oas_tier)
-    smoke = smoke_test()
+    fetch_assets(args.oas_tier, args.fetch_weights)
+    smoke = smoke_test(full=args.fetch_weights)
     capabilities(found, smoke)
     next_steps(found, smoke)
     return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1

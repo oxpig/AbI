@@ -320,5 +320,6 @@ Each tool's VRAM usage and runtime are listed next to its signature in `abi_sign
 1. **At session start**, run `nvidia-smi` and `nproc` to check available GPU memory, CPU cores, and what users/jobs are already holding resources.
 2. **CPU-only tools** (liabilities, ANARCI, SCALOP, mutate, SPACE2, KA-Search) use no GPU — run freely in parallel with anything.
 3. **GPU tools**: consult the VRAM figures in `abi_signatures.md` before stacking parallel operators. Lightweight tools (< ~1 GB each) can typically run together on a single GPU; heavier tools (ablang2, predict_structure) should check available free VRAM first.
-4. **On CUDA OOM:** see the `OOM` row in `failures.md` for the fixed recovery procedure.
+4. **First call of a model tool**: setup no longer downloads model weights, so the first `predict_structure`, `run_tap`, `run_antifold`, AbLang or LICHEN call on a machine may first fetch its weights (up to ~700 MB, once) and take a few minutes longer. Say so before that call, so the wait does not read as a hang. If it fails with "Model weights are not available", follow the command in the error; do not retry the tool.
+5. **On CUDA OOM:** see the `OOM` row in `failures.md` for the fixed recovery procedure.
 

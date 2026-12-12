@@ -23,8 +23,11 @@ Read the output and tell the user, in this order:
 2. **The exact command that fixes it.** The usual repairs:
    - weights missing from the venv after a rebuild →
      `PYTHONPATH=. .venv/bin/python -m abi_weights relink` (offline, instant)
-   - weights never downloaded →
-     `PYTHONPATH=. .venv/bin/python -m abi_weights fetch`
+   - weights never downloaded → normal since 0.8.30: each tool fetches its
+     own on first use. Only a failed first-use download (no route to the
+     host, or `ABI_NO_AUTO_FETCH` set) needs
+     `PYTHONPATH=. .venv/bin/python -m abi_weights fetch`, run where there is
+     network — a login node on a cluster
    - LICHEN or OAS missing →
      `PYTHONPATH=. .venv/bin/python -m abi_config fetch`
    - environment missing or wrong variant → `python3 abi_setup.py --extra gpu`

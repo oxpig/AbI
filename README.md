@@ -32,9 +32,10 @@ Enter after each and waiting for it to finish:
 ```
 
 The third one does the real work: it looks at your computer, installs the right
-version of everything, downloads the scientific models, tests them, and tells
-you what your machine can do. **It takes a while and downloads several GB** —
-leave it running. You only ever do this once.
+version of everything, tests it, and tells you what your machine can do. It
+takes a few minutes on a good connection and downloads about 1 GB (4 GB on a
+computer with an NVIDIA graphics card). You only ever do this once. Each
+scientific model downloads the first time you use it.
 
 **3. Then just ask.** For example, paste an antibody sequence and type:
 
@@ -102,10 +103,12 @@ python3 abi_setup.py
 ```
 
 Setup detects the machine, builds a GPU or CPU environment accordingly,
-downloads the model weights, verifies the result by running real tools, and
-prints what this machine can and cannot do. **It downloads several GB and
-takes a while** — about 8.7 GB for the GPU environment (4.2 GB for CPU) and
-1.5 GB of weights. You do it once. The OAS database is **not** fetched by
+verifies the result by running real tools, and prints what this machine can
+and cannot do. It downloads about 4.2 GB for the GPU environment (1 GB for
+CPU), which unpacks to 8.9 GB (4.3 GB) on disk. You do it once. The model
+weights, 1.5 GB in all, are **not** fetched by setup: each tool downloads its
+own on first use, into a shared cache. `--fetch-weights` gets them all up
+front. The OAS database is **not** fetched by
 default: only KA-Search uses it, and the smallest usable tier is another
 2.8 GB, so pass `--oas-tier small` if you want to search OAS.
 `python3 abi_setup.py --check` reports the state of an existing install
@@ -175,15 +178,17 @@ python3 abi_setup.py
 ```
 
 Setup detects the machine, builds the GPU or the CPU environment accordingly,
-downloads every model weight and dataset that has a public source, verifies the
-result by running real tools, and prints what this machine can and cannot do.
+runs a quick check with real tools, and prints what this machine can and cannot
+do.
 
-The first run downloads about 8.7 GB for the GPU environment (4.2 GB for CPU),
-1.5 GB of model weights, and 2.8 GB for the OAS database. Useful flags:
+The first run downloads about 4.2 GB for the GPU environment (1 GB for CPU).
+Model weights (1.5 GB) download when each tool first runs, and the OAS database
+(2.8 GB) only when you ask for it. Useful flags:
 
 | Flag | Why |
 |---|---|
-| `--check` | report only, change nothing. Also `/abi-doctor` |
+| `--check` | report only, change nothing; runs the full check, including TensorFlow and a structure prediction. Also `/abi-doctor` |
+| `--fetch-weights` | download every model weight now rather than on first use — do this on a cluster, from a login node |
 | `--extra cpu` | force the CPU environment on a machine that has a GPU |
 | `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `none` — only KA-Search needs it) |
 | `--env-dir PATH` | build the environment somewhere else — see *Where the environment is built* |
@@ -217,11 +222,17 @@ rebuilding the environment costs no re-download. `python -m abi_weights status`
 shows what is cached and `relink` repairs an environment that was rebuilt —
 offline and instantly.
 
-> **On a cluster:** run setup on a **login node**, not inside a job. AntiFold and
-> AbLang download from `opig.stats.ox.ac.uk`, which is IPv4-only, and compute
-> nodes often have no IPv4 route. Set `cache_root` in the config to shared
-> storage so the job can see what the login node downloaded — `$XDG_CACHE_HOME`
-> often points at node-local scratch.
+A tool that finds its weights missing downloads them on its first call. It
+first checks that the host answers within a few seconds, so a machine with no
+route out gets a clear error rather than a long timeout. Set
+`ABI_NO_AUTO_FETCH=1`, or `"auto_fetch": false` in the config, to turn this off.
+
+> **On a cluster:** run `python3 abi_setup.py --fetch-weights` on a **login
+> node**, not inside a job. AntiFold and AbLang download from
+> `opig.stats.ox.ac.uk`, which is IPv4-only, and compute nodes often have no
+> IPv4 route, so a first-use download from a job will fail. Set `cache_root`
+> in the config to shared storage so the job can see what the login node
+> downloaded — `$XDG_CACHE_HOME` often points at node-local scratch.
 
 ### Where the environment is built
 
