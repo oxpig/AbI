@@ -446,6 +446,23 @@ def light(payload: dict) -> dict:
     return thin
 
 
+def flagged(payload: dict) -> list:
+    """The candidates with any TAP flag that is not green, in a few words each.
+
+    The model's view of the run: enough to say which candidate to look at
+    and why, without the table.
+    """
+    out = []
+    for row in payload.get("developability", []):
+        flags = [f"{flag['key']} {flag['flag']['value']} "
+                 f"({flag['value']['value']})"
+                 for flag in row["flags"]
+                 if flag["flag"].get("value") not in (None, "green")]
+        if flags:
+            out.append({"name": row["name"], "flags": flags})
+    return out
+
+
 def summary(payload: dict) -> str:
     """The short text the model gets, instead of the table."""
     counts = payload["counts"]

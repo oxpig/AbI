@@ -107,6 +107,12 @@ for (const name of ["developability", "structure"]) {
 for (const id of ["picker", "sname", "view", "seq"]) {
   out[id] = (panelNodes[id] || {}).innerHTML || "";
 }
+// The result now carries only a summary: the run is built into the page.
+// The template still has to find a table in structuredContent when a host
+// puts one there, so these shapes carry the table under `payload`.
+const SUMMARY_ONLY = TOOL_RESULT.params.result.structuredContent;
+TOOL_RESULT.params.result.structuredContent = Object.assign({}, SUMMARY_ONLY,
+  { payload: JSON.parse(TOOL_RESULT.params.result.content[1].text) });
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -125,6 +131,12 @@ deliver({ method: "ui/notifications/tool-result", params: {
   structuredContent: TOOL_RESULT.params.result.structuredContent } });
 out.serialised = (panelNodes["tab-compare"] || {}).innerHTML || "";
 out.title_serialised = (panelNodes["title"] || {}).textContent || "";
+// The template, given only the summary, says no table came -- it does not
+// sit on "Opening the run", and does not draw the summary as a table.
+deliver({ method: "ui/notifications/tool-result", params: {
+  content: [{ type: "text", text: JSON.stringify(SUMMARY_ONLY) }],
+  structuredContent: SUMMARY_ONLY } });
+out.summary_only = (panelNodes["tab-compare"] || {}).innerHTML || "";
 // A result that makes drawing throw must say so, not sit on "Opening the run".
 deliver({ method: "ui/notifications/tool-result", params: { structuredContent: {
   payload: { candidates: [null], counts: {} } } } });
@@ -226,6 +238,13 @@ def main() -> int:
           "<table" in out["serialised"] and first in out["serialised"]
           and str(table["counts"]["candidates"]) in out["title_serialised"],
           out["serialised"][:200])
+    check("the result the model sees carries no table",
+          "candidates" not in json.dumps(result["structuredContent"].get("payload", {}))
+          and "payload" not in result["structuredContent"]
+          and len(json.dumps(result["structuredContent"])) < 3000,
+          f'{len(json.dumps(result["structuredContent"]))} bytes')
+    check("a template given only the summary says no table came",
+          "no table came" in out["summary_only"], out["summary_only"][:160])
     check("an error while drawing is shown in the panel",
           "hit an error" in out["broken_text"], out["broken_text"][:200])
     check("an error while drawing is reported back",

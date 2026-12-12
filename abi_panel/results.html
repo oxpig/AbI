@@ -222,6 +222,14 @@ function shapeOf(result) {
 
 function adopt(result) {
   const payload = payloadIn(result);
+  if (!payload && SOURCE === "page" && DATA) {
+    // The usual case: the run is built into this page, and the result
+    // carries only the short summary the conversation sees.
+    report("drawing " + DATA.counts.candidates + " candidates from "
+      + DATA.table + " from the page itself, "
+      + DATA.counts.structures_inlined + " structures.");
+    return;
+  }
   if (!payload) {
     // A result arrived and held no table. Say so: the alternative is a blank
     // panel, which looks exactly like one that never loaded.

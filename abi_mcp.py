@@ -315,7 +315,8 @@ def _show_results(server, arguments: dict) -> dict:
     run_uri = server.fill_slot(page)
 
     table = json.dumps(payload, separators=(",", ":"), default=str)
-    summary = panel_results.summary(payload)
+    # Counted from the page's copy: that is what the panel shows.
+    summary = panel_results.summary(full)
     return {
         "_meta": {"ui": {"resourceUri": run_uri},
                   "abi": {"payload_kb": round(len(table.encode()) / 1024),
@@ -325,11 +326,17 @@ def _show_results(server, arguments: dict) -> dict:
         # flags and nothing bulky. The structures ride in the text block
         # below, where they cost no context; a host that does not deliver it
         # leaves the panel with everything but the 3D view, and says so.
+        # What the conversation sees, and so all that it pays for: the run
+        # lives in the page, which reaches the panel as a resource. The table
+        # used to ride here as a fallback, at about 19 kB a call; the page now
+        # arrives with the run in it on the first draw, so this keeps to
+        # what the model needs to talk about the run.
         "structuredContent": {
             "run": payload["run"], "table": payload["table"],
             "candidates": payload["counts"]["candidates"],
             "page": run_uri,
-            "payload": panel_results.light(payload),
+            "summary": summary,
+            "flagged": panel_results.flagged(payload),
         },
         "content": [
             {"type": "text", "text": json.dumps(
