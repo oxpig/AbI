@@ -377,6 +377,8 @@ def build(run_dir, table: str | None = None,
     if tap_dir is not None:
         try:
             tap = patches.build_payload(tap_dir, max_structures=max_structures)
+            for antibody in tap["antibodies"]:
+                antibody["seq_full"] = list(antibody["payload"].get("seq") or [])
             _trim_structures(tap, structure_bytes)
         except Exception as error:          # noqa: BLE001 - one bad TAP run
             tap = None
@@ -390,6 +392,16 @@ def build(run_dir, table: str | None = None,
 
     dev = developability(rows, tap)
     structs = structures(rows, tap)
+    para, flex = paratope(run_dir), flexibility(run_dir)
+    for struct in structs:
+        payload = struct["payload"]
+        payload["paratope"] = para.get(struct["name"], {}) if payload.get("pdb") else {}
+        payload["flex"] = flex.get(struct["name"], []) if payload.get("pdb") else []
+    # The sequence strip goes with a dropped structure; the substitutions
+    # need it, so read it off the TAP payload before trimming.
+    seqs = {ab["name"]: ab.get("seq_full") for ab in (tap or {}).get("antibodies", [])}
+    muts = mutations([{**s, "seq_full": seqs.get(s["name"])} for s in structs],
+                     para, flex)
     return {
         "run": str(run_dir),
         "table": chosen.label,
@@ -417,7 +429,184 @@ def build(run_dir, table: str | None = None,
                 1 for s in structs if s["payload"].get("pdb")),
         },
         "warnings": warnings,
+        "mutations": muts,
+        "files": run_files(run_dir),
     }
+
+
+# --- the rest of a run: its files, its substitutions, paratope and loops ----
+
+#: What the Files tab will carry of one CSV. The page has no size budget (it
+#: never enters the conversation) but a panel is not a spreadsheet: past
+#: these the tab says how much it left out, and names the file to open.
+FILE_MAX_ROWS = 2000
+FILE_MAX_BYTES = 2_000_000
+
+#: IMGT's regions. The CDR ranges are the ones `abi_report` marks as CDR.
+IMGT_REGIONS = (("FR1", 1, 26), ("CDR1", 27, 38), ("FR2", 39, 55),
+                ("CDR2", 56, 65), ("FR3", 66, 104), ("CDR3", 105, 117),
+                ("FR4", 118, 129))
+
+#: A Paragraph score at or above this counts as paratope. Paragraph's own
+#: authors draw the line at 0.734 for their F1-optimal call; the panel shows
+#: the score beside the word, so the cut-off is visible rather than buried.
+PARATOPE_CALL = 0.734
+
+
+def _region(position: str) -> str:
+    digits = "".join(ch for ch in str(position) if ch.isdigit())
+    if not digits:
+        return "?"
+    number = int(digits)
+    for name, low, high in IMGT_REGIONS:
+        if low <= number <= high:
+            return name
+    return "?"
+
+
+def run_files(run_dir: Path) -> list:
+    """Every CSV the run wrote, at its top level and one folder down.
+
+    Read as text, cell for cell: the Files tab shows what is in the file,
+    not what a parser decided it meant. Numbers are recognised on the page,
+    for sorting, and nowhere else.
+    """
+    import csv
+    out = []
+    paths = sorted(run_dir.glob("*.csv")) + sorted(run_dir.glob("*/*.csv"))
+    for path in paths:
+        entry = {"name": path.name, "path": str(path.relative_to(run_dir)),
+                 "bytes": path.stat().st_size, "columns": [], "rows": [],
+                 "n_rows": 0, "note": None}
+        if entry["bytes"] > FILE_MAX_BYTES:
+            entry["note"] = (f"{entry['bytes'] // 1024} kB, too large for the "
+                             "panel: open the file itself.")
+            out.append(entry)
+            continue
+        try:
+            with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+                reader = csv.reader(handle)
+                header = next(reader, [])
+                rows = []
+                for row in reader:
+                    entry["n_rows"] += 1
+                    if len(rows) < FILE_MAX_ROWS:
+                        rows.append(row)
+        except (OSError, csv.Error) as error:
+            entry["note"] = f"could not be read: {error}"
+            out.append(entry)
+            continue
+        # pandas writes its index as an unnamed first column.
+        if header and header[0] == "":
+            header = ["#"] + header[1:]
+        entry["columns"], entry["rows"] = header, rows
+        if entry["n_rows"] > FILE_MAX_ROWS:
+            entry["note"] = (f"showing the first {FILE_MAX_ROWS} of "
+                             f"{entry['n_rows']} rows.")
+        out.append(entry)
+    return out
+
+
+def _tool_dirs(run_dir: Path, prefix: str) -> list[Path]:
+    return sorted(p for p in run_dir.glob(prefix + "*") if p.is_dir())
+
+
+def paratope(run_dir: Path) -> dict:
+    """Paragraph's score per residue, by antibody: {name: {"H:27": 0.11}}."""
+    import csv
+    out = {}
+    for folder in _tool_dirs(run_dir, "paragraph_output"):
+        path = folder / "paratope_predictions.csv"
+        if not path.is_file():
+            continue
+        with path.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                try:
+                    score = float(row["pred"])
+                except (KeyError, ValueError):
+                    continue
+                name = row.get("pdb") or folder.name
+                chain = row.get("chain_type") or row.get("chain_id")
+                out.setdefault(name, {})[f"{chain}:{row.get('IMGT')}"] = round(score, 3)
+    return out
+
+
+def flexibility(run_dir: Path) -> dict:
+    """ITsFlexible's score per loop, by antibody: {name: [{c, start, end, p}]}."""
+    import csv
+    out = {}
+    for folder in _tool_dirs(run_dir, "itsflexible_output"):
+        path = folder / "predictions.csv"
+        if not path.is_file():
+            continue
+        with path.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                try:
+                    loop = {"c": row["chain"], "start": int(row["resi_start"]),
+                            "end": int(row["resi_end"]),
+                            "p": round(float(row["preds"]), 3)}
+                except (KeyError, ValueError):
+                    continue
+                out.setdefault(Path(row.get("pdb", "")).stem, []).append(loop)
+    return out
+
+
+def _loop_of(loops: list, chain: str, position: str):
+    digits = "".join(ch for ch in str(position) if ch.isdigit())
+    if not digits:
+        return None
+    number = int(digits)
+    return next((l for l in loops
+                 if l["c"] == chain and l["start"] <= number <= l["end"]), None)
+
+
+def mutations(structs: list, para: dict, flex: dict) -> dict:
+    """Each candidate's substitutions against the parental, on IMGT numbering.
+
+    Read off the structures' own IMGT-numbered sequences, which is what the
+    3D view draws, so a row clicked here lands on the same residue there.
+    A candidate without a structure has no numbering to compare on, and is
+    named as such rather than counted as unchanged.
+    """
+    parental = next((s for s in structs
+                     if s["name"].lower() in PARENTAL_NAMES), None)
+    if parental is None or not parental.get("seq_full"):
+        return {"rows": [], "parental": None,
+                "note": "No parental structure, so no IMGT numbering to "
+                        "compare the candidates on."}
+    ref = {f"{r['c']}:{r['i']}": r["a"] for r in parental["seq_full"]}
+    rows, missing = [], []
+    for s in structs:
+        if s is parental:
+            continue
+        seq = s.get("seq_full") or []
+        if not seq:
+            missing.append(s["name"])
+            continue
+        mine = {f"{r['c']}:{r['i']}": r["a"] for r in seq}
+        for key in sorted(set(ref) | set(mine), key=_position_key):
+            old, new = ref.get(key, "-"), mine.get(key, "-")
+            if old == new:
+                continue
+            chain, position = key.split(":", 1)
+            score = para.get(s["name"], {}).get(key)
+            loop = _loop_of(flex.get(s["name"], []), chain, position)
+            rows.append({
+                "cand": s["name"], "chain": chain, "imgt": position,
+                "from": old, "to": new, "region": _region(position),
+                "paratope": score,
+                "in_paratope": None if score is None else score >= PARATOPE_CALL,
+                "loop_flex": loop["p"] if loop else None,
+            })
+    return {"rows": rows, "parental": parental["name"],
+            "no_structure": missing, "paratope_call": PARATOPE_CALL,
+            "with_paratope": sorted(para), "with_flex": sorted(flex)}
+
+
+def _position_key(key: str):
+    chain, position = key.split(":", 1)
+    digits = "".join(ch for ch in position if ch.isdigit()) or "0"
+    return (chain != "H", int(digits), position)
 
 
 def light(payload: dict) -> dict:

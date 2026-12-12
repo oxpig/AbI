@@ -46,7 +46,7 @@ const make = (id) => ({
 });
 const node_for = (id) => (nodes[id] = nodes[id] || make(id));
 
-const tabs = ["compare", "developability", "structure"].map((name) => {
+const tabs = ["compare", "developability", "structure", "mutations", "files"].map((name) => {
   const node = make("tab-button-" + name);
   node.dataset.tab = name;
   return node;
@@ -100,7 +100,7 @@ out.context = sent.filter((m) => m.method === "ui/update-model-context")
                   .map((m) => m.params.content[0].text);
 // Every tab is rendered, because a tab that throws when it is opened is the
 // same blank box as a page that throws when it loads.
-for (const name of ["developability", "structure"]) {
+for (const name of ["developability", "structure", "mutations", "files"]) {
   show(name);
   out[name] = (panelNodes["tab-" + name] || {}).innerHTML || "";
 }
@@ -113,6 +113,23 @@ for (const id of ["picker", "sname", "view", "seq"]) {
 const SUMMARY_ONLY = TOOL_RESULT.params.result.structuredContent;
 TOOL_RESULT.params.result.structuredContent = Object.assign({}, SUMMARY_ONLY,
   { payload: JSON.parse(TOOL_RESULT.params.result.content[1].text) });
+// The new tabs' own actions, called directly: the stub has no events.
+for (const scheme of ["paratope", "flex", "muts", "patches"]) {
+  setScheme(scheme);
+  out["legend_" + scheme] = (panelNodes["legend"] || {}).innerHTML || "";
+}
+const firstSub = ((DATA.mutations || {}).rows || [])[0];
+if (firstSub) {
+  openOnStructure(firstSub);
+  out.sname_after_open = (panelNodes["sname"] || {}).innerHTML || "";
+}
+FILE.sort = 0; FILE.desc = true; FILE.filter = "";
+redrawFiles();
+out.files_sorted = (panelNodes["tab-files"] || {}).innerHTML || "";
+out.csv_head = csvOf(fileRows(), DATA.files[FILE.index].columns, ",").split("\n")[0];
+selectRow(null, "candidate TEST_PICK: CNN_P 1");
+out.context_after_pick = sent.filter((m) => m.method === "ui/update-model-context")
+                             .map((m) => m.params.content[0].text);
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -143,8 +160,9 @@ deliver({ method: "ui/notifications/tool-result", params: { structuredContent: {
 out.broken_text = (panelNodes["tab-compare"] || {}).innerHTML || "";
 out.context_after_error = sent.filter((m) => m.method === "ui/update-model-context")
                               .map((m) => m.params.content[0].text);
-console.log(JSON.stringify(out));
-process.exit(0);
+// process.exit right after a large write to a pipe cuts it off; exit once
+// the write has gone.
+process.stdout.write(JSON.stringify(out) + "\n", () => process.exit(0));
 })();
 """
 
@@ -198,7 +216,7 @@ def main() -> int:
         print("\n1 check(s) failed:\n  - the page's script threw on load")
         return 1
 
-    out = json.loads(done.stdout.strip().splitlines()[-1])
+    out = json.loads(done.stdout.strip().split("\n")[-1])
     table = json.loads(result["content"][1]["text"])
     first = table["candidates"][0]["name"]
 
@@ -226,6 +244,26 @@ def main() -> int:
         check("a run with no TAP structure says so in the structure tab",
               "No TAP" in out["structure"])
 
+    check("the mutations tab lists substitutions against the parental",
+          "substitution" in out["mutations"] and table["mutations"]["parental"] in out["mutations"]
+          and "→" in out["mutations"], out["mutations"][:160])
+    check("the files tab lists the run's CSVs and draws one",
+          "<select" in out["files"] and "<table" in out["files"]
+          and table["files"][0]["name"] in out["files"])
+    check("the files tab sorts by a clicked column",
+          "▼" in out["files_sorted"])
+    check("a file exports with its header row",
+          out["csv_head"].startswith(table["files"][0]["columns"][0]),
+          out["csv_head"][:80])
+    check("each colouring has its own legend",
+          all(out["legend_" + k] for k in ("paratope", "flex", "muts"))
+          and "Paragraph" in out["legend_paratope"])
+    if table["mutations"]["rows"]:
+        check("a substitution opens on its candidate's structure",
+              table["mutations"]["rows"][0]["cand"] in out.get("sname_after_open", ""))
+    check("a selection reaches the conversation, with the panel's status",
+          any("TEST_PICK" in line and "AbI panel (loaded" in line
+              for line in out["context_after_pick"]))
     check("a result with only structuredContent still draws the table",
           "<table" in out["structured_only"] and first in out["structured_only"])
     check("nothing but ui/initialize is sent before the host answers it",

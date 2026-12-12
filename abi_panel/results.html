@@ -122,6 +122,36 @@
             font-family: var(--mono); font-size: 11px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
   .legend i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+  /* --- selection, mutations, files ------------------------------------- */
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--band); }
+  tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+  .bar select, .bar input[type="search"] {
+    font: inherit; font-size: 12.5px; color: var(--text); background: var(--card);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
+  }
+  .bar input[type="search"] { min-width: 180px; flex: 1; }
+  .bar label { color: var(--muted); font-size: 12.5px; display: inline-flex; gap: 5px; align-items: center; }
+  .btn {
+    appearance: none; font: 500 12.5px var(--font); color: var(--text);
+    background: transparent; border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.small { padding: 1px 8px; font-size: 11.5px; border-radius: 999px; }
+  .scroll { max-height: 440px; overflow: auto; border: 1px solid var(--rule); border-radius: 8px; }
+  .scroll table th { position: sticky; top: 0; background: var(--card); z-index: 1;
+                     cursor: pointer; user-select: none; }
+  .scroll table td { white-space: nowrap; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  th .arrow { color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+  .chip.on { color: var(--card); background: var(--accent); border-color: var(--accent); }
+  button.chip { appearance: none; font: inherit; font-size: 11.5px; background: transparent; cursor: pointer; }
+  .sub { font-family: var(--mono); font-weight: 600; }
+  .sub .arrowto { color: var(--muted); font-weight: 400; padding: 0 2px; }
+  .muted { color: var(--muted); }
+  .status { color: var(--muted); font-size: 12px; margin: 8px 0 0; min-height: 1em; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -135,6 +165,8 @@
   <button class="tab" role="tab" data-tab="compare" aria-selected="true">Compare</button>
   <button class="tab" role="tab" data-tab="developability" aria-selected="false">Developability</button>
   <button class="tab" role="tab" data-tab="structure" aria-selected="false">Structure</button>
+  <button class="tab" role="tab" data-tab="mutations" aria-selected="false">Mutations</button>
+  <button class="tab" role="tab" data-tab="files" aria-selected="false">Files</button>
 </div>
 
 <div class="card" id="tab-compare"></div>
@@ -142,6 +174,7 @@
 <div class="card" id="tab-structure" hidden>
   <div class="picker" id="picker"></div>
   <p class="sname" id="sname"></p>
+  <div class="modes" id="schemes"></div>
   <div class="modes" id="modes"></div>
   <div class="readout" id="readout" hidden></div>
   <div id="view"></div>
@@ -150,6 +183,8 @@
   <div class="legend" id="legend"></div>
   <p class="note" id="vicinity"></p>
 </div>
+<div class="card" id="tab-mutations" hidden></div>
+<div class="card" id="tab-files" hidden></div>
 
 <script id="panel-data" type="application/json">/*PANEL_DATA*/</script>
 <script>/*VIEWER_LIBRARY*/</script>
@@ -284,7 +319,8 @@ function compare() {
   const rows = DATA.candidates.map((candidate) => {
     const classes = [candidate.is_parental ? "parental" : "",
                      candidate.pick ? "pick" : ""].join(" ").trim();
-    return "<tr" + (classes ? ' class="' + classes + '"' : "") + ">"
+    return '<tr data-name="' + esc(candidate.name) + '" class="row'
+      + (classes ? " " + classes : "") + '">'
       + '<td class="name">' + candidate.name
       + (candidate.is_parental ? ' <span class="chip">parental</span>' : "")
       + "</td>"
@@ -402,6 +438,51 @@ const LAYERS = [
   { id: "cdr", label: "CDR backbone", swatch: CDRC, on: false, geometry: true },
 ];
 const ORDER = ["pnc", "ppc", "psh"];     // later entries lose a shared residue
+
+// What the structure is coloured by. TAP's patches are one reading of the
+// surface; the paratope, the loop's flexibility and the substitutions are
+// three more, from Paragraph, ITsFlexible and the parental comparison.
+const SCHEMES = [
+  { id: "patches", label: "TAP patches" },
+  { id: "paratope", label: "Paratope" },
+  { id: "flex", label: "CDR-H3 flexibility" },
+  { id: "muts", label: "Substitutions" },
+];
+let SCHEME = "patches";
+const CALL = () => ((DATA && DATA.mutations) || {}).paratope_call || 0.734;
+const PARA = ["#ede4fb", "#cdb6f3", "#a27ce6", "#6d3fd0"];   // Paragraph score
+const FLEX = ["#fde7d0", "#f7bd84", "#ec8a3c", "#c4570f"];    // ITsFlexible score
+const MUT_CDR = "#c2410c", MUT_FR = "#1B715C";
+const ramp = (colours, p) =>
+  colours[Math.min(colours.length - 1, Math.max(0, Math.floor(p * colours.length)))];
+const digits = (i) => parseInt(String(i).replace(/[^0-9]/g, ""), 10);
+function mutationsOf(name) {
+  return ((DATA.mutations || {}).rows || []).filter((m) => m.cand === name);
+}
+function schemeMap() {
+  const out = {};
+  if (!AB) return out;
+  if (SCHEME === "paratope") {
+    const para = AB.payload.paratope || {};
+    for (const key of Object.keys(para)) {
+      if (para[key] >= 0.2) out[key] = ramp(PARA, para[key]);
+    }
+  } else if (SCHEME === "flex") {
+    for (const loop of AB.payload.flex || []) {
+      for (const r of SEQ) {
+        const n = digits(r.i);
+        if (r.c === loop.c && n >= loop.start && n <= loop.end) {
+          out[r.c + ":" + r.i] = ramp(FLEX, loop.p);
+        }
+      }
+    }
+  } else if (SCHEME === "muts") {
+    for (const m of mutationsOf(AB.name)) {
+      out[m.chain + ":" + m.imgt] = m.region.indexOf("CDR") === 0 ? MUT_CDR : MUT_FR;
+    }
+  }
+  return out;
+}
 const layerOn = (id) => LAYERS.some((l) => l.id === id && l.on);
 
 let AB = null, RES = [], CDR = [], SEQ = [], hMin = 0, hMax = 1, current = -1;
@@ -418,6 +499,7 @@ function flagsOf(name) {
 }
 
 function colorMap() {
+  if (SCHEME !== "patches") return schemeMap();
   const out = {};
   for (const id of ORDER) {
     const layer = LAYERS.find((l) => l.id === id);
@@ -460,7 +542,8 @@ function buildSeq() {
     if (r.c !== chain) { flush(); chain = r.c; }
     const n = parseInt(r.i, 10);
     ruler += "<i>" + (n % 10 === 0 ? (String(n).slice(-2, -1) || "|") : "·") + "</i>";
-    const bg = r.s ? map[r.c + ":" + r.i] : null;
+    // TAP colours only what it scored; the other schemes colour any residue.
+    const bg = (r.s || SCHEME !== "patches") ? map[r.c + ":" + r.i] : null;
     const cls = (r.s ? "s" : "ns") + (bg ? " on" : "") + (r.cdr ? " cdr" : "")
       + (picked && picked.c === r.c && String(picked.i) === String(r.i) ? " sel" : "");
     letters += '<i class="' + cls + '" data-c="' + r.c + '" data-i="' + r.i
@@ -472,8 +555,42 @@ function buildSeq() {
   el("seq").innerHTML = html;
 }
 
+function schemeLegend() {
+  const sw = (c) => '<i style="background:' + c + '"></i>';
+  if (SCHEME === "paratope") {
+    const para = AB.payload.paratope || {};
+    const n = Object.keys(para).length;
+    if (!n) return ["<span>Paragraph: not run for " + AB.name + "</span>"];
+    const called = Object.values(para).filter((p) => p >= CALL()).length;
+    return ["<span>" + PARA.map(sw).join("") + "Paragraph score 0.2 → 1 · "
+      + called + " residues at or above " + CALL()
+      + " (paratope) of " + n + " scored</span>"];
+  }
+  if (SCHEME === "flex") {
+    const loops = AB.payload.flex || [];
+    if (!loops.length) return ["<span>ITsFlexible: not run for " + AB.name + "</span>"];
+    return loops.map((l) => "<span>" + sw(ramp(FLEX, l.p)) + l.c + l.start + "–"
+      + l.end + " loop, ITsFlexible score " + l.p.toFixed(3)
+      + " (0 rigid → 1 flexible)</span>");
+  }
+  if (SCHEME === "muts") {
+    const n = mutationsOf(AB.name).length;
+    if (AB.name === (DATA.mutations || {}).parental) return ["<span>The parental: nothing to compare.</span>"];
+    return ["<span>" + sw(MUT_CDR) + "in a CDR</span>",
+            "<span>" + sw(MUT_FR) + "in the framework</span>",
+            "<span>" + n + " substitutions against " + ((DATA.mutations || {}).parental || "the parental") + "</span>"];
+  }
+  return [];
+}
+
 function buildLegend() {
   if (!AB) return;
+  if (SCHEME !== "patches") {
+    el("legend").innerHTML = schemeLegend().join("")
+      + "<span>" + AB.chains.map((ch) => '<i style="background:' + groundOf(ch)
+        + '"></i>' + ch).join("") + "&nbsp;uncoloured</span>";
+    return;
+  }
   const bits = [];
   if (layerOn("psh")) {
     bits.push("<span>" + HYDRO.map((c) => '<i style="background:' + c + '"></i>').join("")
@@ -503,6 +620,12 @@ function showReadout() {
     // Every residue is worth a look; only TAP's CDR-vicinity set has numbers.
     bits.push("not scored — TAP annotates the CDR vicinity only");
   }
+  const key = picked.c + ":" + picked.i;
+  const para = (AB.payload.paratope || {})[key];
+  bits.push(has(para) ? "Paragraph " + para.toFixed(3)
+    + (para >= CALL() ? " (paratope)" : "") : "Paragraph: not scored");
+  const sub = mutationsOf(AB.name).find((m) => m.chain + ":" + m.imgt === key);
+  if (sub) bits.push("substituted " + sub.from + "→" + sub.to);
   bar.innerHTML = "<b>" + AB.name + " " + bits[0] + "</b> · "
     + bits.slice(1).join(" · ")
     + '<button type="button" id="unpick">clear</button>';
@@ -658,6 +781,21 @@ function selectStructure(index) {
   size();
 }
 
+function syncModes() {
+  for (const button of el("schemes").querySelectorAll("button[data-scheme]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.scheme === SCHEME));
+  }
+  // TAP's layer switches mean something only while TAP is the colouring.
+  for (const button of el("modes").querySelectorAll("button[data-id]")) {
+    button.hidden = SCHEME !== "patches" && button.dataset.id !== "cdr";
+  }
+}
+
+function setScheme(id) {
+  SCHEME = id;
+  if (booted) { syncModes(); showReadout(); draw(); }
+}
+
 function bootStructure() {
   if (booted) return;
   booted = true;
@@ -675,6 +813,15 @@ function bootStructure() {
     + l.on + '"><i class="swatch" style="background:' + l.swatch + '"></i>'
     + l.label + "</button>").join("")
     + '<button class="mode" type="button" id="surfbtn" aria-pressed="true">Surface</button>';
+
+  el("schemes").innerHTML = '<span class="muted" style="font-size:12px">Colour by</span>'
+    + SCHEMES.map((x) => '<button class="mode" type="button" data-scheme="' + x.id
+      + '" aria-pressed="' + (x.id === SCHEME) + '">' + x.label + "</button>").join("");
+  el("schemes").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-scheme]");
+    if (button) setScheme(button.dataset.scheme);
+  });
+  syncModes();
 
   el("picker").addEventListener("click", (event) => {
     const button = event.target.closest("button");
@@ -738,13 +885,300 @@ function bootStructure() {
   selectStructure(0);
 }
 
+
+// --- selection -------------------------------------------------------------
+// A click on a row selects it, and the selection goes to the conversation
+// through `ui/update-model-context` -- the host shows nothing in the chat by
+// itself; the next thing the user asks is read with it. One selection at a
+// time: a new one replaces the last.
+let SELECTION = null;
+const esc = (v) => String(v === null || v === undefined ? "" : v)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+function selectRow(row, text) {
+  for (const old of document.querySelectorAll("tr.sel")) old.classList.remove("sel");
+  if (row) row.classList.add("sel");
+  SELECTION = text;
+  publish();
+  const where = document.querySelector(".card:not([hidden]) .status");
+  if (where) where.textContent = text ? "Selected — ask about it in the chat: " + text : "";
+}
+
+function statusLine() { return '<p class="status"></p>'; }
+
+function candidateText(name) {
+  const c = DATA.candidates.find((x) => x.name === name);
+  if (!c) return name;
+  const h = c.humanness, flags = flagsOf(name)
+    .filter((f) => f.flag.state === "ok" && f.flag.value !== "green")
+    .map((f) => f.key + " " + f.flag.value + " (" + f.value.value + ")");
+  return "candidate " + name + (c.is_parental ? " (parental)" : "")
+    + ": CNN_P " + shownValue(h.CNN_P) + ", CNN_L " + shownValue(h.CNN_L)
+    + ", substitutions VH " + shownValue(c.substitutions.VH) + " VL "
+    + shownValue(c.substitutions.VL)
+    + (flags.length ? ", TAP " + flags.join(", ") : ", TAP all green");
+}
+
+// --- Mutations -------------------------------------------------------------
+// Every substitution against the parental, on the structures' own IMGT
+// numbering, with what Paragraph and ITsFlexible say about that position.
+const MUT = { cand: "all", region: "all", paratopeOnly: false };
+
+function mutations() {
+  const M = DATA.mutations;
+  if (!M || !M.parental) {
+    return '<p class="empty">' + esc((M && M.note) || "Substitutions: not run "
+      + "— this run has no parental structure to number them on.") + "</p>";
+  }
+  const names = [...new Set(M.rows.map((m) => m.cand))];
+  const counts = (n) => M.rows.filter((m) => m.cand === n).length;
+  const chips = '<div class="chips"><button class="chip' + (MUT.cand === "all" ? " on" : "")
+    + '" data-cand="all">all · ' + M.rows.length + "</button>"
+    + names.map((n) => '<button class="chip' + (MUT.cand === n ? " on" : "")
+      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n) + "</button>").join("")
+    + "</div>";
+  const bar = '<div class="bar"><select id="mregion">'
+    + [["all", "every region"], ["cdr", "CDRs only"], ["fr", "framework only"]]
+      .map(([v, t]) => '<option value="' + v + '"' + (MUT.region === v ? " selected" : "")
+        + ">" + t + "</option>").join("")
+    + '</select><label><input type="checkbox" id="mpara"' + (MUT.paratopeOnly ? " checked" : "")
+    + "> paratope only</label></div>";
+  const rows = M.rows.filter((m) =>
+    (MUT.cand === "all" || m.cand === MUT.cand)
+    && (MUT.region === "all" || (MUT.region === "cdr") === m.region.startsWith("CDR"))
+    && (!MUT.paratopeOnly || m.in_paratope));
+  const body = rows.map((m, i) => {
+    const para = has(m.paratope)
+      ? '<span class="' + (m.in_paratope ? "amber" : "muted") + '">'
+        + m.paratope.toFixed(3) + (m.in_paratope ? " paratope" : " outside") + "</span>"
+      : '<span class="muted">not scored</span>';
+    const flex = has(m.loop_flex) ? m.loop_flex.toFixed(3) : '<span class="muted">—</span>';
+    return '<tr class="row" data-m="' + M.rows.indexOf(m) + '"><td class="name">' + esc(m.cand)
+      + "</td><td>" + m.chain + '</td><td class="num">' + esc(m.imgt) + "</td>"
+      + '<td class="sub">' + m.from + '<span class="arrowto">→</span>' + m.to + "</td>"
+      + '<td><span class="' + (m.region.startsWith("CDR") ? "amber" : "") + '">'
+      + m.region + "</span></td><td>" + para + '</td><td class="num">' + flex
+      + '</td><td><button class="btn small" data-show="' + M.rows.indexOf(m)
+      + '" type="button">3D</button></td></tr>';
+  }).join("");
+  const missing = (M.no_structure || []).length
+    ? '<p class="note warn">No structure, so no IMGT numbering, for: '
+      + M.no_structure.map(esc).join(", ") + ". Their substitutions are not listed.</p>" : "";
+  return chips + bar
+    + '<div class="scroll"><table><thead><tr><th>candidate</th><th>chain</th>'
+    + '<th class="num">IMGT</th><th>substitution</th><th>region</th>'
+    + "<th>Paragraph</th><th class=\"num\">CDR-H3 flex</th><th></th></tr></thead><tbody>"
+    + (body || '<tr><td colspan="8" class="empty">No substitution matches these filters.</td></tr>')
+    + "</tbody></table></div>"
+    + '<p class="note">' + rows.length + " of " + M.rows.length
+    + " substitutions against <span class=\"name\">" + esc(M.parental) + "</span>. "
+    + "Paragraph scores residues near the CDRs only; elsewhere it reads <i>not scored</i>"
+    + (M.with_paratope.length ? "" : " — and Paragraph was not run on this run")
+    + ". Paratope means a score of " + CALL() + " or more. CDR-H3 flex is ITsFlexible's score "
+    + "for the loop the residue sits in (0 rigid, 1 flexible)"
+    + (M.with_flex.length ? "" : "; ITsFlexible was not run on this run") + ".</p>"
+    + missing + statusLine();
+}
+
+function bindMutations() {
+  const card = el("tab-mutations");
+  card.addEventListener("click", (event) => {
+    const chip = event.target.closest("button[data-cand]");
+    if (chip) { MUT.cand = chip.dataset.cand; redrawMutations(); return; }
+    const show3d = event.target.closest("button[data-show]");
+    const M = DATA.mutations;
+    if (show3d) { openOnStructure(M.rows[parseInt(show3d.dataset.show, 10)]); return; }
+    const row = event.target.closest("tr[data-m]");
+    if (row) {
+      const m = M.rows[parseInt(row.dataset.m, 10)];
+      selectRow(row, "substitution " + m.from + m.imgt + m.to + " on chain " + m.chain
+        + " of " + m.cand + " (" + m.region + ", IMGT " + m.imgt + "), Paragraph "
+        + (has(m.paratope) ? m.paratope.toFixed(3) + (m.in_paratope ? " = paratope" : "") : "not scored")
+        + (has(m.loop_flex) ? ", CDR-H3 flexibility " + m.loop_flex.toFixed(3) : ""));
+    }
+  });
+  card.addEventListener("change", (event) => {
+    if (event.target.id === "mregion") MUT.region = event.target.value;
+    if (event.target.id === "mpara") MUT.paratopeOnly = event.target.checked;
+    redrawMutations();
+  });
+}
+
+function redrawMutations() { el("tab-mutations").innerHTML = mutations(); size(); }
+
+function openOnStructure(m) {
+  show("structure");
+  const index = STRUCTS.findIndex((x) => x.name === m.cand);
+  if (index < 0) return;
+  SCHEME = "muts";
+  syncModes();
+  selectStructure(index);
+  pick(m.chain, m.imgt);
+  selectRow(null, "substitution " + m.from + m.imgt + m.to + " on chain " + m.chain
+    + " of " + m.cand + ", shown on its structure");
+}
+
+// --- Files -----------------------------------------------------------------
+// Every CSV the run wrote, as it is in the file: sortable, filterable, and
+// exportable as the rows on screen.
+const FILE = { index: 0, filter: "", sort: null, desc: false, limit: 300 };
+
+function isNumber(v) { return v !== "" && v !== null && !isNaN(Number(v)); }
+
+function fileRows() {
+  const f = DATA.files[FILE.index];
+  let rows = f.rows.map((r, i) => ({ r, i }));
+  if (FILE.filter) {
+    const q = FILE.filter.toLowerCase();
+    rows = rows.filter(({ r }) => r.some((v) => String(v).toLowerCase().includes(q)));
+  }
+  if (FILE.sort !== null) {
+    const k = FILE.sort;
+    const numeric = rows.every(({ r }) => r[k] === "" || isNumber(r[k]));
+    rows.sort((a, b) => {
+      const x = a.r[k], y = b.r[k];
+      const d = numeric ? (Number(x) || 0) - (Number(y) || 0) : String(x).localeCompare(String(y));
+      return FILE.desc ? -d : d;
+    });
+  }
+  return rows;
+}
+
+function files() {
+  const all = DATA.files || [];
+  if (!all.length) return '<p class="empty">This run directory holds no CSV files.</p>';
+  const groups = {};
+  all.forEach((f, i) => {
+    const folder = f.path.includes("/") ? f.path.split("/")[0] : "run folder";
+    (groups[folder] = groups[folder] || []).push([f, i]);
+  });
+  const options = Object.keys(groups).map((g) => '<optgroup label="' + esc(g) + '">'
+    + groups[g].map(([f, i]) => '<option value="' + i + '"' + (i === FILE.index ? " selected" : "")
+      + ">" + esc(f.name) + " (" + f.n_rows + " rows)</option>").join("") + "</optgroup>").join("");
+  const f = all[FILE.index];
+  const head = '<div class="bar"><select id="fpick">' + options + "</select>"
+    + '<input type="search" id="ffilter" placeholder="Filter rows" value="' + esc(FILE.filter) + '">'
+    + '<button class="btn" id="fcsv" type="button">Download CSV</button>'
+    + '<button class="btn" id="fcopy" type="button">Copy for Excel</button></div>';
+  if (!f.columns.length) {
+    return head + '<p class="empty">' + esc(f.note || "This file is empty.") + "</p>" + statusLine();
+  }
+  const rows = fileRows();
+  const shown = rows.slice(0, FILE.limit);
+  const th = f.columns.map((c, k) => "<th data-k=\"" + k + '"' + (rows.length && isNumber((rows[0].r)[k]) ? ' class="num"' : "") + ">"
+    + esc(c) + (FILE.sort === k ? ' <span class="arrow">' + (FILE.desc ? "▼" : "▲") + "</span>" : "")
+    + "</th>").join("");
+  const body = shown.map(({ r, i }) => '<tr class="row" data-r="' + i + '">'
+    + f.columns.map((_, k) => "<td" + (isNumber(r[k]) ? ' class="num"' : "") + ' title="'
+      + esc(r[k]) + '">' + (r[k] === "" || r[k] === undefined
+        ? '<span class="muted">empty</span>' : esc(r[k])) + "</td>").join("") + "</tr>").join("");
+  return head + '<div class="scroll"><table><thead><tr>' + th + "</tr></thead><tbody>"
+    + body + "</tbody></table></div>"
+    + (rows.length > FILE.limit ? '<p class="note"><button class="btn small" id="fmore" type="button">Show '
+      + Math.min(500, rows.length - FILE.limit) + " more</button> of " + rows.length + " matching rows</p>" : "")
+    + '<p class="note"><span class="name">' + esc(f.path) + "</span> · " + rows.length
+    + (FILE.filter ? " of " + f.n_rows + " rows match" : " rows") + " · " + f.columns.length
+    + " columns" + (f.note ? " · " + esc(f.note) : "") + ". Click a column to sort it, a row to select it.</p>"
+    + statusLine();
+}
+
+function csvOf(rows, columns, sep) {
+  const cellOut = (v) => {
+    v = v === undefined || v === null ? "" : String(v);
+    return sep === "," && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v.replace(/\t|\n/g, " ");
+  };
+  return [columns, ...rows.map(({ r }) => r)].map((r) => r.map(cellOut).join(sep)).join("\n");
+}
+
+function exportFile(kind) {
+  const f = DATA.files[FILE.index], rows = fileRows();
+  const status = el("tab-files").querySelector(".status");
+  if (kind === "csv") {
+    try {
+      const blob = new Blob([csvOf(rows, f.columns, ",")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = f.name.replace(/\.csv$/, "") + (FILE.filter ? "_filtered" : "") + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      status.textContent = "Download started: " + rows.length + " rows. If nothing arrived, this "
+        + "host blocks downloads from the panel; the file itself is at " + f.path + ".";
+    } catch (error) {
+      status.textContent = "This host blocked the download. The file itself is at " + f.path + ".";
+    }
+  } else {
+    const text = csvOf(rows, f.columns, "\t");
+    const done = () => { status.textContent = "Copied " + rows.length + " rows — paste into Excel or Sheets."; };
+    const fallback = () => {
+      const area = document.createElement("textarea");
+      area.value = text; document.body.appendChild(area); area.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      area.remove();
+      if (ok) done(); else status.textContent = "This host blocked the clipboard. The file itself is at " + f.path + ".";
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+  }
+}
+
+function bindFiles() {
+  const card = el("tab-files");
+  card.addEventListener("change", (event) => {
+    if (event.target.id === "fpick") {
+      FILE.index = parseInt(event.target.value, 10);
+      FILE.filter = ""; FILE.sort = null; FILE.desc = false; FILE.limit = 300;
+      redrawFiles();
+    }
+  });
+  card.addEventListener("input", (event) => {
+    if (event.target.id !== "ffilter") return;
+    FILE.filter = event.target.value; FILE.limit = 300;
+    const at = event.target.selectionStart;
+    redrawFiles();
+    const box = el("ffilter"); box.focus(); box.setSelectionRange(at, at);
+  });
+  card.addEventListener("click", (event) => {
+    if (event.target.closest("#fcsv")) return exportFile("csv");
+    if (event.target.closest("#fcopy")) return exportFile("copy");
+    if (event.target.closest("#fmore")) { FILE.limit += 500; return redrawFiles(); }
+    const th = event.target.closest("th[data-k]");
+    if (th) {
+      const k = parseInt(th.dataset.k, 10);
+      FILE.desc = FILE.sort === k ? !FILE.desc : false;
+      FILE.sort = k;
+      return redrawFiles();
+    }
+    const row = event.target.closest("tr[data-r]");
+    if (row) {
+      const f = DATA.files[FILE.index], r = f.rows[parseInt(row.dataset.r, 10)];
+      selectRow(row, "row of " + f.path + ": " + f.columns.map((c, k) => c + "=" + r[k])
+        .join(", ").slice(0, 600));
+    }
+  });
+}
+
+function redrawFiles() { el("tab-files").innerHTML = files(); size(); }
+
+function bindCompare() {
+  el("tab-compare").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-name]");
+    if (row) selectRow(row, candidateText(row.dataset.name));
+  });
+}
+
 // --- tabs ------------------------------------------------------------------
 
 const TABS = {
-  compare: () => { el("tab-compare").innerHTML = compare(); },
+  compare: () => { el("tab-compare").innerHTML = compare() + statusLine(); },
   developability: () => { el("tab-developability").innerHTML = developability(); },
   structure: bootStructure,
+  mutations: redrawMutations,
+  files: redrawFiles,
 };
+// Listeners go on the cards once; the cards' contents are redrawn freely.
+bindCompare();
+bindMutations();
+bindFiles();
 const built = {};
 
 function show(name) {
@@ -786,8 +1220,14 @@ const LOADED = new Date().toTimeString().slice(0, 8);
 let initialized = false;
 let pendingReport = null;
 
-function report(line) {
-  const text = "AbI panel (loaded " + LOADED + "): " + line;
+// The panel's state and the user's selection share the one channel, which
+// keeps only the latest text, so each send carries both.
+let STATUS = "";
+function report(line) { STATUS = line; publish(); }
+
+function publish() {
+  const text = "AbI panel (loaded " + LOADED + "): " + STATUS
+    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "");
   if (!initialized) { pendingReport = text; return; }
   try {
     request("ui/update-model-context", { content: [{ type: "text", text }] })
