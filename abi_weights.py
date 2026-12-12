@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util  # not just `importlib`: the submodule needs importing
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -202,13 +203,50 @@ def has_weights_in_place(item: _Managed) -> bool:
         return False
 
 
+def _legacy_dirs(item: _Managed) -> list:
+    """Where installs from before the AbAI -> AbI rename kept this asset."""
+    roots = [Path.home() / ".cache" / "abai"]
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    if xdg:
+        roots.insert(0, Path(xdg).expanduser() / "abai")
+    return [r / item.cache for r in roots]
+
+
+def _adopt(item: _Managed, source: Path):
+    """Move a complete copy found elsewhere into our cache."""
+    target = cache_dir(item)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        shutil.rmtree(target)       # not cached, so placeholders or partial
+    shutil.move(str(source), str(target))
+
+
+def _adopt_legacy(item: _Managed) -> bool:
+    """Take over weights an older install downloaded. Offline."""
+    for old in _legacy_dirs(item):
+        if old.resolve() != cache_dir(item).resolve() and _present(old / item.probe):
+            _adopt(item, old)
+            return True
+    return False
+
+
 def _relocate(item: _Managed) -> str:
-    """Move an existing in-package copy into the cache, then link it back."""
+    """Move an existing in-package copy into the cache, then link it back.
+
+    Never leaves a dangling link: a link pointing at weights somewhere else
+    (an older cache root) has them moved here first, and the cache directory
+    is created even when there is nothing to move, because some packages
+    (ImmuneBuilder) download into it without creating it.
+    """
     where = item.where()
     target = cache_dir(item)
     target.parent.mkdir(parents=True, exist_ok=True)
 
     if where.is_symlink():
+        elsewhere = Path(os.path.realpath(where))
+        if (not is_cached(item) and elsewhere != target.resolve()
+                and _present(elsewhere / item.probe)):
+            _adopt(item, elsewhere)
         where.unlink()
     elif where.is_dir():
         if target.exists() and not is_cached(item):
@@ -220,6 +258,7 @@ def _relocate(item: _Managed) -> str:
         else:
             shutil.move(str(where), str(target))
 
+    target.mkdir(parents=True, exist_ok=True)
     where.parent.mkdir(parents=True, exist_ok=True)
     where.symlink_to(target, target_is_directory=True)
     return f"{where} -> {target}"
@@ -254,9 +293,19 @@ def fetch(names=None) -> list:
             done.append((name, "linked", _relocate(item)))
             continue
 
+        if _adopt_legacy(item):
+            done.append((name, "linked", _relocate(item)))
+            continue
+
         if not has_weights_in_place(item):
             try:
-                _drop_placeholders(item.where())
+                where = item.where()
+                if where.is_symlink():
+                    # Download into a real directory, not through a link
+                    # that may dangle; _relocate moves it into the cache.
+                    where.unlink()
+                    where.mkdir()
+                _drop_placeholders(where)
                 item.warm()
                 # AntiFold's download path puts a pathlib.Path on sys.path.
                 # Weights are now fetched inside a tool call rather than in a
@@ -321,7 +370,7 @@ def ensure(names) -> list:
                     if has_weights_in_place(item) and not is_linked(item):
                         _relocate(item)
             continue
-        if is_cached(item):
+        if is_cached(item) or _adopt_legacy(item):
             _relocate(item)
             continue
         if (abi_config.auto_fetch_allowed()
