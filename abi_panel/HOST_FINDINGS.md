@@ -5,8 +5,10 @@ on a remote machine, MCP Apps protocol `2026-01-26`), by serving a page that
 reports each result on screen. Everything here is observed, not read off the
 specification -- on three points the two disagree, and the host wins.
 
-Reproduce it with `panel_hello`; `tests/mcp_app_check.py` covers the server
-side of the same ground.
+Reproduce it with `panel_hello`, which is registered only under
+`ABI_PANEL_DEBUG=1` -- the probe is of no use to anyone running AbI, so an
+install does not carry it. `tests/mcp_app_check.py` covers the server side of
+the same ground, and sets the flag itself.
 
 ## It renders
 

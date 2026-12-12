@@ -27,6 +27,11 @@ import tempfile as _tempfile                                 # noqa: E402
 # must not write into the real one.
 os.environ["XDG_CACHE_HOME"] = _tempfile.mkdtemp(prefix="abi-check-cache-")
 
+# The probe page and its tools are registered only under this flag, so the
+# checks below cover them; that an install does not carry them is checked
+# separately, in a process without it.
+os.environ["ABI_PANEL_DEBUG"] = "1"
+
 import abi_mcp                                               # noqa: E402
 
 FAILURES = []
@@ -424,6 +429,21 @@ def main() -> int:
     check("a tool's panel is built again after a restart",
           again_tool["text"] == page_tool)
     tool_server.outbox.clear()
+
+    # -- the probe is development-only --------------------------------------
+    import subprocess
+    quiet = dict(os.environ)
+    quiet.pop("ABI_PANEL_DEBUG", None)
+    listed_plain = json.loads(subprocess.run(
+        [sys.executable, "-c",
+         "import json, abi_mcp; print(json.dumps("
+         "[list(abi_mcp.PANEL_TOOLS), list(abi_mcp.UI_RESOURCES)]))"],
+        capture_output=True, text=True, env=quiet,
+        cwd=str(Path(abi_mcp.__file__).resolve().parent)).stdout or "[[], []]")
+    check("an install carries no probe tool, and no probe page",
+          listed_plain[0] == ["show_results"]
+          and listed_plain[1] == [abi_mcp.RESULTS_URI],
+          str(listed_plain[0]))
 
     # -- initialize ---------------------------------------------------------
     hand = call("initialize", {

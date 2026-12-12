@@ -487,6 +487,24 @@ PANEL_TOOLS = {
     },
 }
 
+#: The probe page and its two tools measure what this host lets a panel do;
+#: they produced `abi_panel/HOST_FINDINGS.md`, and the host will change, so
+#: they are kept rather than deleted. They are of no use to anyone running
+#: AbI, though, and `panel_hello` is model-visible, so an install would carry
+#: a tool nobody should call. Set ABI_PANEL_DEBUG=1 to register them.
+PROBE_TOOLS = ("panel_hello", "panel_probe")
+
+
+def probes_on() -> bool:
+    import os
+    return os.environ.get("ABI_PANEL_DEBUG", "").strip() not in ("", "0", "false")
+
+
+if not probes_on():
+    for _name in PROBE_TOOLS:
+        PANEL_TOOLS.pop(_name, None)
+    UI_RESOURCES.pop(HELLO_URI, None)
+
 
 class HoldRead(Exception):
     """A read of the empty page slot, to answer when a call fills it."""
