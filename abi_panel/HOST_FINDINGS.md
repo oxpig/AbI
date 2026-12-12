@@ -92,3 +92,13 @@ confirmed on screen with the 3D view drawn on the first try:
 - The page reaches the panel as a resource and never enters the
   conversation, so it has no size budget: 2.1 MB for ten structures. The
   result keeps to what the model needs, about 0.5 kB.
+
+## Display modes and selection (12 December 2026)
+
+- `hostContext.availableDisplayModes` is `["inline", "fullscreen"]`. There is
+  no `pip`, so a panel cannot float in view while the conversation scrolls.
+  `ui/request-display-mode` with `fullscreen` works and is answered with the
+  mode; `inline` brings it back. The panel offers only what the host lists.
+- A row selected in the panel reaches the model through
+  `ui/update-model-context`, read with `read_widget_context`: confirmed with a
+  row of a run's CSV selected in the Files tab.
