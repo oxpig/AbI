@@ -609,6 +609,138 @@ def _position_key(key: str):
     return (chain != "H", int(digits), position)
 
 
+# --- what one panel shows --------------------------------------------------
+
+#: The panel's views, in the order their tabs appear.
+VIEWS = ("compare", "developability", "structure", "mutations", "files")
+#: Other words for them, as a request is likely to put it. A colouring word
+#: also picks the structure's colouring.
+VIEW_ALIASES = {
+    "humanness": ("compare", None), "humatch": ("compare", None),
+    "table": ("compare", None), "candidates": ("compare", None),
+    "tap": ("developability", None), "flags": ("developability", None),
+    "patches": ("structure", "patches"), "patch_map": ("structure", "patches"),
+    "3d": ("structure", None), "structures": ("structure", None),
+    "paratope": ("structure", "paratope"), "flexibility": ("structure", "flex"),
+    "substitutions": ("mutations", None), "csv": ("files", None),
+}
+COLOURINGS = ("patches", "paratope", "flex", "muts")
+
+
+class BadView(ValueError):
+    """A view, candidate or focus that the run cannot show."""
+
+
+def _views(raw) -> tuple[list, str | None]:
+    if not raw:
+        return list(VIEWS), None
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",")]
+    views, colour = [], None
+    for word in raw:
+        key = str(word).strip().lower().replace(" ", "_").replace("-", "_")
+        view, implied = (key, None) if key in VIEWS else VIEW_ALIASES.get(key, (None, None))
+        if view is None:
+            raise BadView(f"no view called {word!r}. Views: {', '.join(VIEWS)}; "
+                          f"also {', '.join(sorted(VIEW_ALIASES))}.")
+        if view not in views:
+            views.append(view)
+        colour = colour or implied
+    return [v for v in VIEWS if v in views], colour
+
+
+def shape(payload: dict, views=None, candidates=None, focus=None,
+          color_by=None, display=None) -> dict:
+    """Narrow a run's payload to what one panel is asked to show.
+
+    The panel was one fixed viewer; a question about one score does not
+    need the other four tabs, and a question about one candidate does not
+    need the other nine. What is left out is not built into the page, so a
+    small panel is a small page.
+    """
+    chosen, implied = _views(views)
+    colour = color_by or implied
+    if colour == "flexibility":
+        colour = "flex"
+    if colour in ("mutations", "substitutions"):
+        colour = "muts"
+    if colour is not None and colour not in COLOURINGS:
+        raise BadView(f"no colouring called {color_by!r}. Colourings: "
+                      f"{', '.join(COLOURINGS)}.")
+
+    names = [c["name"] for c in payload["candidates"]]
+    by_lower = {n.lower(): n for n in names}
+    structure_names = {s["name"].lower(): s["name"] for s in payload["structures"]}
+    keep = None
+    if candidates:
+        if isinstance(candidates, str):
+            candidates = [c.strip() for c in candidates.split(",")]
+        wanted = [str(c).strip() for c in candidates if str(c).strip()]
+        unknown = [c for c in wanted if c.lower() not in by_lower
+                   and c.lower() not in structure_names]
+        if unknown:
+            raise BadView(f"not in this run: {', '.join(unknown)}. Candidates: "
+                          f"{', '.join(names)}.")
+        keep = {c.lower() for c in wanted}
+
+    focus_name, focus_residue = None, None
+    if focus:
+        bits = str(focus).split(":")
+        focus_name = bits[0].strip()
+        if focus_name.lower() not in by_lower and focus_name.lower() not in structure_names:
+            raise BadView(f"focus {focus_name!r} is not in this run. Candidates: "
+                          f"{', '.join(names)}.")
+        if len(bits) == 3:
+            focus_residue = {"c": bits[1].strip().upper(), "i": bits[2].strip()}
+        if keep is not None:
+            keep.add(focus_name.lower())
+
+    def kept(name, is_parental=False):
+        # The parental stays: every difference is measured from it.
+        return keep is None or is_parental or name.lower() in keep \
+            or name.lower() in PARENTAL_NAMES
+
+    out = dict(payload)
+    out["candidates"] = [c for c in payload["candidates"]
+                         if kept(c["name"], c.get("is_parental"))]
+    out["developability"] = [d for d in payload["developability"]
+                             if kept(d["name"], d.get("is_parental"))]
+    structs = [s for s in payload["structures"] if kept(s["name"])]
+    if "structure" not in chosen:
+        # No 3D view asked for: the coordinates are most of the page.
+        structs = [{**s, "payload": {"pdb": None, "residues": [], "cdr": [],
+                                     "seq": [], "paratope": {}, "flex": []}}
+                   for s in structs]
+    out["structures"] = structs
+    muts = dict(payload.get("mutations") or {})
+    muts["rows"] = [m for m in muts.get("rows", []) if kept(m["cand"])]
+    out["mutations"] = muts
+    if "files" not in chosen:
+        out["files"] = []
+    rows = out["candidates"]
+    out["counts"] = {
+        **payload["counts"],
+        "candidates": len(rows),
+        "with_structure": sum(1 for r in rows if r["has_structure"]),
+        "humanness_at_pass": sum(
+            1 for r in rows
+            if (r["humanness"]["CNN_P"]["value"] or 0) >= HUMANNESS_GOOD),
+        "with_tap": sum(1 for d in out["developability"] if d["has_tap_run"]),
+        "structures_inlined": sum(1 for s in structs if s["payload"].get("pdb")),
+    }
+    if display not in ("inline", "fullscreen"):
+        # A comparison or a structure is something to keep working in; one
+        # table answering one question can scroll away with the chat.
+        display = ("fullscreen" if "structure" in chosen or len(chosen) >= 3
+                   else "inline")
+    out["view"] = {"views": chosen, "color_by": colour, "display": display,
+                   "focus": ({"name": by_lower.get(focus_name.lower(),
+                                                  structure_names.get(focus_name.lower(), focus_name)),
+                              "residue": focus_residue} if focus_name else None),
+                   "subset": sorted(keep) if keep is not None else None}
+    return out
+
+
 def light(payload: dict) -> dict:
     """The same run with the heavy parts taken out.
 

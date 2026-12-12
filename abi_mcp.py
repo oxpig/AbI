@@ -291,7 +291,17 @@ def _show_results(server, arguments: dict) -> dict:
             arguments.get("run_dir") or "", arguments.get("table"),
             max_structures=panel_results.EMBED_MAX_STRUCTURES,
             structure_bytes=panel_results.EMBED_STRUCTURE_BYTES)
-    except panel_results.NotAllowed as exc:
+        full = panel_results.shape(
+            full, views=arguments.get("views"),
+            candidates=arguments.get("candidates"),
+            focus=arguments.get("focus"), color_by=arguments.get("color_by"),
+            display=arguments.get("display"))
+        payload = {**panel_results.shape(
+            payload, views=arguments.get("views"),
+            candidates=arguments.get("candidates"),
+            focus=arguments.get("focus"), color_by=arguments.get("color_by"),
+            display=arguments.get("display"))}
+    except (panel_results.NotAllowed, panel_results.BadView) as exc:
         return {"content": [{"type": "text",
                              "text": json.dumps({"success": False,
                                                  "error": str(exc)}, indent=2)}],
@@ -336,7 +346,8 @@ def _show_results(server, arguments: dict) -> dict:
             "candidates": payload["counts"]["candidates"],
             "page": run_uri,
             "summary": summary,
-            "flagged": panel_results.flagged(payload),
+            "panel_shows": full["view"],
+            "flagged": panel_results.flagged(full),
         },
         "content": [
             {"type": "text", "text": json.dumps(
@@ -384,11 +395,21 @@ PANEL_TOOLS = {
         "handler": _hello,
     },
     "show_results": {
-        "description": ("Open an AbI run's candidates in the panel beside the "
-                        "conversation: humanness, substitutions per chain and "
-                        "TAP flags, side by side. Takes a run directory under "
-                        "AbI's outputs folder. Returns a one-line summary; the "
-                        "table itself is in the panel, not in this result."),
+        "description": (
+            "Open an AbI run in the panel beside the conversation, showing "
+            "only what the question needs. Views: compare (humanness and "
+            "substitutions per candidate), developability (TAP flags with "
+            "values), structure (3D, coloured by TAP patches, paratope, CDR-H3 "
+            "flexibility or substitutions), mutations (every substitution vs "
+            "the parental, with paratope and loop scores), files (every CSV "
+            "in the run, sortable and exportable). Omit `views` for the full "
+            "viewer. Pick `views`, `candidates` and `focus` from what the "
+            "user asked: 'Humatch scores' -> views [compare]; 'show me v26_C' "
+            "-> views [structure], focus v26_C; 'why is v26_C amber' -> views "
+            "[structure, developability], focus v26_C, color_by patches. A "
+            "structure or a full viewer opens full screen; one table stays in "
+            "the chat. Returns a short summary; the data is in the panel, "
+            "not in this result."),
         "schema": {"type": "object",
                    "properties": {
                        "run_dir": {"type": "string",
@@ -408,7 +429,34 @@ PANEL_TOOLS = {
                                "(default 2, about 100 kB each). 0 sends the "
                                "flags and sequences with no 3D view, which "
                                "is the light version to try when a panel "
-                               "comes up empty.")}},
+                               "comes up empty.")},
+                       "views": {
+                           "type": "array", "items": {"type": "string"},
+                           "description": (
+                               "Which views to show, in tab order: compare, "
+                               "developability, structure, mutations, files. "
+                               "Also accepted: humanness, humatch, tap, "
+                               "patches, paratope, flexibility, 3d, csv. "
+                               "Omit for all.")},
+                       "candidates": {
+                           "type": "array", "items": {"type": "string"},
+                           "description": (
+                               "Only these candidates (the parental is kept "
+                               "as the reference). Omit for all.")},
+                       "focus": {
+                           "type": "string",
+                           "description": (
+                               "Open on one candidate, or one residue of it: "
+                               "'v26_C' or 'v26_C:H:112' (chain, IMGT).")},
+                       "color_by": {
+                           "type": "string",
+                           "enum": ["patches", "paratope", "flex", "muts"],
+                           "description": "How the structure is coloured."},
+                       "display": {
+                           "type": "string", "enum": ["auto", "inline", "fullscreen"],
+                           "description": (
+                               "auto (default): full screen for a structure "
+                               "or three views or more, in the chat otherwise.")}},
                    "required": ["run_dir"]},
         "visibility": ["model", "app"],
         "resourceUri": RESULTS_URI,

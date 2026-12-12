@@ -330,6 +330,32 @@ def main() -> int:
           and row["tap"]["TAP_PSH"]["state"] == "not run"
           and row["light_chain_preserved"]["state"] == "not run")
 
+    # -- one panel, shaped by the question -----------------------------------
+    if runs and opened is not None and not opened.get("isError"):
+        small = handler(server, {"run_dir": str(candidate), "views": ["humatch"]})
+        page_small = server.pages[small["_meta"]["ui"]["resourceUri"]]
+        check("a one-view panel is a small page, with no structure or viewer",
+              "ATOM " not in page_small and "setSyncSurface(true)" in page_small
+              and len(page_small) < 400_000, f"{len(page_small) // 1024} kB")
+        check("a one-table panel stays in the chat",
+              small["structuredContent"]["panel_shows"]["display"] == "inline"
+              and small["structuredContent"]["panel_shows"]["views"] == ["compare"])
+        names = [c["name"] for c in table["candidates"] if not c["is_parental"]]
+        if names:
+            focused = handler(server, {"run_dir": str(candidate),
+                                       "views": ["paratope"], "focus": names[0]})
+            shows = focused["structuredContent"]["panel_shows"]
+            check("a structure opens full screen, on its focus, coloured as asked",
+                  shows["display"] == "fullscreen" and shows["color_by"] == "paratope"
+                  and shows["focus"]["name"] == names[0])
+            subset = handler(server, {"run_dir": str(candidate), "candidates": [names[0]]})
+            check("a candidate subset keeps the parental as the reference",
+                  subset["structuredContent"]["candidates"] <= 2)
+        wrong = handler(server, {"run_dir": str(candidate), "views": ["nonsense"]})
+        check("an unknown view is refused, naming the views there are",
+              wrong["isError"] and "compare" in wrong["content"][0]["text"])
+        server.outbox.clear()
+
     # -- initialize ---------------------------------------------------------
     hand = call("initialize", {
         "protocolVersion": "2025-06-18",

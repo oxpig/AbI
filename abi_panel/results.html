@@ -960,8 +960,8 @@ function mutations() {
       + '<td class="sub">' + m.from + '<span class="arrowto">→</span>' + m.to + "</td>"
       + '<td><span class="' + (m.region.startsWith("CDR") ? "amber" : "") + '">'
       + m.region + "</span></td><td>" + para + '</td><td class="num">' + flex
-      + '</td><td><button class="btn small" data-show="' + M.rows.indexOf(m)
-      + '" type="button">3D</button></td></tr>';
+      + "</td><td>" + (hasView("structure") ? '<button class="btn small" data-show="'
+        + M.rows.indexOf(m) + '" type="button">3D</button>' : "") + "</td></tr>";
   }).join("");
   const missing = (M.no_structure || []).length
     ? '<p class="note warn">No structure, so no IMGT numbering, for: '
@@ -1004,6 +1004,11 @@ function bindMutations() {
     if (event.target.id === "mpara") MUT.paratopeOnly = event.target.checked;
     redrawMutations();
   });
+}
+
+function hasView(name) {
+  const v = DATA.view && DATA.view.views;
+  return !v || !v.length || v.includes(name);
 }
 
 function redrawMutations() { el("tab-mutations").innerHTML = mutations(); size(); }
@@ -1265,6 +1270,39 @@ function waiting(message) {
   report("open, drawing no run. " + message);
 }
 
+// Open on what the question was about: a candidate's structure (and a
+// residue on it), or its row in the table.
+function openFocus(views, focus) {
+  if (focus && views.includes("structure")) {
+    show("structure");
+    const index = STRUCTS.findIndex((x) => x.name === focus.name);
+    if (index >= 0) {
+      selectStructure(index);
+      if (focus.residue) pick(focus.residue.c, focus.residue.i);
+    }
+    return;
+  }
+  show(views[0]);
+  if (focus) {
+    const row = document.querySelector('tr[data-name="' + focus.name + '"]');
+    if (row) row.classList.add("pick");
+  }
+}
+
+// The display the panel was opened for. Asked once, after the handshake,
+// and only for a mode the host lists.
+let displayAsked = false;
+function openDisplay() {
+  const wanted = DATA && DATA.view && DATA.view.display;
+  if (displayAsked || !wanted || wanted === DISPLAY || !HOST_MODES.includes(wanted)) return;
+  displayAsked = true;
+  request("ui/request-display-mode", { mode: wanted }).then((answer) => {
+    displayModes({ availableDisplayModes: HOST_MODES,
+                   displayMode: (answer && answer.mode) || wanted });
+    publish();
+  }).catch(() => {});
+}
+
 function start() {
   STRUCTS = DATA.structures || [];
   document.querySelector(".tabs").hidden = false;
@@ -1277,7 +1315,19 @@ function start() {
   current = -1;
   viewer = null;
   picked = null;
-  show("compare");
+  const view = DATA.view || {};
+  const views = (view.views && view.views.length) ? view.views : Object.keys(TABS);
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.hidden = !views.includes(tab.dataset.tab);
+  }
+  // One view needs no tabs: the panel is that view.
+  document.querySelector(".tabs").hidden = views.length < 2;
+  if (view.color_by) SCHEME = view.color_by;
+  if (view.subset) {
+    el("title").textContent = DATA.counts.candidates + " candidates (selected, with the parental)";
+  }
+  openFocus(views, view.focus);
+  if (initialized) openDisplay();
   report("drawing " + DATA.counts.candidates + " candidates from "
     + DATA.table + ", " + DATA.counts.with_tap + " with TAP flags, "
     + DATA.counts.structures_inlined + " structures, from the "
@@ -1423,6 +1473,7 @@ request("ui/initialize", {
     size();
     // Composed afresh, so it carries what the handshake just told us.
     if (pendingReport) { pendingReport = null; publish(); }
+    openDisplay();
   });
 </script>
 </body>
