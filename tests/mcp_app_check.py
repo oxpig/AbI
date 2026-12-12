@@ -373,6 +373,34 @@ def main() -> int:
               wrong["isError"] and "compare" in wrong["content"][0]["text"])
         server.outbox.clear()
 
+    # -- a single tool's own panel ------------------------------------------
+    import abi_tools
+    def fake_humatch(heavy: str = None, light: str = None) -> dict:
+        """Score a pair."""
+        return {"success": True, "mode": "single", "cnn_h": 0.98, "cnn_l": 0.61,
+                "cnn_p": 0.999, "v_gene_h": "hv3", "v_gene_l": "kv1"}
+    fake = abi_tools.Tool("humatch_classify", fake_humatch, "Score a pair.",
+                          "Score a pair.", ())
+    tool_server = abi_mcp.Server({"humatch_classify": fake})
+    listed_tool = next(t for t in tool_server.tools_list({})["tools"]
+                       if t["name"] == "humatch_classify")
+    slot = listed_tool.get("_meta", {}).get("ui", {}).get("resourceUri")
+    check("a panel tool declares its own page slot",
+          slot and slot != tool_server.results_uri, str(slot))
+    called = tool_server.tools_call({"name": "humatch_classify",
+                                     "arguments": {}})
+    text = json.loads(called["content"][0]["text"])
+    check("the tool's result reaches the model unchanged",
+          text["cnn_p"] == 0.999 and "_meta" not in text)
+    page_tool = tool_server.pages.get(called["_meta"]["ui"]["resourceUri"], "")
+    check("the tool's panel is its own page, with its scores in it",
+          called["_meta"]["ui"]["resourceUri"] == slot and "0.999" in page_tool
+          and "Humatch" in page_tool and "ATOM " not in page_tool)
+    again_tool = abi_mcp.Server({}).resources_read({"uri": slot})["contents"][0]
+    check("a tool's panel is built again after a restart",
+          again_tool["text"] == page_tool)
+    tool_server.outbox.clear()
+
     # -- initialize ---------------------------------------------------------
     hand = call("initialize", {
         "protocolVersion": "2025-06-18",

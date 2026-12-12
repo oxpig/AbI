@@ -169,6 +169,7 @@
   <button class="tab" role="tab" data-tab="structure" aria-selected="false">Structure</button>
   <button class="tab" role="tab" data-tab="mutations" aria-selected="false">Mutations</button>
   <button class="tab" role="tab" data-tab="files" aria-selected="false">Files</button>
+  <button class="tab" role="tab" data-tab="liabilities" aria-selected="false">Liabilities</button>
 </div>
 
 <div class="card" id="tab-compare"></div>
@@ -187,6 +188,7 @@
 </div>
 <div class="card" id="tab-mutations" hidden></div>
 <div class="card" id="tab-files" hidden></div>
+<div class="card" id="tab-liabilities" hidden></div>
 
 <script id="panel-data" type="application/json">/*PANEL_DATA*/</script>
 <script>/*VIEWER_LIBRARY*/</script>
@@ -318,6 +320,16 @@ function shownValue(v) {
 // --- Compare ---------------------------------------------------------------
 
 function compare() {
+  // A column every row reads "not run" in says nothing: a Humatch call on
+  // its own has no parental, so no substitutions and no light-chain check.
+  const any = (get) => DATA.candidates.some((c) => { const v = get(c); return v && v.state !== "not run"; });
+  const showSubs = any((c) => c.substitutions.VH) || any((c) => c.substitutions.VL);
+  const showLight = any((c) => c.light_chain_preserved);
+  const showGenes = DATA.candidates.some((c) => c.v_genes);
+  if (!DATA.candidates.length) {
+    return '<p class="empty">Nothing to show.</p>'
+      + DATA.warnings.map((w) => '<p class="note warn">' + esc(w) + "</p>").join("");
+  }
   const rows = DATA.candidates.map((candidate) => {
     const classes = [candidate.is_parental ? "parental" : "",
                      candidate.pick ? "pick" : ""].join(" ").trim();
@@ -328,17 +340,21 @@ function compare() {
       + "</td>"
       + ["CNN_H", "CNN_L", "CNN_P"].map((key) =>
           '<td class="num">' + cell(candidate.humanness[key]) + "</td>").join("")
-      + '<td class="num">' + cell(candidate.substitutions.VH) + "</td>"
-      + '<td class="num">' + cell(candidate.substitutions.VL) + "</td>"
-      + "<td>" + cell(candidate.light_chain_preserved,
+      + (showGenes ? '<td class="name">' + esc(candidate.v_genes || "—") + "</td>" : "")
+      + (showSubs ? '<td class="num">' + cell(candidate.substitutions.VH) + "</td>"
+        + '<td class="num">' + cell(candidate.substitutions.VL) + "</td>" : "")
+      + (showLight ? "<td>" + cell(candidate.light_chain_preserved,
                       (value) => value ? "preserved" : '<span class="amber">changed</span>')
-      + "</td></tr>";
+        + "</td>" : "")
+      + "</tr>";
   }).join("");
 
   return '<table><thead><tr><th>candidate</th>'
     + '<th class="num">CNN_H</th><th class="num">CNN_L</th><th class="num">CNN_P</th>'
-    + '<th class="num">subs VH</th><th class="num">subs VL</th>'
-    + "<th>light chain</th></tr></thead><tbody>" + rows + "</tbody></table>"
+    + (showGenes ? "<th>best V-genes</th>" : "")
+    + (showSubs ? '<th class="num">subs VH</th><th class="num">subs VL</th>' : "")
+    + (showLight ? "<th>light chain</th>" : "")
+    + "</tr></thead><tbody>" + rows + "</tbody></table>"
     + (DATA.other_tables.length
         ? '<p class="note">Showing <span class="name">' + DATA.table
           + "</span>. This run also holds " + DATA.other_tables.length
@@ -1006,6 +1022,38 @@ function bindMutations() {
   });
 }
 
+// --- Liabilities -----------------------------------------------------------
+// The motifs the scan found on one chain, each with its IMGT positions and
+// what it risks, and the chain with them marked.
+function liabilities() {
+  const L = DATA.liabilities;
+  if (!L) return '<p class="empty">Liability scan: not run.</p>';
+  const hit = {};
+  for (const item of L.items) for (const m of item.motifs) for (const p of m.positions) {
+    (hit[p] = hit[p] || []).push(item.liability);
+  }
+  const rows = L.items.map((item) => item.motifs.map((m, k) =>
+    '<tr class="row" data-liab="' + esc(item.liability + " " + m.motif + " at IMGT "
+      + m.positions.join("-")) + '"><td>' + (k ? "" : esc(item.liability)) + '</td><td class="sub">'
+    + esc(m.motif) + '</td><td class="num">' + esc(m.positions.join("–")) + "</td><td class=\"muted\">"
+    + (k ? "" : esc(item.risk || "")) + "</td></tr>").join("")).join("");
+  const word = /high/i.test(L.assessment || "") ? "red" : /moderate/i.test(L.assessment || "") ? "amber" : "green";
+  return '<p><b>' + esc(L.chain) + "</b> · " + L.total + " liabilit" + (L.total === 1 ? "y" : "ies")
+    + ' · <span class="' + word + ' word">' + esc(L.assessment || "") + "</span></p>"
+    + (L.items.length
+      ? "<table><thead><tr><th>liability</th><th>motif</th><th class=\"num\">IMGT</th><th>risk</th></tr></thead><tbody>"
+        + rows + "</tbody></table>"
+      : '<p class="empty">No liability motif found on this chain.</p>')
+    + '<p class="note">Positions are IMGT, from ANARCI. Click a row to ask about it.</p>' + statusLine();
+}
+
+function bindLiabilities() {
+  el("tab-liabilities").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-liab]");
+    if (row) selectRow(row, "liability " + row.dataset.liab + " on chain " + DATA.liabilities.chain);
+  });
+}
+
 function hasView(name) {
   const v = DATA.view && DATA.view.views;
   return !v || !v.length || v.includes(name);
@@ -1181,11 +1229,13 @@ const TABS = {
   structure: bootStructure,
   mutations: redrawMutations,
   files: redrawFiles,
+  liabilities: () => { el("tab-liabilities").innerHTML = liabilities(); },
 };
 // Listeners go on the cards once; the cards' contents are redrawn freely.
 bindCompare();
 bindMutations();
 bindFiles();
+bindLiabilities();
 const built = {};
 
 function show(name) {
@@ -1323,6 +1373,7 @@ function start() {
   // One view needs no tabs: the panel is that view.
   document.querySelector(".tabs").hidden = views.length < 2;
   if (view.color_by) SCHEME = view.color_by;
+  if (view.title) el("title").textContent = view.title;
   if (view.subset) {
     el("title").textContent = DATA.counts.candidates + " candidates (selected, with the parental)";
   }

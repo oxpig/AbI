@@ -612,7 +612,8 @@ def _position_key(key: str):
 # --- what one panel shows --------------------------------------------------
 
 #: The panel's views, in the order their tabs appear.
-VIEWS = ("compare", "developability", "structure", "mutations", "files")
+VIEWS = ("compare", "developability", "structure", "mutations", "files",
+         "liabilities")
 #: Other words for them, as a request is likely to put it. A colouring word
 #: also picks the structure's colouring.
 VIEW_ALIASES = {
@@ -623,6 +624,7 @@ VIEW_ALIASES = {
     "3d": ("structure", None), "structures": ("structure", None),
     "paratope": ("structure", "paratope"), "flexibility": ("structure", "flex"),
     "substitutions": ("mutations", None), "csv": ("files", None),
+    "liability": ("liabilities", None),
 }
 COLOURINGS = ("patches", "paratope", "flex", "muts")
 

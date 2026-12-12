@@ -261,6 +261,23 @@ def _hello(server, arguments: dict) -> dict:
     }
 
 
+#: Backend tools whose result also opens a panel.
+TOOL_PANEL_NAMES = ("humatch_classify", "run_tap", "check_liabilities")
+
+
+def _panel_page(data: dict) -> str:
+    """The panel page with `data` built in, and the 3D viewer if it draws one."""
+    viewer = ""
+    if any(s["payload"].get("pdb") for s in data.get("structures", [])):
+        from abi_report import viewer_js
+        viewer = viewer_js()
+    return ((HERE / "abi_panel" / "results.html").read_text()
+            .replace("/*PANEL_DATA*/", json.dumps(data, separators=(",", ":"),
+                                                  default=str)
+                     .replace("</", "<\\/"))
+            .replace("/*VIEWER_LIBRARY*/", viewer))
+
+
 def _show_results(server, arguments: dict) -> dict:
     """Open a run's results in the panel.
 
@@ -313,15 +330,7 @@ def _show_results(server, arguments: dict) -> dict:
     # the tool declares it, and the result waits until the host has re-read
     # the tool list. The page reaches the panel with its 3D view and no data
     # passes through the conversation.
-    viewer = ""
-    if any(s["payload"].get("pdb") for s in full.get("structures", [])):
-        from abi_report import viewer_js
-        viewer = viewer_js()
-    page = ((HERE / "abi_panel" / "results.html").read_text()
-            .replace("/*PANEL_DATA*/", json.dumps(full, separators=(",", ":"),
-                                                  default=str)
-                     .replace("</", "<\\/"))
-            .replace("/*VIEWER_LIBRARY*/", viewer))
+    page = _panel_page(full)
     run_uri = server.fill_slot(page)
     server.remember(run_uri, arguments)
 
@@ -512,7 +521,11 @@ class Server:
         #: host may have cached under the same address, from being reused.
         self.slot_token = __import__("secrets").token_hex(4)
         self.slot_count = 0
-        self.results_uri = self._slot()
+        #: The empty slot each panel tool declares, by tool name.
+        self.slots = {}
+        for tool in ("show_results",) + tuple(TOOL_PANEL_NAMES):
+            self.slots[tool] = self._slot()
+            self.slot_count += 1
         #: Reads of the empty slot, held until a call fills it:
         #: [(request id, uri, deadline)].
         self.held = []
@@ -526,19 +539,27 @@ class Server:
     #: host re-reads a panel's page when it is scrolled back into view.
     KEEP_SLOTS = 12
 
-    def fill_slot(self, page: str) -> str:
+    @property
+    def results_uri(self) -> str:
+        return self.slots["show_results"]
+
+    @results_uri.setter
+    def results_uri(self, uri: str) -> None:
+        self.slots["show_results"] = uri
+
+    def fill_slot(self, page: str, tool: str = "show_results") -> str:
         """Fill the slot the tool declared with a run's page; declare the next.
 
         Measured: the host opens a call's panel, and reads its page, before
         it sends the call. So the page a call shows is the slot declared
         before it, and its read is held (`held`) until this fills it.
         """
-        uri = self.results_uri
+        uri = self.slots[tool]
         self.pages[uri] = page
         for old in list(self.pages)[:-self.KEEP_SLOTS]:
             del self.pages[old]
+        self.slots[tool] = self._slot()
         self.slot_count += 1
-        self.results_uri = self._slot()
         self.outbox += [
             {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
             {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
@@ -580,6 +601,15 @@ class Server:
         arguments = self._index().get(uri)
         if not isinstance(arguments, dict):
             return None
+        if "tool" in arguments:
+            # A single tool's panel: its result was kept with the address.
+            from abi_panel import tools as tool_panels
+            try:
+                return _panel_page(tool_panels.build(
+                    arguments["tool"], arguments.get("arguments") or {},
+                    arguments.get("result") or {}))
+            except Exception:                  # noqa: BLE001 - the template then
+                return None
         helper = Server({})
         helper.results_uri = uri
         helper.remember = lambda *_: None
@@ -617,10 +647,16 @@ class Server:
         }
 
     def tools_list(self, params: dict) -> dict:
-        listing = [{"name": tool.name,
-                    "description": tool.description,
-                    "inputSchema": tool.schema}
-                   for tool in self.tools.values()]
+        listing = []
+        for tool in self.tools.values():
+            entry = {"name": tool.name, "description": tool.description,
+                     "inputSchema": tool.schema}
+            if tool.name in TOOL_PANEL_NAMES:
+                # Its result opens a panel too: the same page, with only the
+                # views this tool's output fills (`abi_panel/tools.py`).
+                entry["_meta"] = {"ui": {"resourceUri": self.slots[tool.name],
+                                         "visibility": ["model", "app"]}}
+            listing.append(entry)
         for name, spec in PANEL_TOOLS.items():
             meta = {"ui": {"visibility": list(spec["visibility"])}}
             if spec.get("resourceUri"):
@@ -681,7 +717,7 @@ class Server:
                                                            "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
-        if uri == self.results_uri:
+        if uri in self.slots.values():
             # The empty slot: answered by `serve` once a call fills it.
             raise HoldRead(uri)
         if uri.startswith("ui://abi/run-"):
@@ -764,7 +800,23 @@ class Server:
         # A backend that prints would otherwise write into the JSON-RPC stream.
         with contextlib.redirect_stdout(sys.stderr):
             result = abi_tools.invoke(tool, arguments)
-        return self._content(result, is_error=not result.get("success"))
+        response = self._content(result, is_error=not result.get("success"))
+        if name in TOOL_PANEL_NAMES:
+            # The result goes to the model exactly as before; the panel is
+            # its own page, so it adds nothing to the conversation.
+            from abi_panel import tools as tool_panels
+            try:
+                page = _panel_page(tool_panels.build(name, arguments, result))
+            except Exception as error:             # noqa: BLE001 - a panel bug
+                print(f"abi_mcp: no panel for {name}: {error!r}", file=sys.stderr)
+                page = _panel_page(tool_panels.build(
+                    name, arguments, {"success": False,
+                                      "error": f"the panel could not be built: {error}"}))
+            uri = self.fill_slot(page, name)
+            self.remember(uri, {"tool": name, "arguments": arguments,
+                                "result": result})
+            response["_meta"] = {"ui": {"resourceUri": uri}}
+        return response
 
     @staticmethod
     def _content(result: dict, is_error: bool = False) -> dict:
