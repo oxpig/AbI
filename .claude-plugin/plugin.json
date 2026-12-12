@@ -20,6 +20,7 @@
   "skills": [
     "./.claude/skills/"
   ],
+  "mcpServers": "./.mcp.json",
   "commands": {
     "setup": {
       "source": "./.claude/commands/abi-setup.md",
