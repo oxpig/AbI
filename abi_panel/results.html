@@ -152,11 +152,13 @@
   .sub .arrowto { color: var(--muted); font-weight: 400; padding: 0 2px; }
   .muted { color: var(--muted); }
   .status { color: var(--muted); font-size: 12px; margin: 8px 0 0; min-height: 1em; }
+  .modesbar { float: right; display: flex; gap: 5px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
+  <div class="modesbar" id="displaybar" hidden></div>
   <h1 id="title">AbI results</h1>
   <div class="run" id="run"></div>
 </header>
@@ -1227,6 +1229,7 @@ function report(line) { STATUS = line; publish(); }
 
 function publish() {
   const text = "AbI panel (loaded " + LOADED + "): " + STATUS
+    + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
     + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "");
   if (!initialized) { pendingReport = text; return; }
   try {
@@ -1311,6 +1314,39 @@ function size() {
          { width: document.body.scrollWidth, height: document.body.scrollHeight });
 }
 
+// Where the panel sits. Inline it scrolls away with the conversation; MCP
+// Apps lets a page ask for "pip" (a window that stays in view) or
+// "fullscreen", among the modes the host says it has. Offered only when the
+// host lists them, and what the host answers is reported, since the screen
+// is the only other place to learn it.
+let HOST_MODES = [], DISPLAY = "inline";
+function displayModes(context) {
+  HOST_MODES = context.availableDisplayModes || [];
+  DISPLAY = context.displayMode || DISPLAY;
+  const labels = { pip: "Keep in view", fullscreen: "Full screen", inline: "Back in chat" };
+  const offer = ["pip", "fullscreen", "inline"].filter((m) => HOST_MODES.includes(m) && m !== DISPLAY);
+  el("displaybar").innerHTML = offer.map((m) => '<button class="btn small" type="button" data-mode="'
+    + m + '">' + labels[m] + "</button>").join("");
+  el("displaybar").hidden = !offer.length;
+  DISPLAY_NOTE = "host display modes: " + (HOST_MODES.length ? HOST_MODES.join(", ") : "none listed")
+    + ", now " + DISPLAY;
+}
+let DISPLAY_NOTE = "";
+el("displaybar").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-mode]");
+  if (!button) return;
+  const mode = button.dataset.mode;
+  request("ui/request-display-mode", { mode }).then((answer) => {
+    displayModes({ availableDisplayModes: HOST_MODES,
+                   displayMode: (answer && answer.mode) || mode });
+    report(STATUS.split(" [")[0] + " [asked for " + mode + ", host answered "
+      + JSON.stringify(answer) + "]");
+  }).catch((error) => {
+    report(STATUS.split(" [")[0] + " [asked for " + mode + ", host refused: "
+      + ((error && error.message) || error) + "]");
+  });
+});
+
 function theme(context) {
   if (!context) return;
   if (context.theme) document.documentElement.dataset.theme = context.theme;
@@ -1331,7 +1367,13 @@ window.addEventListener("message", (event) => {
   // was handed its tool result; this one demanded the field and was handed
   // nothing, which is a difference worth not having while that is unproven.
   seen.push(message.method);
-  if (message.method === "ui/notifications/host-context-changed") theme(message.params);
+  if (message.method === "ui/notifications/host-context-changed") {
+    theme(message.params);
+    if (message.params && (message.params.displayMode || message.params.availableDisplayModes)) {
+      displayModes({ availableDisplayModes: message.params.availableDisplayModes || HOST_MODES,
+                     displayMode: message.params.displayMode || DISPLAY });
+    }
+  }
   // The run arrives here, as the result of the call that opened the panel.
   if (message.method === "ui/notifications/tool-result") {
     // The spec's params are the CallToolResult itself, which is how the hello
@@ -1368,9 +1410,10 @@ if (DATA) {
 request("ui/initialize", {
   protocolVersion: "2026-01-26",
   appInfo: { name: "AbI results", version: "0.1" },
-  appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+  appCapabilities: { availableDisplayModes: ["inline", "fullscreen", "pip"] },
 }).then((hello) => {
   theme((hello || {}).hostContext);
+  displayModes((hello || {}).hostContext || {});
 }).catch(() => { /* the page stands on its own; nothing to recover */ })
   .then(() => {
     // Initialised either way: a host that did not answer still gets the
@@ -1378,14 +1421,8 @@ request("ui/initialize", {
     notify("ui/notifications/initialized");
     initialized = true;
     size();
-    if (pendingReport) {
-      const text = pendingReport;
-      pendingReport = null;
-      try {
-        request("ui/update-model-context", { content: [{ type: "text", text }] })
-          .catch(() => {});
-      } catch (error) { /* diagnostic only */ }
-    }
+    // Composed afresh, so it carries what the handshake just told us.
+    if (pendingReport) { pendingReport = null; publish(); }
   });
 </script>
 </body>
