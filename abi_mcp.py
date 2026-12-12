@@ -296,12 +296,12 @@ def _show_results(server, arguments: dict) -> dict:
                                                  "error": str(exc)}, indent=2)}],
                 "isError": True}
 
-    # This host renders only the page a tool declares, takes that
-    # declaration when the call starts, and lets the page read only that one
-    # resource (`abi_panel/HOST_FINDINGS.md`). So the run's page goes into
-    # the empty slot the tool declared before this call, and a fresh slot is
-    # declared for the next. The page reaches the panel with its 3D view and
-    # no data passes through the conversation.
+    # This host renders only the page a tool declares, as declared when it
+    # draws the panel, and lets the page read only that one resource
+    # (`abi_panel/HOST_FINDINGS.md`). So the run's page gets its own address,
+    # the tool declares it, and the result waits until the host has re-read
+    # the tool list. The page reaches the panel with its 3D view and no data
+    # passes through the conversation.
     viewer = ""
     if any(s["payload"].get("pdb") for s in full.get("structures", [])):
         from abi_report import viewer_js
@@ -424,15 +424,16 @@ class Server:
         self.ui_capability = None
         #: Pages built for a particular run during this session, by URI.
         self.pages = {}
-        #: The page `show_results` declares now. The host fixes a call's page
-        #: from the declaration it holds when the call starts, so announcing a
-        #: run's page during the call is one call too late. Instead the tool
-        #: always declares a fresh, empty slot, and the next call fills it.
-        #: The token keeps slots from a previous server process, which the
-        #: host may have cached, from being reused.
+        #: The page `show_results` declares now: the template until a run is
+        #: opened, then the last run's own page. The host draws a panel from
+        #: the declaration it holds when it draws, after re-reading the tool
+        #: list -- measured: an empty slot declared ahead got the template,
+        #: and a run's page declared during the call showed on the redraw.
+        #: The token keeps pages from an earlier server process, which the
+        #: host may have cached under the same address, from being reused.
         self.slot_token = __import__("secrets").token_hex(4)
         self.slot_count = 0
-        self.results_uri = self._slot()
+        self.results_uri = RESULTS_URI
         #: Notifications to send before the next response.
         self.outbox = []
 
@@ -444,13 +445,17 @@ class Server:
     KEEP_SLOTS = 12
 
     def fill_slot(self, page: str) -> str:
-        """Put a run's page in the slot the tool declares, and declare a new one."""
-        uri = self.results_uri
+        """Serve a run's page under a new address, and declare that address.
+
+        Filled before it is declared, so a host that fetches a declared page
+        at once never caches it empty.
+        """
+        self.slot_count += 1
+        uri = self._slot()
         self.pages[uri] = page
         for old in list(self.pages)[:-self.KEEP_SLOTS]:
             del self.pages[old]
-        self.slot_count += 1
-        self.results_uri = self._slot()
+        self.results_uri = uri
         self.outbox += [
             {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
             {"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
@@ -537,7 +542,6 @@ class Server:
         # the one named on the result look identical from here. The log line
         # settles it, and it costs a line per read.
         where = ("this call's page" if uri in self.pages
-                 else "an empty slot" if uri == self.results_uri
                  else "the tool's fixed page" if uri in UI_RESOURCES
                  else "something else")
         size = len(self.pages.get(uri, ""))
@@ -552,12 +556,7 @@ class Server:
                                                            "resourceDomains": []}}}}]}
         if uri in UI_RESOURCES:
             return self._read_ui(uri)
-        if uri == self.results_uri:
-            # Read before any call filled it -- a host that fetches pages
-            # ahead. The template takes its run from the result instead.
-            served = self._read_ui(RESULTS_URI)
-            served["contents"][0]["uri"] = uri
-            return served
+
         if uri in DYNAMIC_RESOURCES:
             spec = DYNAMIC_RESOURCES[uri]
             built = spec["build"](params)
@@ -715,7 +714,11 @@ def serve(stdin=None, stdout=None, tools=None) -> int:
 
 
 #: How long a response is held for the host to re-read the tool list.
-RELIST_WAIT = 2.0
+RELIST_WAIT = 3.0
+#: And then a little longer, for the host to take in the list it was given
+#: before the result arrives: the first live try answered the re-read and
+#: sent the result 11 ms later, and the panel still drew the old page.
+RELIST_SETTLE = 0.5
 
 
 def _answer_until_relisted(server, source, sink, wait: float = RELIST_WAIT):
@@ -748,6 +751,7 @@ def _answer_until_relisted(server, source, sink, wait: float = RELIST_WAIT):
             sink.write(json.dumps(reply) + "\n")
             sink.flush()
         if message.get("method") == "tools/list":
+            time.sleep(RELIST_SETTLE)
             return
 
 

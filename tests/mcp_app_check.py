@@ -182,11 +182,6 @@ def main() -> int:
                   and panel_results.resolve_run_dir(spellings[1]) == one.resolve())
         finally:
             os.chdir(there)
-    slot_before = next(t for t in server.tools_list({})["tools"]
-                       if t["name"] == "show_results")["_meta"]["ui"]["resourceUri"]
-    early = server.resources_read({"uri": slot_before})["contents"][0]
-    check("a slot read before any call is the template, not an error",
-          early["uri"] == slot_before and "function adopt" in early["text"])
     opened = None
     for candidate in runs:
         try:
@@ -201,14 +196,11 @@ def main() -> int:
         uri = opened["_meta"]["ui"]["resourceUri"]
         declared = next(t for t in server.tools_list({})["tools"]
                         if t["name"] == "show_results")["_meta"]["ui"]["resourceUri"]
-        # This host fixes a call's page from the declaration it holds when
-        # the call starts. So the run fills the slot declared before the
-        # call, and a new empty slot is declared for the next one.
-        check("the run fills the slot the tool declared before the call",
-              uri == slot_before and uri in server.pages)
-        check("a fresh slot is declared for the next call",
-              declared not in (uri, abi_mcp.RESULTS_URI)
-              and declared not in server.pages)
+        # This host draws the page the tool declares when it draws, after
+        # re-reading the list. So the run's page is filled, then declared.
+        check("the result points at the page the tool now declares",
+              uri == declared and uri != abi_mcp.RESULTS_URI
+              and uri in server.pages)
         check("opening a run announces that the tool list changed",
               [n["method"] for n in server.outbox]
               == ["notifications/tools/list_changed",
@@ -254,9 +246,9 @@ def main() -> int:
         check("no tab is left saying it is not built yet",
               "not built yet" not in page["text"])
         second = handler(server, {"run_dir": str(candidate), "max_structures": 0})
-        check("each call gets its own slot, even for the same run",
-              second["_meta"]["ui"]["resourceUri"] == declared
-              and second["_meta"]["ui"]["resourceUri"] != uri)
+        check("each call gets its own address, even for the same run",
+              second["_meta"]["ui"]["resourceUri"] != uri
+              and uri in server.pages)
         server.outbox.clear()
         # The run's own page is where the structures go: it reaches the
         # panel as a resource, which the conversation never sees.
@@ -377,7 +369,7 @@ def main() -> int:
                         if t["name"] == "show_results")["_meta"]["ui"]["resourceUri"]
         check("the result follows the host's re-read of the tool list",
               listed.get("id") == 3 and answered.get("id") == 2
-              and answered["result"]["_meta"]["ui"]["resourceUri"] != page_now,
+              and answered["result"]["_meta"]["ui"]["resourceUri"] == page_now,
               str([listed.get("id"), answered.get("id")]))
         check("a host that re-lists is not kept waiting",
               waited < abi_mcp.RELIST_WAIT, f"{waited:.2f}s")
