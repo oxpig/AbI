@@ -48,7 +48,12 @@ const make = (id) => ({
   id, innerHTML: "", textContent: "", hidden: false,
   dataset: {}, style: { setProperty() {}, height: "" },
   scrollWidth: 800, scrollHeight: 600,
-  addEventListener() {}, removeEventListener() {},
+  // Clicks matter for the one control the user presses, so a node keeps
+  // its click handlers and `click()` runs them.
+  handlers: {},
+  addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); },
+  removeEventListener() {},
+  click() { for (const fn of this.handlers.click || []) fn({ target: this }); },
   querySelectorAll: () => [], querySelector: () => null,
   closest: () => null, getAttribute: () => null, setAttribute() {},
 });
@@ -62,7 +67,8 @@ const tabs = ["compare", "developability", "structure", "mutations", "files"].ma
 
 globalThis.document = {
   getElementById: node_for,
-  querySelector: (sel) => (sel === ".tabs" ? node_for("tabs") : null),
+  querySelector: (sel) => (sel === ".tabs" ? node_for("tabs")
+    : sel === ".card:not([hidden]) .status" ? node_for("status") : null),
   querySelectorAll: (sel) => (sel === ".tab" ? tabs : []),
   documentElement: { dataset: {}, style: { setProperty() {} } },
   addEventListener() {},
@@ -86,6 +92,12 @@ globalThis.deliver = (message) => {
 };
 globalThis.sent = sent;
 globalThis.panelNodes = nodes;
+// node defines `navigator` as a getter, so it cannot be assigned later.
+globalThis.copiedText = "";
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { clipboard: { writeText: (t) => { globalThis.copiedText = t; return Promise.resolve(); } } },
+});
 """
 
 CHECKS = r"""
@@ -139,6 +151,21 @@ out.csv_head = (DATA.files || []).length
 selectRow(null, "candidate TEST_PICK: CNN_P 1");
 out.context_after_pick = sent.filter((m) => m.method === "ui/update-model-context")
                              .map((m) => m.params.content[0].text);
+// A selection has to be actionable in both places the page is seen: in the
+// panel, where it already reached the model, and in the same page opened as
+// a file, where the button is the only way back. The button is the same one;
+// what it does on a click is what differs, so both clicks are made here.
+out.ask_button = (panelNodes["status"] || {}).innerHTML || "";
+globalThis.sendPrompt = (text) => { out.sent_prompt = text; };
+if (panelNodes["askbtn"] && panelNodes["askbtn"].click) panelNodes["askbtn"].click();
+out.ask_after_panel = (panelNodes["asktext"] || {}).textContent || "";
+delete globalThis.sendPrompt;
+globalThis.copiedText = "";
+panelNodes["askbtn"].handlers = {};
+selectRow(null, "candidate TEST_PICK: CNN_P 1");
+panelNodes["askbtn"].click();
+await tick(); await tick();
+out.ask_copied = globalThis.copiedText;
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -286,6 +313,12 @@ def main() -> int:
     else:
         check("a run with no CSV says so in the files tab, and nothing throws",
               "no CSV files" in out["files"], out["files"][:160])
+    check("a selection gives the user something to press",
+          "Ask" in out["ask_button"], out["ask_button"])
+    check("in the panel the button hands the question to the chat",
+          "TEST_PICK" in (out.get("sent_prompt") or ""), out.get("sent_prompt") or "")
+    check("rendered as a file, with no chat to hand it to, it copies instead",
+          "TEST_PICK" in (out.get("ask_copied") or ""), out.get("ask_copied") or "")
     check("each colouring has its own legend",
           all(out["legend_" + k] for k in ("paratope", "flex", "muts"))
           and "Paragraph" in out["legend_paratope"])
