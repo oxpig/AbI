@@ -12,9 +12,10 @@ that a run directory must sit inside AbI's outputs folder.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from abi_report import patches, run as run_module
+from abi_report import patches, run as run_module, structure as structure_module
 
 HERE = Path(__file__).resolve().parent.parent
 OUTPUTS = HERE / "outputs"
@@ -316,7 +317,44 @@ def developability(rows: list, tap: dict | None) -> list:
     return out
 
 
-def structures(rows: list, tap: dict | None) -> list:
+def _from_pdbs(variants: list, max_structures: int) -> list:
+    """Structures for a run that never ran TAP, read from its PDBs.
+
+    `abi_report.run` has already matched each candidate to its PDB, so the
+    3D view does not depend on TAP having run -- a folded pair is enough.
+    There are no patch scores without TAP, so `residues` is empty and the
+    patch colouring says so; the sequence, the CDRs and the colourings that
+    come from the run itself (substitutions, paratope, flexibility) all work.
+    """
+    out = []
+    for variant in variants:
+        path = variant.pdb_path
+        if not path or len(out) >= max_structures:
+            continue
+        text = structure_module.read_pdb_text(path)
+        if not text:
+            continue
+        seq = []
+        for (chain, pos, icode), aa in structure_module.imgt_sequence(path).items():
+            imgt = f"{pos}{icode}".strip()
+            seq.append({"c": chain, "i": imgt, "a": aa,
+                        "cdr": _region(imgt).startswith("CDR"), "s": False})
+        seq.sort(key=lambda r: (r["c"], int(re.sub(r"\D", "", r["i"]) or 0), r["i"]))
+        out.append({
+            "name": variant.name,
+            "chains": sorted({r["c"] for r in seq}),
+            "counts": {"scored": 0, "cdr": sum(1 for r in seq if r["cdr"])},
+            "in_table": True,
+            "payload": {"pdb": text, "residues": [],
+                        "cdr": [{"c": r["c"], "i": r["i"]} for r in seq if r["cdr"]],
+                        "seq": seq},
+        })
+    return out
+
+
+def structures(rows: list, tap: dict | None,
+               max_structures: int = MAX_STRUCTURES,
+               variants: list | None = None) -> list:
     """Each antibody TAP modelled: the structure, the residues, the sequence.
 
     The contents come straight from `abi_report.patches`, which is what the
@@ -324,7 +362,7 @@ def structures(rows: list, tap: dict | None) -> list:
     same structure annotated the same way.
     """
     if not tap:
-        return []
+        return _from_pdbs(variants or [], max_structures)
     in_table = {run_module._normalize(row["name"]) for row in rows}
     if any(row["is_parental"] for row in rows):
         in_table |= PARENTAL_NAMES
@@ -384,14 +422,16 @@ def build(run_dir, table: str | None = None,
             tap = None
             warnings.append(f"TAP output at {tap_dir.name} could not be read: "
                             f"{error}")
-    else:
-        warnings.append(
-            "No TAP output directory under this run, so the Developability "
-            "and Structure tabs have nothing to show. Run TAP on these "
-            "candidates to fill them.")
-
     dev = developability(rows, tap)
-    structs = structures(rows, tap)
+    structs = structures(rows, tap, max_structures, chosen.variants)
+    if tap is None:
+        # The structures still draw, read from the run's own PDBs; only the
+        # flags and the patch colouring need TAP.
+        warnings.append(
+            "No TAP output directory under this run, so there are no "
+            "developability flags and no patch colouring. "
+            + ("The structures are the run's own models."
+               if structs else "Run TAP on these candidates to fill them."))
     para, flex = paratope(run_dir), flexibility(run_dir)
     for struct in structs:
         payload = struct["payload"]

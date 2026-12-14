@@ -145,6 +145,22 @@ the user will see it**, in the conversation. Opening the file in a browser on a
 workstation proves nothing about the frame it will actually render in, and a
 fix conditioned on `file://` protects only the case nobody is looking at.
 
+## Anything in 3D goes to the panel
+
+**A structure is shown in the panel, every time, and never as a file the user
+has to open.** `show_results` with `views: ["structure"]` opens full screen,
+beside the conversation, where it stays while the chat scrolls. That is the
+default and it needs no asking: a 3D viewer sent as an 800 kB file is a file
+nobody rotates.
+
+A run with no TAP output still draws: the structures are read from the run's
+own PDBs. Without TAP there are no flags and no patch colouring, and the panel
+says so.
+
+Two things the panel cannot do, and only these are a reason to render a page:
+the risk colouring that comes from `roles.json` (red interface / orange CDR /
+yellow solvent-facing / green conservative), and a file to send someone.
+
 ## A table in the reply, the panel, or the report
 
 Three ways to show a result. Choose by what the result needs, not by habit:
@@ -178,6 +194,8 @@ Three ways to show a result. Choose by what the result needs, not by habit:
   question that says "this" or "that one".
 - **The report** (`report.html`, `patches.html`) — for anything to keep, send
   or archive, and where the `abi` server is not connected. Open it as above.
+  A report is never the way to show a structure when the panel is there; it
+  is for the risk colouring and for sending.
 
 ## Tell the user what to look at
 
