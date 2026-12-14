@@ -427,7 +427,9 @@ PANEL_TOOLS = {
             "substitutions per candidate), developability (TAP flags with "
             "values), structure (3D, coloured by TAP patches, paratope, CDR-H3 "
             "flexibility or substitutions), mutations (every substitution vs "
-            "the parental, with paratope and loop scores), files (every CSV "
+            "the parental, with paratope and loop scores), liabilities "
+            "(each motif, the IMGT region it falls in, and whether it is in "
+            "a CDR), files (every CSV "
             "in the run, sortable and exportable). Omit `views` for the full "
             "viewer. Pick `views`, `candidates` and `focus` from what the "
             "user asked: 'Humatch scores' -> views [compare]; 'show me v26_C' "
@@ -460,10 +462,11 @@ PANEL_TOOLS = {
                            "type": "array", "items": {"type": "string"},
                            "description": (
                                "Which views to show, in tab order: compare, "
-                               "developability, structure, mutations, files. "
-                               "Also accepted: humanness, humatch, tap, "
-                               "patches, paratope, flexibility, 3d, csv. "
-                               "Omit for all.")},
+                               "developability, structure, mutations, "
+                               "liabilities, files. Also accepted: "
+                               "humanness, humatch, tap, patches, paratope, "
+                               "flexibility, 3d, csv, liability, "
+                               "substitutions, patch_map. Omit for all.")},
                        "candidates": {
                            "type": "array", "items": {"type": "string"},
                            "description": (
