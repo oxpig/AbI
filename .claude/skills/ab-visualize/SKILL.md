@@ -157,9 +157,20 @@ A run with no TAP output still draws: the structures are read from the run's
 own PDBs. Without TAP there are no flags and no patch colouring, and the panel
 says so.
 
-Two things the panel cannot do, and only these are a reason to render a page:
-the risk colouring that comes from `roles.json` (red interface / orange CDR /
-yellow solvent-facing / green conservative), and a file to send someone.
+**Then send the page `show_results` wrote.** The result carries `page_file`,
+the same page as a file in the run directory. Send it with
+`SendUserFile(files=[page_file], display="render")` and the app draws it
+beside the conversation. Do this every time you call `show_results`, without
+asking: on a session connected over SSH the panel itself never draws -- the
+host does not fetch it (`abi_panel/HOST_FINDINGS.md`) -- and this is what
+puts the structure on screen. It costs one call and nothing in context.
+
+Where the panel does draw, the rendered page is the same thing twice; say in
+one line that it is on the right and move on, rather than describing it.
+
+The risk colouring from `roles.json` (red interface / orange CDR / yellow
+solvent-facing / green conservative) is in both. The HTML report is still
+what you build when someone needs a file to forward.
 
 ## A table in the reply, the panel, or the report
 
