@@ -363,6 +363,17 @@ def _show_results(server, arguments: dict) -> dict:
             "summary": summary,
             "panel_shows": full["view"],
             "flagged": panel_results.flagged(full),
+            # Without this the caller reads a normal result and tells the
+            # user the panel is open, while the screen stays empty: a host
+            # that never declared MCP Apps renders no page at all, and the
+            # only place that was visible was this server's stderr.
+            **({} if server.ui_capability else {
+                "panel": "NOT SHOWN - this client did not declare MCP Apps "
+                         "support when it connected, so no panel opened and "
+                         "nothing is on screen. Tell the user that, report "
+                         "the run from this summary, and offer the HTML "
+                         "report instead. Reconnecting the server does not "
+                         "help; the capability is the client's."}),
         },
         "content": [
             {"type": "text", "text": json.dumps(
