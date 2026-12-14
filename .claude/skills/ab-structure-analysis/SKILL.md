@@ -58,6 +58,26 @@ All tools are functions in `claude_agent.py`, run from a run dir:
    - `predictor="anchors"` — scores over the flanking Fv residues (use 105–118).
    Pass `ab_chains="HL"` for a paired Fv. Report the per-loop score(s) as returned.
 
+## Show the structure in the panel, never as an HTML file
+
+**Every 3D view goes to `show_results`, which opens the panel beside the
+conversation.** Do not write a viewer page yourself. A hand-rolled page loads
+3Dmol from the internet, and on a machine with no outbound connection -- which
+is most of them -- it opens as a blank rectangle. The panel bundles its own
+copy and works offline.
+
+```
+show_results(run_dir=<RUN_DIR>, views=["structure"], focus=<name>)
+```
+
+A run that folded one antibody and wrote no results CSV still opens: the panel
+reads the PDBs in the directory and shows them, with "not run" wherever a
+metric would be. So predict the structure into `$RUN_DIR`, then call
+`show_results` on `$RUN_DIR` -- there is nothing else to prepare.
+
+The panel opens full screen for a structure. Say in one line what is on
+screen; do not re-describe it at length.
+
 ## What to report
 
 - the structure file path,

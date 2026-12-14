@@ -12,9 +12,11 @@ that a run directory must sit inside AbI's outputs folder.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from abi_report import patches, run as run_module
+from abi_report import (patches, roles as roles_module, run as run_module,
+                        structure as structure_module)
 
 HERE = Path(__file__).resolve().parent.parent
 OUTPUTS = HERE / "outputs"
@@ -316,7 +318,47 @@ def developability(rows: list, tap: dict | None) -> list:
     return out
 
 
-def structures(rows: list, tap: dict | None) -> list:
+def _from_pdbs(variants: list, max_structures: int) -> list:
+    """Structures for a run that never ran TAP, read from its PDBs.
+
+    `abi_report.run` has already matched each candidate to its PDB, so the
+    3D view does not depend on TAP having run -- a folded pair is enough.
+    There are no patch scores without TAP, so `residues` is empty and the
+    patch colouring says so; the sequence, the CDRs and the colourings that
+    come from the run itself (substitutions, paratope, flexibility) all work.
+    """
+    out = []
+    for variant in variants:
+        path = variant.pdb_path
+        if not path or len(out) >= max_structures:
+            continue
+        text = structure_module.read_pdb_text(path)
+        if not text:
+            continue
+        seq = []
+        for (chain, pos, icode), aa in structure_module.imgt_sequence(path).items():
+            imgt = f"{pos}{icode}".strip()
+            seq.append({"c": chain, "i": imgt, "a": aa,
+                        "cdr": _region(imgt).startswith("CDR"), "s": False})
+        seq.sort(key=lambda r: (r["c"], int(re.sub(r"\D", "", r["i"]) or 0), r["i"]))
+        out.append({
+            "name": variant.name,
+            "chains": sorted({r["c"] for r in seq}),
+            "counts": {"residues": len(seq), "scored": 0, "positive": 0,
+                       "negative": 0,
+                       "cdr": sum(1 for r in seq if r["cdr"])},
+            "tap": False,
+            "in_table": True,
+            "payload": {"pdb": text, "residues": [],
+                        "cdr": [{"c": r["c"], "i": r["i"]} for r in seq if r["cdr"]],
+                        "seq": seq},
+        })
+    return out
+
+
+def structures(rows: list, tap: dict | None,
+               max_structures: int = MAX_STRUCTURES,
+               variants: list | None = None) -> list:
     """Each antibody TAP modelled: the structure, the residues, the sequence.
 
     The contents come straight from `abi_report.patches`, which is what the
@@ -324,7 +366,7 @@ def structures(rows: list, tap: dict | None) -> list:
     same structure annotated the same way.
     """
     if not tap:
-        return []
+        return _from_pdbs(variants or [], max_structures)
     in_table = {run_module._normalize(row["name"]) for row in rows}
     if any(row["is_parental"] for row in rows):
         in_table |= PARENTAL_NAMES
@@ -340,6 +382,44 @@ def structures(rows: list, tap: dict | None) -> list:
     return out
 
 
+def _structures_only(run_dir) -> list:
+    """A run that folded an antibody and wrote no table at all.
+
+    A single `predict_structure` call leaves a PDB and some JSON, no results
+    CSV. The user's rule is that anything in 3D is shown in the panel, so a
+    folder like that is still a run: one candidate per PDB, named after the
+    file, with the sequences read back out of the model. There are no
+    metrics, and the page says so wherever a metric would go.
+    """
+    paths = sorted(p for p in Path(run_dir).rglob("*.pdb")
+                   if p.is_file())[:MAX_STRUCTURES * 4]
+    if not paths:
+        return []
+    variants = []
+    for path in paths:
+        chains: dict[str, list[str]] = {}
+        for (chain, _pos, _icode), aa in (
+                structure_module.imgt_sequence(path) or {}).items():
+            chains.setdefault(chain, []).append(aa)
+        if not chains:
+            continue
+        variants.append(run_module.Variant(
+            name=path.stem,
+            vh="".join(chains.get("H", [])) or None,
+            vl="".join(chains.get("L", [])) or None,
+            metrics={},
+            pdb_path=path))
+    if not variants:
+        return []
+    return [run_module.Run(
+        results_csv=Path(run_dir) / "structures.pdb",
+        root=Path(run_dir),
+        variants=variants,
+        structure_dir=paths[0].parent,
+        warnings=["This run wrote no results table, so the panel is showing "
+                  "the structures it folded and nothing else."])]
+
+
 def build(run_dir, table: str | None = None,
           max_structures: int = MAX_STRUCTURES,
           structure_bytes: int = MAX_STRUCTURE_BYTES) -> dict:
@@ -352,10 +432,12 @@ def build(run_dir, table: str | None = None,
     run_dir = resolve_run_dir(run_dir)
     found = run_module.discover(run_dir)
     if not found:
+        found = _structures_only(run_dir)
+    if not found:
         raise NotAllowed(
-            f"no results table under {run_dir}. A table is a CSV with a "
-            "`name` column and VH or VL; this directory has none, so there "
-            "is nothing to compare.")
+            f"nothing to show under {run_dir}. The panel needs either a "
+            "results table -- a CSV with a `name` column and VH or VL -- or "
+            "at least one PDB; this directory has neither.")
     if table:
         chosen = next((r for r in found if table in r.label), found[0])
     else:
@@ -384,14 +466,17 @@ def build(run_dir, table: str | None = None,
             tap = None
             warnings.append(f"TAP output at {tap_dir.name} could not be read: "
                             f"{error}")
-    else:
-        warnings.append(
-            "No TAP output directory under this run, so the Developability "
-            "and Structure tabs have nothing to show. Run TAP on these "
-            "candidates to fill them.")
-
     dev = developability(rows, tap)
-    structs = structures(rows, tap)
+    structs = structures(rows, tap, max_structures, chosen.variants)
+    role_map = roles(run_dir, chosen)
+    if tap is None:
+        # The structures still draw, read from the run's own PDBs; only the
+        # flags and the patch colouring need TAP.
+        warnings.append(
+            "No TAP output directory under this run, so there are no "
+            "developability flags and no patch colouring. "
+            + ("The structures are the run's own models."
+               if structs else "Run TAP on these candidates to fill them."))
     para, flex = paratope(run_dir), flexibility(run_dir)
     for struct in structs:
         payload = struct["payload"]
@@ -430,6 +515,7 @@ def build(run_dir, table: str | None = None,
         },
         "warnings": warnings,
         "mutations": muts,
+        "roles": role_map,
         "files": run_files(run_dir),
     }
 
@@ -560,6 +646,35 @@ def _loop_of(loops: list, chain: str, position: str):
                  if l["c"] == chain and l["start"] <= number <= l["end"]), None)
 
 
+def roles(run_dir, chosen) -> dict:
+    """The structural role of each substitution, from the run's roles.json.
+
+    Read with `abi_report.roles`, the same reader the HTML report uses, and
+    carrying the same four categories and the same colours -- the panel and
+    the report show one run, and must not disagree about which substitution
+    is red. A run that never went through `ab-diversity-select` has no
+    roles.json, and the colouring says it was not run.
+    """
+    found = roles_module.find_roles_files(chosen)
+    if not found:
+        return {}
+    try:
+        profiles = roles_module.load_roles(found[0])
+    except Exception:                      # noqa: BLE001 - colouring only
+        return {}
+    out = {}
+    for name, profile in profiles.items():
+        out[name] = {
+            f"{sub.chain}:{sub.imgt}{sub.insertion}": {
+                "role": sub.role, "risky": sub.risky,
+                "category": sub.category, "color": sub.color,
+                "from": sub.ref, "to": sub.new,
+            }
+            for sub in profile.substitutions
+        }
+    return out
+
+
 def mutations(structs: list, para: dict, flex: dict) -> dict:
     """Each candidate's substitutions against the parental, on IMGT numbering.
 
@@ -626,7 +741,7 @@ VIEW_ALIASES = {
     "substitutions": ("mutations", None), "csv": ("files", None),
     "liability": ("liabilities", None),
 }
-COLOURINGS = ("patches", "paratope", "flex", "muts")
+COLOURINGS = ("patches", "paratope", "flex", "muts", "risk")
 
 
 class BadView(ValueError):
@@ -666,6 +781,8 @@ def shape(payload: dict, views=None, candidates=None, focus=None,
         colour = "flex"
     if colour in ("mutations", "substitutions"):
         colour = "muts"
+    if colour in ("roles", "structural_risk"):
+        colour = "risk"
     if colour is not None and colour not in COLOURINGS:
         raise BadView(f"no colouring called {color_by!r}. Colourings: "
                       f"{', '.join(COLOURINGS)}.")
@@ -714,6 +831,9 @@ def shape(payload: dict, views=None, candidates=None, focus=None,
                                      "seq": [], "paratope": {}, "flex": []}}
                    for s in structs]
     out["structures"] = structs
+    out["roles"] = {name: positions
+                    for name, positions in (payload.get("roles") or {}).items()
+                    if kept(name)}
     muts = dict(payload.get("mutations") or {})
     muts["rows"] = [m for m in muts.get("rows", []) if kept(m["cand"])]
     out["mutations"] = muts

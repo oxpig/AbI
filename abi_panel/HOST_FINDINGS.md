@@ -104,3 +104,40 @@ confirmed on screen with the 3D view drawn on the first try:
 - A row selected in the panel reaches the model through
   `ui/update-model-context`, read with `read_widget_context`: confirmed with a
   row of a run's CSV selected in the Files tab.
+
+## The host stopped reading the page (14 December 2026)
+
+Measured by recording every JSON-RPC line both ways through a wrapper around
+the server, on a session connected to Pegasus over SSH. One `show_results`
+call produced, from the host:
+
+```
+server/discover
+initialize
+notifications/initialized
+tools/list
+resources/list
+tools/call
+```
+
+**No `resources/read`, at any point.** The server built the run's page,
+declared its address and held the slot; nothing ever asked for it. The panel
+is blank for that reason alone, and no change to the page or the payload can
+affect it.
+
+`initialize` carried `capabilities: {roots, elicitation}` and
+`clientInfo.name: claude-code`, protocol `2025-11-25`. That matches the
+earlier finding that this host declares no MCP Apps extension -- but it used
+to read the page regardless, and now does not.
+
+The session's MCP dialog listed two servers named `abi`: one `SSH host ·
+Project` (in use) and one `This computer · App` (shadowed, "pegasus's own is
+used"). The likeliest reading is that panels are rendered only for a server
+running on the user's own computer, and this connection is the remote one.
+Not proven: it would need a session whose `abi` runs locally.
+
+What this rules out, each tested on this machine and each clean: the panel
+branch's own code (`main` behaves identically), the `sh` launcher (the older
+direct-`python` config behaves identically), and the missing capability
+declaration (absent in the logs of every connection since 11 December,
+including those where the panel drew).

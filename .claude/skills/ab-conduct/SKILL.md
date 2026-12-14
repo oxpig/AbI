@@ -123,6 +123,8 @@ has to be in it; none of it needs a paragraph.
 - **One line per step** — the step, and the tool it calls, with any
   **non-trivial parameter** in the same line (see *Surface Non-Trivial Tool
   Parameters* below). Three or four steps, not every call you will make.
+- **A step that runs a tool names it in brackets** — *Validation (ANARCI)*,
+  *Structure prediction (ABodyBuilder2)*.
 - **One line of outputs** — what the user ends up with, and roughly how long
   it takes if it is more than a few minutes.
 - **One line of open questions**, only if something is genuinely ambiguous —

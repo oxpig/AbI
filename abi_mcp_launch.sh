@@ -24,20 +24,37 @@ if [ -f "$env_file" ]; then
     . "$env_file" >&2 || true
 fi
 
-python="${AbI_PYTHON:-}"
-if [ -z "$python" ] || [ ! -x "$python" ]; then
-    # A checkout someone is developing in, before `abi_setup.py` has run.
-    for guess in "$here/.venv/bin/python" "$here/venv/bin/python"; do
-        if [ -x "$guess" ]; then
-            python="$guess"
-            break
-        fi
-    done
-fi
+# An interpreter that exists is not an interpreter that works: a half-built
+# venv -- one a setup created and never filled -- is executable and imports
+# nothing, and every tool then fails on "No module named pandas" with no clue
+# as to which Python is at fault. So each candidate is asked.
+usable() {
+    [ -x "$1" ] || return 1
+    "$1" - <<'PY' >/dev/null 2>&1
+import importlib.util as u, sys
+sys.exit(0 if all(u.find_spec(m) for m in ("pandas", "numpy")) else 1)
+PY
+}
 
-if [ -z "$python" ] || [ ! -x "$python" ]; then
-    echo "AbI: no interpreter to run the panel server with." >&2
-    echo "AbI: expected AbI_PYTHON in $env_file. Run /abi:setup first." >&2
+python=""
+first=""
+for guess in "${AbI_PYTHON:-}" "$here/.venv/bin/python" "$here/venv/bin/python"; do
+    [ -n "$guess" ] && [ -x "$guess" ] || continue
+    [ -n "$first" ] || first="$guess"
+    if usable "$guess"; then
+        python="$guess"
+        break
+    fi
+done
+
+if [ -z "$python" ]; then
+    if [ -n "$first" ]; then
+        echo "AbI: $first has none of AbI's packages -- an empty environment." >&2
+    else
+        echo "AbI: no interpreter to run the panel server with." >&2
+    fi
+    echo "AbI: run /abi:setup to build it, or point AbI_PYTHON in $env_file" >&2
+    echo "AbI: at a Python that has AbI installed." >&2
     exit 1
 fi
 
