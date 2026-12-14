@@ -1124,7 +1124,10 @@ const FILE = { index: 0, filter: "", sort: null, desc: false, limit: 300 };
 function isNumber(v) { return v !== "" && v !== null && !isNaN(Number(v)); }
 
 function fileRows() {
-  const f = DATA.files[FILE.index];
+  // A run can hold no CSV at all -- one that folded a structure and wrote
+  // nothing else. The Files tab says so; nothing here may throw first.
+  const f = (DATA.files || [])[FILE.index];
+  if (!f) return [];
   let rows = f.rows.map((r, i) => ({ r, i }));
   if (FILE.filter) {
     const q = FILE.filter.toLowerCase();
@@ -1247,7 +1250,7 @@ function bindFiles() {
       return redrawFiles();
     }
     const row = event.target.closest("tr[data-r]");
-    if (row) {
+    if (row && (DATA.files || [])[FILE.index]) {
       const f = DATA.files[FILE.index], r = f.rows[parseInt(row.dataset.r, 10)];
       selectRow(row, "row of " + f.path + ": " + f.columns.map((c, k) => c + "=" + r[k])
         .join(", ").slice(0, 600));

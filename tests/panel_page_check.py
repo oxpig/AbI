@@ -134,7 +134,8 @@ if (firstSub) {
 FILE.sort = 0; FILE.desc = true; FILE.filter = "";
 redrawFiles();
 out.files_sorted = (panelNodes["tab-files"] || {}).innerHTML || "";
-out.csv_head = csvOf(fileRows(), DATA.files[FILE.index].columns, ",").split("\n")[0];
+out.csv_head = (DATA.files || []).length
+  ? csvOf(fileRows(), DATA.files[FILE.index].columns, ",").split("\n")[0] : "";
 selectRow(null, "candidate TEST_PICK: CNN_P 1");
 out.context_after_pick = sent.filter((m) => m.method === "ui/update-model-context")
                              .map((m) => m.params.content[0].text);
@@ -243,9 +244,14 @@ def main() -> int:
           str(table["counts"]["candidates"]) in out["title"])
     check("the panel reports back what it drew",
           any("drawing" in line for line in out["context"]))
-    check("the developability tab renders its flags",
-          "<table" in out["developability"]
-          and "green" in out["developability"] + "amber" + "red")
+    if table["counts"].get("with_tap"):
+        check("the developability tab renders its flags",
+              "<table" in out["developability"]
+              and "green" in out["developability"] + "amber" + "red")
+    else:
+        check("a run with no TAP says so in the developability tab",
+              "not run" in out["developability"].lower()
+              or "no TAP" in out["developability"], out["developability"][:160])
     structure_names = [s["name"] for s in table.get("structures", [])]
     if structure_names:
         check("the structure tab lists the antibodies and labels the one shown",
@@ -257,17 +263,29 @@ def main() -> int:
         check("a run with no TAP structure says so in the structure tab",
               "No TAP" in out["structure"])
 
-    check("the mutations tab lists substitutions against the parental",
-          "substitution" in out["mutations"] and table["mutations"]["parental"] in out["mutations"]
-          and "→" in out["mutations"], out["mutations"][:160])
-    check("the files tab lists the run's CSVs and draws one",
-          "<select" in out["files"] and "<table" in out["files"]
-          and table["files"][0]["name"] in out["files"])
-    check("the files tab sorts by a clicked column",
-          "▼" in out["files_sorted"])
-    check("a file exports with its header row",
-          out["csv_head"].startswith(table["files"][0]["columns"][0]),
-          out["csv_head"][:80])
+    # A run that folded a structure and wrote nothing else has no parental
+    # and no CSV. Those tabs then have to say so, not draw, and the checks
+    # below cover what the run can actually exercise.
+    if table["mutations"]["parental"]:
+        check("the mutations tab lists substitutions against the parental",
+              "substitution" in out["mutations"]
+              and table["mutations"]["parental"] in out["mutations"]
+              and "→" in out["mutations"], out["mutations"][:160])
+    else:
+        check("a run with no parental says so in the mutations tab",
+              "empty" in out["mutations"], out["mutations"][:160])
+    if table["files"]:
+        check("the files tab lists the run's CSVs and draws one",
+              "<select" in out["files"] and "<table" in out["files"]
+              and table["files"][0]["name"] in out["files"])
+        check("the files tab sorts by a clicked column",
+              "▼" in out["files_sorted"])
+        check("a file exports with its header row",
+              out["csv_head"].startswith(table["files"][0]["columns"][0]),
+              out["csv_head"][:80])
+    else:
+        check("a run with no CSV says so in the files tab, and nothing throws",
+              "no CSV files" in out["files"], out["files"][:160])
     check("each colouring has its own legend",
           all(out["legend_" + k] for k in ("paratope", "flex", "muts"))
           and "Paragraph" in out["legend_paratope"])
