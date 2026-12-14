@@ -37,6 +37,7 @@ import tempfile as _tempfile                                 # noqa: E402
 os.environ["XDG_CACHE_HOME"] = _tempfile.mkdtemp(prefix="abi-check-cache-")
 
 import abi_mcp                                               # noqa: E402
+from abi_panel import results as panel_results            # noqa: E402
 
 HARNESS = r"""
 // A document stub: enough of one for the panel, and no more. Every element
@@ -301,6 +302,18 @@ def main() -> int:
           any("error" in line for line in out["context_after_error"]))
     check("every report names the panel by its load time",
           all("loaded " in line for line in out["context_after_error"]))
+
+    # The panel's risk colours are the report's, read off both sources: the
+    # page is where they could silently drift, since it carries its own copy.
+    from abi_report import roles as report_roles
+    page_text = (Path(abi_mcp.__file__).resolve().parent
+                 / "abi_panel" / "results.html").read_text()
+    for category, colour in report_roles.CATEGORY_COLORS.items():
+        check(f"the panel draws {category} in the report's colour",
+              f'{category}: ["{colour}"' in page_text, colour)
+    check("the panel offers every colouring the shaper accepts",
+          all(f'id: "{name}"' in page_text for name in panel_results.COLOURINGS),
+          str(panel_results.COLOURINGS))
 
     print()
     if FAILURES:

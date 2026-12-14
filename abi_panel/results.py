@@ -15,7 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from abi_report import patches, run as run_module, structure as structure_module
+from abi_report import (patches, roles as roles_module, run as run_module,
+                        structure as structure_module)
 
 HERE = Path(__file__).resolve().parent.parent
 OUTPUTS = HERE / "outputs"
@@ -424,6 +425,7 @@ def build(run_dir, table: str | None = None,
                             f"{error}")
     dev = developability(rows, tap)
     structs = structures(rows, tap, max_structures, chosen.variants)
+    role_map = roles(run_dir, chosen)
     if tap is None:
         # The structures still draw, read from the run's own PDBs; only the
         # flags and the patch colouring need TAP.
@@ -470,6 +472,7 @@ def build(run_dir, table: str | None = None,
         },
         "warnings": warnings,
         "mutations": muts,
+        "roles": role_map,
         "files": run_files(run_dir),
     }
 
@@ -600,6 +603,35 @@ def _loop_of(loops: list, chain: str, position: str):
                  if l["c"] == chain and l["start"] <= number <= l["end"]), None)
 
 
+def roles(run_dir, chosen) -> dict:
+    """The structural role of each substitution, from the run's roles.json.
+
+    Read with `abi_report.roles`, the same reader the HTML report uses, and
+    carrying the same four categories and the same colours -- the panel and
+    the report show one run, and must not disagree about which substitution
+    is red. A run that never went through `ab-diversity-select` has no
+    roles.json, and the colouring says it was not run.
+    """
+    found = roles_module.find_roles_files(chosen)
+    if not found:
+        return {}
+    try:
+        profiles = roles_module.load_roles(found[0])
+    except Exception:                      # noqa: BLE001 - colouring only
+        return {}
+    out = {}
+    for name, profile in profiles.items():
+        out[name] = {
+            f"{sub.chain}:{sub.imgt}{sub.insertion}": {
+                "role": sub.role, "risky": sub.risky,
+                "category": sub.category, "color": sub.color,
+                "from": sub.ref, "to": sub.new,
+            }
+            for sub in profile.substitutions
+        }
+    return out
+
+
 def mutations(structs: list, para: dict, flex: dict) -> dict:
     """Each candidate's substitutions against the parental, on IMGT numbering.
 
@@ -666,7 +698,7 @@ VIEW_ALIASES = {
     "substitutions": ("mutations", None), "csv": ("files", None),
     "liability": ("liabilities", None),
 }
-COLOURINGS = ("patches", "paratope", "flex", "muts")
+COLOURINGS = ("patches", "paratope", "flex", "muts", "risk")
 
 
 class BadView(ValueError):
@@ -706,6 +738,8 @@ def shape(payload: dict, views=None, candidates=None, focus=None,
         colour = "flex"
     if colour in ("mutations", "substitutions"):
         colour = "muts"
+    if colour in ("roles", "structural_risk"):
+        colour = "risk"
     if colour is not None and colour not in COLOURINGS:
         raise BadView(f"no colouring called {color_by!r}. Colourings: "
                       f"{', '.join(COLOURINGS)}.")
@@ -754,6 +788,9 @@ def shape(payload: dict, views=None, candidates=None, focus=None,
                                      "seq": [], "paratope": {}, "flex": []}}
                    for s in structs]
     out["structures"] = structs
+    out["roles"] = {name: positions
+                    for name, positions in (payload.get("roles") or {}).items()
+                    if kept(name)}
     muts = dict(payload.get("mutations") or {})
     muts["rows"] = [m for m in muts.get("rows", []) if kept(m["cand"])]
     out["mutations"] = muts

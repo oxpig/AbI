@@ -465,8 +465,26 @@ const SCHEMES = [
   { id: "paratope", label: "Paratope" },
   { id: "flex", label: "CDR-H3 flexibility" },
   { id: "muts", label: "Substitutions" },
+  { id: "risk", label: "Structural risk" },
 ];
 let SCHEME = "patches";
+// The four categories of abi_report/roles.py, with its colours, so the panel
+// and the HTML report cannot disagree about which substitution is red.
+const RISK = {
+  risky_interface: ["#E24B4A", "risky, contacts the VH–VL interface (stability)"],
+  risky_cdr: ["#EF9F27", "risky, contacts a CDR loop (binding)"],
+  risky_away: ["#EBC93E", "risky, points into solvent"],
+  other: ["#8FD18F", "substitution, not risky"],
+};
+const rolesOf = (name) => ((DATA.roles || {})[name]) || null;
+// Open on the first colouring that has something to show. TAP patches when
+// TAP ran, the structural risk when ab-diversity-select wrote roles.json,
+// and the substitutions otherwise -- never a legend reading "not run".
+function defaultScheme() {
+  if ((DATA.counts || {}).with_tap) return "patches";
+  if (Object.keys(DATA.roles || {}).length) return "risk";
+  return "muts";
+}
 const CALL = () => ((DATA && DATA.mutations) || {}).paratope_call || 0.734;
 const PARA = ["#ede4fb", "#cdb6f3", "#a27ce6", "#6d3fd0"];   // Paragraph score
 const FLEX = ["#fde7d0", "#f7bd84", "#ec8a3c", "#c4570f"];    // ITsFlexible score
@@ -498,6 +516,9 @@ function schemeMap() {
     for (const m of mutationsOf(AB.name)) {
       out[m.chain + ":" + m.imgt] = m.region.indexOf("CDR") === 0 ? MUT_CDR : MUT_FR;
     }
+  } else if (SCHEME === "risk") {
+    const roles = rolesOf(AB.name) || {};
+    for (const key of Object.keys(roles)) out[key] = roles[key].color;
   }
   return out;
 }
@@ -590,6 +611,18 @@ function schemeLegend() {
     return loops.map((l) => "<span>" + sw(ramp(FLEX, l.p)) + l.c + l.start + "–"
       + l.end + " loop, ITsFlexible score " + l.p.toFixed(3)
       + " (0 rigid → 1 flexible)</span>");
+  }
+  if (SCHEME === "risk") {
+    const roles = rolesOf(AB.name);
+    if (!roles) return ["<span>Structural roles: not run. "
+      + "ab-diversity-select writes the roles.json this reads.</span>"];
+    const seen = {};
+    for (const key of Object.keys(roles)) {
+      seen[roles[key].category] = (seen[roles[key].category] || 0) + 1;
+    }
+    const order = ["risky_interface", "risky_cdr", "risky_away", "other"];
+    return order.filter((c) => seen[c]).map((c) =>
+      "<span>" + sw(RISK[c][0]) + seen[c] + " " + RISK[c][1] + "</span>");
   }
   if (SCHEME === "muts") {
     const n = mutationsOf(AB.name).length;
@@ -1378,7 +1411,7 @@ function start() {
   }
   // One view needs no tabs: the panel is that view.
   document.querySelector(".tabs").hidden = views.length < 2;
-  if (view.color_by) SCHEME = view.color_by;
+  SCHEME = view.color_by || defaultScheme();
   if (view.title) el("title").textContent = view.title;
   if (view.subset) {
     el("title").textContent = DATA.counts.candidates + " candidates (selected, with the parental)";
