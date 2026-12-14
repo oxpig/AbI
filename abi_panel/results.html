@@ -480,9 +480,25 @@ const rolesOf = (name) => ((DATA.roles || {})[name]) || null;
 // Open on the first colouring that has something to show. TAP patches when
 // TAP ran, the structural risk when ab-diversity-select wrote roles.json,
 // and the substitutions otherwise -- never a legend reading "not run".
+// Whether this run carries what a colouring needs. `muts` always does:
+// a run with no substitutions draws the structure plain, which is true.
+function schemeHasData(id) {
+  const structures = DATA.structures || [];
+  const any = (pick) => structures.some((s) => {
+    const v = pick(s.payload || {});
+    return v && (v.length || Object.keys(v).length);
+  });
+  if (id === "patches") return !!(DATA.counts || {}).with_tap && any((p) => p.residues);
+  if (id === "paratope") return any((p) => p.paratope);
+  if (id === "flex") return any((p) => p.flex);
+  if (id === "risk") return Object.keys(DATA.roles || {}).length > 0;
+  return true;
+}
+
 function defaultScheme() {
-  if ((DATA.counts || {}).with_tap) return "patches";
-  if (Object.keys(DATA.roles || {}).length) return "risk";
+  for (const id of ["patches", "risk", "paratope", "flex", "muts"]) {
+    if (schemeHasData(id)) return id;
+  }
   return "muts";
 }
 const CALL = () => ((DATA && DATA.mutations) || {}).paratope_call || 0.734;
@@ -869,9 +885,16 @@ function bootStructure() {
     + l.label + "</button>").join("")
     + '<button class="mode" type="button" id="surfbtn" aria-pressed="true">Surface</button>';
 
+  // A colouring with nothing behind it paints a grey structure and tells
+  // the user nothing, so it is not offered. Which ones the run is missing
+  // is said once, after the buttons, rather than as four dead buttons.
+  const have = SCHEMES.filter((x) => schemeHasData(x.id));
+  const missing = SCHEMES.filter((x) => !schemeHasData(x.id));
   el("schemes").innerHTML = '<span class="muted" style="font-size:12px">Colour by</span>'
-    + SCHEMES.map((x) => '<button class="mode" type="button" data-scheme="' + x.id
-      + '" aria-pressed="' + (x.id === SCHEME) + '">' + x.label + "</button>").join("");
+    + have.map((x) => '<button class="mode" type="button" data-scheme="' + x.id
+      + '" aria-pressed="' + (x.id === SCHEME) + '">' + x.label + "</button>").join("")
+    + (missing.length ? '<span class="muted" style="font-size:12px">· not run: '
+       + missing.map((x) => x.label).join(", ") + "</span>" : "");
   el("schemes").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-scheme]");
     if (button) setScheme(button.dataset.scheme);
