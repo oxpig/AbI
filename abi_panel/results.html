@@ -721,18 +721,43 @@ function pick(chain, position) {
   }
 }
 
+// Every draw gets a number. `addSurface` resolves later, and a draw that
+// started while an earlier one was still adding surfaces used to leave the
+// earlier ones half-attached: the view looked right at first and went
+// transparent after a few clicks. A surface that belongs to a superseded
+// draw is thrown away instead of rendered.
+let DRAW = 0;
+
 function draw() {
   buildSeq();
   buildLegend();
   if (!viewer || !AB || !AB.payload.pdb) return;
+  const token = ++DRAW;
+  const surfaces = [];
+  const addSurface = (style, sel) => {
+    const made = viewer.addSurface($3Dmol.SurfaceType.VDW, style, sel);
+    surfaces.push(made);
+    const settle = (id) => {
+      if (token === DRAW) { viewer.render(); return; }
+      // A later draw has taken over. This surface was attached after that
+      // draw cleared the view, so it has to come off by hand.
+      try { viewer.removeSurface(id); viewer.render(); } catch (error) { /* gone */ }
+    };
+    if (made && typeof made.then === "function") made.then(settle, () => {});
+    else settle(made);
+    return made;
+  };
   viewer.removeAllSurfaces();
   viewer.removeAllLabels();
-  const map = colorMap(), by = {}, claimed = [];
+  // `claimed` is per chain. Held flat, a residue coloured on H also cut the
+  // ground surface out of L at the same number, and a run with a large
+  // paratope then lost most of its surface and looked washed out.
+  const map = colorMap(), by = {}, claimed = {};
   for (const key of Object.keys(map)) {
     const [chain, position] = key.split(":"), colour = map[key];
     by[colour] = by[colour] || {};
     by[colour][chain] = (by[colour][chain] || []).concat([parseInt(position, 10)]);
-    claimed.push(parseInt(position, 10));
+    claimed[chain] = (claimed[chain] || []).concat([parseInt(position, 10)]);
   }
   const translucent = surface && layerOn("cdr");
   for (const ch of AB.chains) {
@@ -752,14 +777,15 @@ function draw() {
     // The ground surface covers only what no layer claimed, so a coloured
     // patch is never drawn underneath an opaque grey shell.
     for (const ch of AB.chains) {
-      viewer.addSurface($3Dmol.SurfaceType.VDW,
-        { opacity: translucent ? 0.55 : 0.9, color: groundOf(ch) },
-        claimed.length ? { chain: ch, not: { resi: claimed } } : { chain: ch });
+      addSurface(
+        { opacity: translucent ? 0.75 : 0.9, color: groundOf(ch) },
+        (claimed[ch] || []).length
+          ? { chain: ch, not: { resi: claimed[ch] } } : { chain: ch });
     }
     for (const colour of Object.keys(by)) {
       for (const ch of Object.keys(by[colour])) {
-        viewer.addSurface($3Dmol.SurfaceType.VDW,
-          { opacity: translucent ? 0.72 : 1.0, color: colour },
+        addSurface(
+          { opacity: translucent ? 0.9 : 1.0, color: colour },
           { chain: ch, resi: by[colour][ch] });
       }
     }
@@ -778,7 +804,7 @@ function draw() {
     const own = map[picked.c + ":" + picked.i] || groundOf(picked.c);
     viewer.addStyle(sel, { stick: { color: own, radius: 0.32 } });
     if (surface) {
-      viewer.addSurface($3Dmol.SurfaceType.VDW, { opacity: 1.0, color: own }, sel);
+      addSurface({ opacity: 1.0, color: own }, sel);
     }
     viewer.addResLabels(sel, { fontSize: 11, fontColor: "white",
                                backgroundColor: "black", backgroundOpacity: 0.8 });
