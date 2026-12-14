@@ -305,10 +305,13 @@ def main() -> int:
               built["thresholds"] == abi_report_patches.thresholds())
         if built["structures"]:
             inlined = [s for s in built["structures"] if s["payload"].get("pdb")]
+            # `residues` are TAP's patch scores. A run that folded its
+            # candidates and never ran TAP has none, and still draws.
             check("a structure that is sent carries its name, residues and "
                   "sequence; one that is not sends nothing but its name",
                   all(s["name"] for s in built["structures"])
-                  and all(s["payload"]["residues"] and s["payload"]["seq"]
+                  and all((s["payload"]["residues"] or s.get("tap") is False)
+                          and s["payload"]["seq"]
                           for s in inlined)
                   and all(not s["payload"]["seq"]
                           for s in built["structures"]
