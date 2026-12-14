@@ -786,10 +786,14 @@ function selectStructure(index) {
   // The name sits above the view at all times. A structure with no label is a
   // picture of an antibody, which is not the same as evidence about one.
   el("sname").innerHTML = AB.name + " <span>" + AB.chains.join(" + ")
-    + " chains · " + AB.counts.residues + " residues · ABodyBuilder2 "
-    + "model, annotated by TAP"
+    + " chains · " + AB.counts.residues + " residues · ABodyBuilder2 model"
+    + (AB.tap === false ? "" : ", annotated by TAP")
     + (AB.in_table ? "" : " · not in this results table") + "</span>";
-  el("vicinity").innerHTML = "<b>" + AB.counts.scored + " of "
+  el("vicinity").innerHTML = AB.tap === false
+    ? "TAP has not run on this candidate, so no residue carries a patch "
+      + "score. The sequence, the CDRs and the run's own colourings are "
+      + "drawn from the model itself. Click any letter to see that residue."
+    : "<b>" + AB.counts.scored + " of "
     + AB.counts.residues + "</b> residues are scored at all ("
     + AB.counts.positive + " positive, " + AB.counts.negative + " negative, "
     + AB.counts.cdr + " marked CDR). Grey means not scored, not zero — TAP "

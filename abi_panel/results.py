@@ -344,7 +344,10 @@ def _from_pdbs(variants: list, max_structures: int) -> list:
         out.append({
             "name": variant.name,
             "chains": sorted({r["c"] for r in seq}),
-            "counts": {"scored": 0, "cdr": sum(1 for r in seq if r["cdr"])},
+            "counts": {"residues": len(seq), "scored": 0, "positive": 0,
+                       "negative": 0,
+                       "cdr": sum(1 for r in seq if r["cdr"])},
+            "tap": False,
             "in_table": True,
             "payload": {"pdb": text, "residues": [],
                         "cdr": [{"c": r["c"], "i": r["i"]} for r in seq if r["cdr"]],
@@ -379,6 +382,44 @@ def structures(rows: list, tap: dict | None,
     return out
 
 
+def _structures_only(run_dir) -> list:
+    """A run that folded an antibody and wrote no table at all.
+
+    A single `predict_structure` call leaves a PDB and some JSON, no results
+    CSV. The user's rule is that anything in 3D is shown in the panel, so a
+    folder like that is still a run: one candidate per PDB, named after the
+    file, with the sequences read back out of the model. There are no
+    metrics, and the page says so wherever a metric would go.
+    """
+    paths = sorted(p for p in Path(run_dir).rglob("*.pdb")
+                   if p.is_file())[:MAX_STRUCTURES * 4]
+    if not paths:
+        return []
+    variants = []
+    for path in paths:
+        chains: dict[str, list[str]] = {}
+        for (chain, _pos, _icode), aa in (
+                structure_module.imgt_sequence(path) or {}).items():
+            chains.setdefault(chain, []).append(aa)
+        if not chains:
+            continue
+        variants.append(run_module.Variant(
+            name=path.stem,
+            vh="".join(chains.get("H", [])) or None,
+            vl="".join(chains.get("L", [])) or None,
+            metrics={},
+            pdb_path=path))
+    if not variants:
+        return []
+    return [run_module.Run(
+        results_csv=Path(run_dir) / "structures.pdb",
+        root=Path(run_dir),
+        variants=variants,
+        structure_dir=paths[0].parent,
+        warnings=["This run wrote no results table, so the panel is showing "
+                  "the structures it folded and nothing else."])]
+
+
 def build(run_dir, table: str | None = None,
           max_structures: int = MAX_STRUCTURES,
           structure_bytes: int = MAX_STRUCTURE_BYTES) -> dict:
@@ -391,10 +432,12 @@ def build(run_dir, table: str | None = None,
     run_dir = resolve_run_dir(run_dir)
     found = run_module.discover(run_dir)
     if not found:
+        found = _structures_only(run_dir)
+    if not found:
         raise NotAllowed(
-            f"no results table under {run_dir}. A table is a CSV with a "
-            "`name` column and VH or VL; this directory has none, so there "
-            "is nothing to compare.")
+            f"nothing to show under {run_dir}. The panel needs either a "
+            "results table -- a CSV with a `name` column and VH or VL -- or "
+            "at least one PDB; this directory has neither.")
     if table:
         chosen = next((r for r in found if table in r.label), found[0])
     else:

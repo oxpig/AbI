@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "abi": {
+      "command": "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+      "args": [
+        "-T",
+        "-o", "BatchMode=yes",
+        "-p", "22",
+        "-i", "C:\\Users\\ziv\\.ssh\\id_ed25519",
+        "ziv@pegasus.stats.ox.ac.uk",
+        "cd /scratch/fast/ziv/ABagent && exec .venv/bin/python abi_mcp.py"
+      ]
+    }
+  }
+}
