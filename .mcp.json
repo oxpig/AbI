@@ -2,7 +2,7 @@
   "mcpServers": {
     "abi": {
       "command": "sh",
-      "args": ["${CLAUDE_PLUGIN_ROOT:-.}/abi_mcp_launch.sh"]
+      "args": ["./abi_mcp_launch.sh"]
     }
   }
 }
