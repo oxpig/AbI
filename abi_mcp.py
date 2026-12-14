@@ -339,6 +339,21 @@ def _show_results(server, arguments: dict) -> dict:
     run_uri = server.fill_slot(page)
     server.remember(run_uri, arguments)
 
+    # The same page, on disk. A host that draws the panel needs none of
+    # this; one that never reads the resource -- measured, see
+    # `abi_panel/HOST_FINDINGS.md` -- leaves the caller with a page nobody
+    # can see, and this file is how it still reaches the screen: sent with
+    # `display="render"`, it opens beside the conversation. One file per
+    # run, overwritten, so a session does not litter the run directory.
+    page_file = None
+    try:
+        written = Path(str(full["run"])) / "panel.html"
+        written.write_text(page, encoding="utf-8")
+        page_file = str(written)
+    except Exception as error:                 # noqa: BLE001 - not fatal
+        print(f"abi_mcp: could not write the panel page: {error!r}",
+              file=sys.stderr)
+
     table = json.dumps(payload, separators=(",", ":"), default=str)
     # Counted from the page's copy: that is what the panel shows.
     summary = panel_results.summary(full)
@@ -363,6 +378,8 @@ def _show_results(server, arguments: dict) -> dict:
             "summary": summary,
             "panel_shows": full["view"],
             "flagged": panel_results.flagged(full),
+            # Send this with `display="render"` to put the run on screen.
+            "page_file": page_file,
         },
         "content": [
             {"type": "text", "text": json.dumps(
