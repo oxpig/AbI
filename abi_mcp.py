@@ -465,8 +465,12 @@ PANEL_TOOLS = {
                                "'v26_C' or 'v26_C:H:112' (chain, IMGT).")},
                        "color_by": {
                            "type": "string",
-                           "enum": ["patches", "paratope", "flex", "muts"],
-                           "description": "How the structure is coloured."},
+                           "enum": ["patches", "paratope", "flex", "muts",
+                                    "risk"],
+                           "description": (
+                               "How the structure is coloured. risk needs the "
+                               "run's roles.json, written by "
+                               "ab-diversity-select.")},
                        "display": {
                            "type": "string", "enum": ["auto", "inline", "fullscreen"],
                            "description": (
