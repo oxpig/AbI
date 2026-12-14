@@ -123,14 +123,8 @@ has to be in it; none of it needs a paragraph.
 - **One line per step** — the step, and the tool it calls, with any
   **non-trivial parameter** in the same line (see *Surface Non-Trivial Tool
   Parameters* below). Three or four steps, not every call you will make.
-- **Name the model in brackets, every time you name a step** — in the plan,
-  in the task list the app pins under your message, and in the sentence you
-  write before the call: *Structure prediction (ABodyBuilder2)*, *Humanize the
-  pair (Humatch)*, *Paratope (Paragraph)*, *Developability (TAP)*, *Loop
-  flexibility (ITsFlexible)*, *Humanness (Humatch)*, *Framework diversity
-  (LICHEN)*, *Inverse folding (AntiFold)*, *OAS search (KA-Search)*. "Predict
-  the structure" does not say what produced the number; the user is reading
-  to know which method they are about to stand behind.
+- **A step that runs a tool names it in brackets** — *Validation (ANARCI)*,
+  *Structure prediction (ABodyBuilder2)*.
 - **One line of outputs** — what the user ends up with, and roughly how long
   it takes if it is more than a few minutes.
 - **One line of open questions**, only if something is genuinely ambiguous —
