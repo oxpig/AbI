@@ -42,6 +42,187 @@ def _set_env_dir(path):
     VENV = Path(path).expanduser().resolve()
     VENV_PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
+# ---------------------------------------------------------------------------
+# Locations: where the environment and the downloads go
+# ---------------------------------------------------------------------------
+#
+# Both are asked once, on the first install, and recorded in config.json
+# ("env_dirs", per install, and "cache_root"). Every later run -- a re-run, a plugin update --
+# reuses them without asking, because asking again would invite a second
+# multi-GB environment nobody needs.
+
+INSTALL_KEY = "default"            # set in main(), see install_key()
+ENV_GB = {"cpu": 4, "gpu": 7}      # what a built environment takes
+CACHE_GB = 1.5                     # model weights; the OAS database is extra
+OAS_GB = {"none": 0, "tiny": 0.3, "small": 2.8, "full": 63}
+
+
+def read_config() -> dict:
+    """config.json as a dict; {} when it is missing or unreadable."""
+    import abi_config
+    try:
+        return abi_config.load_config()
+    except Exception:
+        return {}
+
+
+def default_cache_root() -> Path:
+    # Not $XDG_CACHE_HOME: on a cluster it often points at node-local
+    # scratch, which a compute node cannot see.
+    return Path.home() / ".cache" / "abi"
+
+
+def free_gb(path: Path):
+    """Free space on the filesystem that would hold `path`, in GB.
+
+    It reports the filesystem, not a per-user quota: on a cluster home
+    directory the quota is usually the tighter limit, so say so where this
+    number is shown.
+    """
+    probe = Path(path).expanduser()
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        return round(shutil.disk_usage(probe).free / 1e9, 1)
+    except OSError:
+        return None
+
+
+def scratch_suggestions() -> list:
+    """Large shared storage the site advertises, if any."""
+    seen = []
+    for var in ("SCRATCH", "WORK", "PROJECT", "DATA"):
+        value = os.environ.get(var)
+        if value and Path(value).is_dir() and value not in seen:
+            seen.append(value)
+    return seen
+
+
+def install_key(args) -> str:
+    """Which install a recorded environment belongs to.
+
+    The plugin and a clone are separate installs that can live side by side,
+    and must not adopt each other's environment: the plugin passes
+    --default-env-dir, a clone does not and is keyed by its own folder.
+    """
+    return "plugin" if args.default_env_dir else str(HOME)
+
+
+def recorded_env(config, args):
+    return (config.get("env_dirs") or {}).get(install_key(args))
+
+
+def resolve_locations(args) -> dict:
+    """Decide where the environment and the cache go, and whether to ask.
+
+    Precedence for each: what this run was told (--env-dir, --cache-dir,
+    $ABI_VENV, $ABI_CACHE), then what an earlier run recorded, then the
+    default. Only a first install, with nothing chosen and nothing built,
+    is asked.
+    """
+    config = read_config()
+
+    if args.env_dir or os.environ.get("ABI_VENV"):
+        env, env_from = Path(args.env_dir or os.environ["ABI_VENV"]), "given"
+    elif recorded_env(config, args):
+        env, env_from = Path(recorded_env(config, args)), "recorded"
+    else:
+        env = Path(args.default_env_dir) if args.default_env_dir else HOME / ".venv"
+        env_from = "default"
+    env = env.expanduser().resolve()
+    env_built = (env / "pyvenv.cfg").is_file()
+
+    if args.cache_dir or os.environ.get("ABI_CACHE"):
+        cache, cache_from = Path(args.cache_dir or os.environ["ABI_CACHE"]), "given"
+    elif config.get("cache_root"):
+        cache, cache_from = Path(config["cache_root"]), "recorded"
+    else:
+        cache, cache_from = default_cache_root(), "default"
+    cache = cache.expanduser().resolve()
+
+    previous_env = recorded_env(config, args)
+    previous_cache = config.get("cache_root")
+    return {
+        "env": {
+            "path": str(env), "from": env_from, "built": env_built,
+            "ask": env_from == "default" and not env_built,
+            "previous": previous_env if previous_env and
+                        Path(previous_env).expanduser().resolve() != env else None,
+        },
+        "cache": {
+            "path": str(cache), "from": cache_from,
+            "ask": cache_from == "default",
+            "previous": previous_cache if previous_cache and
+                        Path(previous_cache).expanduser().resolve() != cache else None,
+        },
+    }
+
+
+def plan(args, found) -> dict:
+    """What setup would do with the locations, for /abi:setup to show."""
+    where = resolve_locations(args)
+    extra = choose_extra(found, args.extra)
+    env_need = ENV_GB[extra]
+    cache_need = CACHE_GB + OAS_GB[args.oas_tier]
+    where["env"].update(needs_gb=env_need, free_gb=free_gb(where["env"]["path"]))
+    where["cache"].update(needs_gb=cache_need,
+                          free_gb=free_gb(where["cache"]["path"]))
+    for key in ("env", "cache"):
+        item = where[key]
+        item["enough_space"] = (item["free_gb"] is None
+                                or item["free_gb"] >= item["needs_gb"] * 1.2)
+    where["extra"] = extra
+    where["suggestions"] = scratch_suggestions()
+    where["note"] = ("free_gb is the filesystem's free space; a home "
+                     "directory on a cluster usually has a smaller quota. "
+                     "On a cluster both places must be visible from the "
+                     "compute nodes.")
+    return where
+
+
+def ask_in_terminal(where):
+    """Run from a terminal: ask, offering the default. Otherwise do nothing."""
+    if not sys.stdin.isatty():
+        return
+    labels = {"env": "install its software", "cache": "keep the AI models it downloads"}
+    for key in ("env", "cache"):
+        item = where[key]
+        if not item["ask"]:
+            continue
+        free = item.get("free_gb")
+        space = f", {free} GB free there" if free is not None else ""
+        say(f"Where should AbI {labels[key]} (about {item['needs_gb']} GB{space})?")
+        if free is not None and free < item["needs_gb"] * 1.2:
+            say("  That is not enough room: type a place with more space.")
+        answer = input(f"  [{item['path']}] ").strip()
+        if answer:
+            item["path"] = str(Path(answer).expanduser().resolve())
+            item["from"] = "given"
+
+
+def move_cache(old: Path, new: Path):
+    """Move what an earlier cache holds into the newly chosen one.
+
+    The package locations link into the cache, so after a move those links
+    point at nothing; `abi_weights relink` (or the next tool call) points
+    them at the new copy.
+    """
+    if not old.is_dir() or old.resolve() == new.resolve():
+        return
+    new.mkdir(parents=True, exist_ok=True)
+    moved = []
+    for entry in old.iterdir():
+        if entry.name == "locks":
+            continue
+        target = new / entry.name
+        if target.exists():
+            continue                      # never overwrite the new cache
+        shutil.move(str(entry), str(target))
+        moved.append(entry.name)
+    if moved:
+        say(f"  moved {', '.join(sorted(moved))} from {old} to {new}")
+
+
 def say(message=""):
     print(message, flush=True)
 
@@ -142,19 +323,72 @@ def choose_extra(found, forced=None):
 # Steps
 # ---------------------------------------------------------------------------
 
+def macos_ready() -> bool:
+    """On a Mac, check the two things the install cannot do without.
+
+    freesasa ships no macOS wheel, so it is compiled, which needs Apple's
+    command line tools (they also provide git, which the install uses).
+    openbabel-wheel's and hmmer's macOS wheels need macOS 14 or later. Say so before a
+    long install fails halfway through.
+    """
+    if platform.system() != "Darwin":
+        return True
+    ok = True
+    release = platform.mac_ver()[0] or "0"
+    if int(release.split(".")[0]) < 14:
+        say(f"  AbI needs macOS 14 (Sonoma) or later; this Mac runs {release}.")
+        ok = False
+    tools = subprocess.run(["xcode-select", "-p"], capture_output=True)
+    if tools.returncode != 0:
+        say("  AbI compiles one package, which needs Apple's command line tools.")
+        say("  Install them, then run setup again:")
+        say("      xcode-select --install")
+        ok = False
+    return ok
+
+
 def ensure_uv(found):
     if found["uv"]:
         return True
     head("Installing uv")
     say("  uv is the package manager AbI installs with.")
     done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
-    if done.returncode != 0:
+    uv = installed_uv() if done.returncode == 0 else None
+    if not uv:
         say("  Could not install uv automatically. Install it yourself with:")
         say("    curl -LsSf https://astral.sh/uv/install.sh | sh")
+        if platform.system() == "Darwin":
+            say("  or, with Homebrew:  brew install uv")
         return False
-    found["uv"] = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    found["uv"] = uv
     say(f"  installed: {found['uv']}")
     return True
+
+
+def installed_uv():
+    """Where `pip install --user uv` put the binary.
+
+    Not always ~/.local/bin: on macOS a user install goes to
+    ~/Library/Python/3.X/bin, which is not on PATH either. The uv package
+    knows its own binary, so ask it.
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", "import uv; print(uv.find_uv_bin())"],
+        capture_output=True, text=True)
+    candidates = [done.stdout.strip()] if done.returncode == 0 else []
+    import sysconfig
+    scheme = "osx_framework_user" if sys.platform == "darwin" else f"{os.name}_user"
+    try:
+        scripts = sysconfig.get_path("scripts", scheme)
+    except KeyError:
+        scripts = sysconfig.get_path("scripts", f"{os.name}_user")
+    candidates += [shutil.which("uv"),
+                   os.path.join(scripts, "uv"),
+                   str(Path.home() / ".local/bin/uv")]
+    for path in candidates:
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 
 #   {'Threads', str(n_threads)}   a set
@@ -282,7 +516,18 @@ def sync_environment(found, extra):
     return True
 
 
-def ensure_config():
+def report_previous_env(where):
+    """A new place was chosen: say the old environment is now unused."""
+    old = where["env"].get("previous")
+    if not old or not (Path(old) / "pyvenv.cfg").is_file():
+        return
+    ok, out = capture(["du", "-sh", old], timeout=120)
+    size = out.split()[0] if ok and out else "several GB"
+    say(f"  The environment at {old} ({size}) is no longer used.")
+    say(f"  To free that space:  rm -rf {old}")
+
+
+def ensure_config(chosen_cache=None):
     """Record where the code and the interpreter are, and write env.sh.
 
     Nothing else can work this out reliably. A session started in the user's
@@ -311,10 +556,16 @@ def ensure_config():
                           "variables win over anything here.")
         # $XDG_CACHE_HOME often points at node-local scratch on a cluster,
         # which a compute node cannot see.
-        config.setdefault("cache_root", str(Path.home() / ".cache" / "abi"))
+        if chosen_cache is not None:
+            previous = Path(config.get("cache_root") or default_cache_root())
+            move_cache(previous.expanduser(), chosen_cache)
+            config["cache_root"] = str(chosen_cache)
+        config.setdefault("cache_root", str(default_cache_root()))
         config.setdefault("assets", {})
         config["home"] = str(HOME)          # always refreshed: it can move
         config["python"] = str(VENV_PY)
+        # The choice, so it is not asked again; per install, see install_key.
+        config.setdefault("env_dirs", {})[INSTALL_KEY] = str(VENV)
         path.write_text(json.dumps(config, indent=2) + "\n")
         say(f"  config: {path}")
 
@@ -540,8 +791,16 @@ def main(argv=None):
     parser.add_argument("--extra", choices=["gpu", "cpu"],
                         help="force an environment instead of detecting")
     parser.add_argument("--env-dir",
-                        help="where to build the environment "
-                             "(default: .venv beside this file)")
+                        help="where to build the environment. Asked on the "
+                             "first install, then remembered")
+    parser.add_argument("--default-env-dir", help=argparse.SUPPRESS)
+    parser.add_argument("--cache-dir",
+                        help="where model weights and the OAS database go. "
+                             "Asked on the first install, then remembered; "
+                             "a new place moves what the old one holds")
+    parser.add_argument("--plan", action="store_true",
+                        help="print, as JSON, where setup would build and "
+                             "download and how much space is free, then exit")
     parser.add_argument("--fetch-weights", action="store_true",
                         help="download every model weight now (1.5 GB) "
                              "instead of each on its tool's first use. "
@@ -555,8 +814,23 @@ def main(argv=None):
                              "usable tier, so it is not fetched unless "
                              "asked for (default: none)")
     args = parser.parse_args(argv)
-    if args.env_dir:
-        _set_env_dir(args.env_dir)
+
+    if args.plan:
+        where = resolve_locations(args)
+        _set_env_dir(where["env"]["path"])
+        print(json.dumps(plan(args, detect()), indent=2))
+        return 0
+
+    global INSTALL_KEY
+    INSTALL_KEY = install_key(args)
+    where = resolve_locations(args)
+    if not args.check and not args.patch_only and sys.stdin.isatty():
+        where = plan(args, detect())          # adds the sizes the question shows
+        ask_in_terminal(where)
+    _set_env_dir(where["env"]["path"])
+    chosen_cache = (Path(where["cache"]["path"])
+                    if where["cache"]["from"] == "given"
+                    and not os.environ.get("ABI_CACHE") else None)
 
     say("AbI setup")
     say("=" * len("AbI setup"))
@@ -612,13 +886,20 @@ def main(argv=None):
             say("      python3 abi_setup.py --patch-only")
         return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
 
+    if not macos_ready():
+        return 1
     if not ensure_uv(found):
         return 1
     if not sync_environment(found, extra):
         return 1
 
     head("Configuration")
-    ensure_config()
+    ensure_config(chosen_cache)
+    # Point each package at the weights already in the cache: they moved with
+    # the cache, or this is a new environment for a cache that has them.
+    # Offline and instant; downloads nothing.
+    capture([str(VENV_PY), "-m", "abi_weights", "relink"], timeout=300)
+    report_previous_env(where)
 
     fetch_assets(args.oas_tier, args.fetch_weights)
     smoke = smoke_test(full=args.fetch_weights)
