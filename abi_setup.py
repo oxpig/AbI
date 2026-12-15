@@ -142,19 +142,72 @@ def choose_extra(found, forced=None):
 # Steps
 # ---------------------------------------------------------------------------
 
+def macos_ready() -> bool:
+    """On a Mac, check the two things the install cannot do without.
+
+    freesasa ships no macOS wheel, so it is compiled, which needs Apple's
+    command line tools (they also provide git, which the install uses).
+    openbabel-wheel's and hmmer's macOS wheels need macOS 14 or later. Say so before a
+    long install fails halfway through.
+    """
+    if platform.system() != "Darwin":
+        return True
+    ok = True
+    release = platform.mac_ver()[0] or "0"
+    if int(release.split(".")[0]) < 14:
+        say(f"  AbI needs macOS 14 (Sonoma) or later; this Mac runs {release}.")
+        ok = False
+    tools = subprocess.run(["xcode-select", "-p"], capture_output=True)
+    if tools.returncode != 0:
+        say("  AbI compiles one package, which needs Apple's command line tools.")
+        say("  Install them, then run setup again:")
+        say("      xcode-select --install")
+        ok = False
+    return ok
+
+
 def ensure_uv(found):
     if found["uv"]:
         return True
     head("Installing uv")
     say("  uv is the package manager AbI installs with.")
     done = run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "uv"])
-    if done.returncode != 0:
+    uv = installed_uv() if done.returncode == 0 else None
+    if not uv:
         say("  Could not install uv automatically. Install it yourself with:")
         say("    curl -LsSf https://astral.sh/uv/install.sh | sh")
+        if platform.system() == "Darwin":
+            say("  or, with Homebrew:  brew install uv")
         return False
-    found["uv"] = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    found["uv"] = uv
     say(f"  installed: {found['uv']}")
     return True
+
+
+def installed_uv():
+    """Where `pip install --user uv` put the binary.
+
+    Not always ~/.local/bin: on macOS a user install goes to
+    ~/Library/Python/3.X/bin, which is not on PATH either. The uv package
+    knows its own binary, so ask it.
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", "import uv; print(uv.find_uv_bin())"],
+        capture_output=True, text=True)
+    candidates = [done.stdout.strip()] if done.returncode == 0 else []
+    import sysconfig
+    scheme = "osx_framework_user" if sys.platform == "darwin" else f"{os.name}_user"
+    try:
+        scripts = sysconfig.get_path("scripts", scheme)
+    except KeyError:
+        scripts = sysconfig.get_path("scripts", f"{os.name}_user")
+    candidates += [shutil.which("uv"),
+                   os.path.join(scripts, "uv"),
+                   str(Path.home() / ".local/bin/uv")]
+    for path in candidates:
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 
 #   {'Threads', str(n_threads)}   a set
@@ -612,6 +665,8 @@ def main(argv=None):
             say("      python3 abi_setup.py --patch-only")
         return 0 if smoke and all(ok for ok, _ in smoke.values()) else 1
 
+    if not macos_ready():
+        return 1
     if not ensure_uv(found):
         return 1
     if not sync_environment(found, extra):

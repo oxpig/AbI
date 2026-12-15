@@ -1,6 +1,6 @@
 [project]
 name = "abi"
-version = "0.8.35"
+version = "0.8.40"
 description = "AbI - OPIG antibody engineering assistant"
 license = "BSD-3-Clause"
 authors = [{ name = "Oxford Protein Informatics Group" }]
@@ -92,9 +92,12 @@ gpu = [
     "tensorflow[and-cuda]==2.20.0",
     "torch_scatter==2.1.2",
 ]
+# tensorflow-cpu has no macOS wheels; on a Mac the plain tensorflow wheel is
+# the CPU build. Both are 2.20.0, so Linux and macOS run the same TensorFlow.
 cpu = [
     "torch==2.7.1",
-    "tensorflow-cpu==2.20.0",
+    "tensorflow-cpu==2.20.0; sys_platform != 'darwin'",
+    "tensorflow==2.20.0; sys_platform == 'darwin'",
     "torch_scatter==2.1.2",
 ]
 
@@ -179,6 +182,15 @@ url = "https://data.pyg.org/whl/torch-2.7.1+cpu.html"
 format = "flat"
 explicit = true
 
+# PyG built no macOS wheels for torch 2.7.1. torch_scatter 2.1.2 built for
+# 2.7.0 loads against 2.7.1 (same minor, same C++ ABI), and it is a
+# universal2 wheel, so a Mac needs no compiler for it.
+[[tool.uv.index]]
+name = "pyg-cpu-macos"
+url = "https://data.pyg.org/whl/torch-2.7.0+cpu.html"
+format = "flat"
+explicit = true
+
 [tool.uv.sources]
 torch = [
     { index = "pytorch-cu126", extra = "gpu" },
@@ -186,7 +198,8 @@ torch = [
 ]
 torch_scatter = [
     { index = "pyg-cu126", extra = "gpu" },
-    { index = "pyg-cpu", extra = "cpu" },
+    { index = "pyg-cpu", extra = "cpu", marker = "sys_platform != 'darwin'" },
+    { index = "pyg-cpu-macos", extra = "cpu", marker = "sys_platform == 'darwin'" },
 ]
 
 # Humatch declares tensorflow (the full GPU build, 621 MB) and ipykernel, but
@@ -204,5 +217,8 @@ requires-dist = [
     "matplotlib",
     "pyyaml>=6.0.2",
     "biopython>=1.84",
+    # Keep Humatch's exact pin: hmmer 3.4.0.2's hmmscan writes output that
+    # ANARCI cannot parse, so numbering fails outright. 3.4.0.0's macOS
+    # wheels need macOS 14, which openbabel-wheel needs anyway.
     "hmmer==3.4.0.0",
 ]

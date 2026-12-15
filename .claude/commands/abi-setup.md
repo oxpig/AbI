@@ -16,7 +16,7 @@ case "$ABI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABI_ROOT="$(git rev-parse --show-tople
 case "$ABI_DATA" in *CLAUDE_PLUGIN_DATA*) ABI_DATA="";; esac
 [ -f "$ABI_ROOT/abi_setup.py" ] || ABI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null | sort -V | tail -1)
 [ -n "$ABI_ROOT" ] && [ -f "$ABI_ROOT/abi_setup.py" ] || { echo "AbI: cannot find the code. Reinstall with /plugin install abi@oxpig."; exit 1; }
-cd "$ABI_ROOT" && python3 abi_setup.py ${ABI_DATA:+--env-dir "$ABI_DATA/venv"} $ARGUMENTS
+cd "$ABI_ROOT" && python3 abi_setup.py ${ABI_DATA:+--env-dir} ${ABI_DATA:+"$ABI_DATA/venv"} $ARGUMENTS
 ```
 
 That line serves both ways of having AbI, with no edit:
