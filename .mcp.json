@@ -1,11 +1,8 @@
 {
   "mcpServers": {
-    "abipegasus": {
+    "abi": {
       "command": "sh",
-      "args": ["./abi_mcp_launch.sh"],
-      "env": {
-        "ABI_MCP_TRACE": "/scratch/fast/ziv/ABagent/outputs/claude_code/panel_trace.log"
-      }
+      "args": ["./abi_mcp_launch.sh"]
     }
   }
 }

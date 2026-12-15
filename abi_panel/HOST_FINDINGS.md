@@ -161,9 +161,11 @@ is why no `resources/read` ever reached the running server, and why reverting
 the panel's code, the launcher and the whole repository to the day it worked
 changed nothing -- none of them was ever the cause.
 
-Renaming the project's server to `abipegasus` in `.mcp.json` removed the
-collision. The first `show_results` after reconnecting drew the panel, and
-completed in 2 s rather than sitting out the 20 s slot hold.
+Renaming the project's server removed the collision, and the first
+`show_results` after reconnecting drew the panel. The lasting fix is the
+other way round: delete the duplicate from the desktop configuration and
+leave the project's server named `abi`, so a checkout's tool names are the
+same for everyone.
 
 **So: never register a second MCP server under a name the session already
 uses.** If a panel goes blank while the tools still answer, look for a

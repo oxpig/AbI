@@ -290,7 +290,7 @@ def read_pipeline_config(config_path) -> dict:
     Parsed with a regex, never exec'd - it is a file on disk, not code we wrote.
 
     Only the *names* are taken. The recorded BASE is an absolute server path
-    (/scratch/fast/ziv/...) that does not exist on a laptop, so paths are reduced
+    (a cluster scratch path) that does not exist on a laptop, so paths are reduced
     to their final component and resolved against the local run directory. That
     is what lets a report be generated on Windows from a run computed on Pegasus.
     """
