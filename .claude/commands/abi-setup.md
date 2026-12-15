@@ -1,14 +1,15 @@
 ---
 description: Install and verify AbI on this machine
-argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH] [--fetch-weights]"
+argument-hint: "[--check] [--extra gpu|cpu] [--oas-tier none|tiny|small|full] [--env-dir PATH] [--cache-dir PATH] [--fetch-weights]"
 ---
 
 Set up AbI for this user. Do NOT read `abi_reference.md`, `abi_signatures.md` or the phase
 skills — this is an installation task, not an antibody task.
 
-Run the setup engine, which detects the machine, builds the right environment,
-fetches every asset it can, verifies by running real tools, and prints a
-capability matrix:
+Setup runs in two steps: first find out where it would install, then
+install. Each step starts with the same lines, which find the code.
+
+**Step 1 — where it would install.** Run this; it changes nothing and prints JSON:
 
 ```bash
 ABI_ROOT='${CLAUDE_PLUGIN_ROOT}'; ABI_DATA='${CLAUDE_PLUGIN_DATA}'
@@ -16,10 +17,53 @@ case "$ABI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABI_ROOT="$(git rev-parse --show-tople
 case "$ABI_DATA" in *CLAUDE_PLUGIN_DATA*) ABI_DATA="";; esac
 [ -f "$ABI_ROOT/abi_setup.py" ] || ABI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null | sort -V | tail -1)
 [ -n "$ABI_ROOT" ] && [ -f "$ABI_ROOT/abi_setup.py" ] || { echo "AbI: cannot find the code. Reinstall with /plugin install abi@oxpig."; exit 1; }
-cd "$ABI_ROOT" && python3 abi_setup.py ${ABI_DATA:+--env-dir} ${ABI_DATA:+"$ABI_DATA/venv"} $ARGUMENTS
+cd "$ABI_ROOT" && python3 abi_setup.py --plan ${ABI_DATA:+--default-env-dir} ${ABI_DATA:+"$ABI_DATA/venv"} $ARGUMENTS
 ```
 
-That line serves both ways of having AbI, with no edit:
+**Step 2 — ask, only on a first install.** `env.ask` and `cache.ask` say
+whether that place still needs choosing. When both are false (a re-run, or an
+update), skip straight to step 3 without asking: the earlier choice is reused,
+and asking again would invite a second environment nobody needs.
+
+When either is true, ask with the AskUserQuestion tool, one question per
+place that needs choosing, in a single call:
+
+- **The environment** (`env`): "Where should AbI install its software? It
+  needs about {env.needs_gb} GB." Options: the proposed path, labelled as
+  recommended, with its free space in the description (`env.free_gb`); and,
+  when `suggestions` lists shared scratch storage, a path under the first of
+  those. The user can always type their own path through "Other".
+- **The downloads** (`cache`): "Where should AbI keep model weights and
+  downloads? About {cache.needs_gb} GB to start." Same options, from `cache`.
+
+When `enough_space` is false for a place, do not offer it as recommended: say
+it has only {free_gb} GB free and recommend a suggestion instead, or ask the
+user for a place with more room. Mention, in one short sentence, that a
+cluster home directory often has a quota smaller than the free space shown,
+and that on a cluster both places must be visible from the compute nodes.
+Explain both in plain words: the first is AbI's software, the second is the
+AI models it downloads.
+
+**Step 3 — install.** Run the same lines with the answers. Pass `--env-dir`
+only when the user chose a place other than the proposed one, and
+`--cache-dir` likewise; leave both out to accept the proposals:
+
+```bash
+ABI_ROOT='${CLAUDE_PLUGIN_ROOT}'; ABI_DATA='${CLAUDE_PLUGIN_DATA}'
+case "$ABI_ROOT" in *CLAUDE_PLUGIN_ROOT*) ABI_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)";; esac
+case "$ABI_DATA" in *CLAUDE_PLUGIN_DATA*) ABI_DATA="";; esac
+[ -f "$ABI_ROOT/abi_setup.py" ] || ABI_ROOT=$(ls -d "$HOME"/.claude/plugins/cache/*/abi/*/ 2>/dev/null | sort -V | tail -1)
+[ -n "$ABI_ROOT" ] && [ -f "$ABI_ROOT/abi_setup.py" ] || { echo "AbI: cannot find the code. Reinstall with /plugin install abi@oxpig."; exit 1; }
+cd "$ABI_ROOT" && python3 abi_setup.py ${ABI_DATA:+--default-env-dir} ${ABI_DATA:+"$ABI_DATA/venv"} $ARGUMENTS   # add --env-dir PATH / --cache-dir PATH from step 2
+```
+
+Both choices are recorded, so later runs reuse them. To move either one later,
+run `/abi:setup --env-dir PATH` or `/abi:setup --cache-dir PATH`. Moving the
+downloads moves what is already there. Moving the environment builds a new one
+and prints the old one's path and size; offer to delete it, and delete it only
+if the user says yes.
+
+Those lines serve both ways of having AbI, with no edit:
 
 - **Cloned repository** — `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` are
   not set, so it falls back to the git root and builds `.venv` there.
