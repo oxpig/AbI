@@ -48,7 +48,12 @@ const make = (id) => ({
   id, innerHTML: "", textContent: "", hidden: false,
   dataset: {}, style: { setProperty() {}, height: "" },
   scrollWidth: 800, scrollHeight: 600,
-  addEventListener() {}, removeEventListener() {},
+  // Clicks matter for the one control the user presses, so a node keeps
+  // its click handlers and `click()` runs them.
+  handlers: {},
+  addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); },
+  removeEventListener() {},
+  click() { for (const fn of this.handlers.click || []) fn({ target: this }); },
   querySelectorAll: () => [], querySelector: () => null,
   closest: () => null, getAttribute: () => null, setAttribute() {},
 });
@@ -62,7 +67,8 @@ const tabs = ["compare", "developability", "structure", "mutations", "files"].ma
 
 globalThis.document = {
   getElementById: node_for,
-  querySelector: (sel) => (sel === ".tabs" ? node_for("tabs") : null),
+  querySelector: (sel) => (sel === ".tabs" ? node_for("tabs")
+    : sel === ".card:not([hidden]) .status" ? node_for("status") : null),
   querySelectorAll: (sel) => (sel === ".tab" ? tabs : []),
   documentElement: { dataset: {}, style: { setProperty() {} } },
   addEventListener() {},
@@ -86,6 +92,15 @@ globalThis.deliver = (message) => {
 };
 globalThis.sent = sent;
 globalThis.panelNodes = nodes;
+// node defines `navigator` as a getter, so it cannot be assigned later.
+globalThis.copiedText = "";
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { clipboard: { writeText: (t) => {
+    if (globalThis.clipboardRefuses) return Promise.reject(new Error("denied"));
+    globalThis.copiedText = t; return Promise.resolve();
+  } } },
+});
 """
 
 CHECKS = r"""
@@ -131,6 +146,16 @@ if (firstSub) {
   openOnStructure(firstSub);
   out.sname_after_open = (panelNodes["sname"] || {}).innerHTML || "";
 }
+// A residue clicked in the 3D view is a selection like a table row. The
+// structure tab had no status line at all, so that click gave the user
+// nothing to press -- the one place she looked first.
+const firstRes = (typeof SEQ !== "undefined" ? SEQ : [])[0];
+if (firstRes) {
+  show("structure");
+  pick(firstRes.c, firstRes.i);
+  out.structure_pick = (panelNodes["status"] || {}).innerHTML || "";
+  out.structure_pick_text = (panelNodes["asktext"] || {}).textContent || "";
+}
 FILE.sort = 0; FILE.desc = true; FILE.filter = "";
 redrawFiles();
 out.files_sorted = (panelNodes["tab-files"] || {}).innerHTML || "";
@@ -139,6 +164,39 @@ out.csv_head = (DATA.files || []).length
 selectRow(null, "candidate TEST_PICK: CNN_P 1");
 out.context_after_pick = sent.filter((m) => m.method === "ui/update-model-context")
                              .map((m) => m.params.content[0].text);
+// A selection has to be actionable in both places the page is seen: in the
+// panel, where it already reached the model, and in the same page opened as
+// a file, where the button is the only way back. The button is the same one;
+// what it does on a click is what differs, so both clicks are made here.
+out.ask_button = (panelNodes["status"] || {}).innerHTML || "";
+// The button writes no question -- the user writes that. In a panel it
+// hands the selection to the model as context and says so; opened as a
+// file, where there is no conversation to hand it to, it puts the
+// selection on screen for the user to carry over.
+panelNodes["askbtn"].click();
+await tick(); await tick();
+out.ask_after_panel = (panelNodes["asktext"] || {}).textContent || "";
+out.context_after_button = sent.filter((m) => m.method === "ui/update-model-context")
+                               .map((m) => m.params.content[0].text);
+// The press also says so in the conversation, because model context alone
+// is invisible and a button that shows nothing is not believed.
+const posted = sent.find((m) => m.method === "ui/message");
+// This host rejects a bare object here: content is an array.
+out.chat_shape_ok = sent.filter((m) => m.method === "ui/message")
+                        .every((m) => Array.isArray(m.params.content));
+out.chat_after_button = sent.filter((m) => m.method === "ui/message")
+                            .map((m) => m.params.content[0].text);
+if (posted) deliver({ jsonrpc: "2.0", id: posted.id, result: {} });
+await tick(); await tick();
+out.ask_after_sent = (panelNodes["asktext"] || {}).textContent || "";
+initialized = false;
+panelNodes["askbtn"].handlers = {};
+selectRow(null, "candidate TEST_PICK: CNN_P 1");
+panelNodes["askbtn"].click();
+await tick(); await tick();
+out.ask_box_as_file = (panelNodes["askbox"] || {}).value || "";
+out.ask_text_as_file = (panelNodes["asktext"] || {}).textContent || "";
+initialized = true;
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -286,6 +344,42 @@ def main() -> int:
     else:
         check("a run with no CSV says so in the files tab, and nothing throws",
               "no CSV files" in out["files"], out["files"][:160])
+    if out.get("structure_pick") is not None:
+        check("a residue clicked on the structure gives the same button",
+              "Ask" in out["structure_pick"]
+              and "residue" in (out.get("structure_pick_text") or ""),
+              out["structure_pick"][:160])
+    check("a selection gives the user something to press",
+          "Ask" in out["ask_button"], out["ask_button"])
+    check("the button writes no question of its own",
+          "?" not in (out.get("ask_after_panel") or ""),
+          out.get("ask_after_panel") or "")
+    check("in the panel the button hands the selection to the model",
+          any("TEST_PICK" in line for line in out["context_after_button"]),
+          str(out["context_after_button"])[:160])
+    check("once the chat has it, the panel says so",
+          "chat" in (out.get("ask_after_sent") or ""),
+          out.get("ask_after_sent") or "")
+    check("the chat line is sent as an array, which this host requires",
+          out.get("chat_shape_ok") is True)
+    check("the press says in the chat what was selected",
+          any("TEST_PICK" in line for line in out.get("chat_after_button") or []),
+          str(out.get("chat_after_button") or []))
+    check("what it puts in the chat is the selection, not a question",
+          all("?" not in line for line in out.get("chat_after_button") or []),
+          str(out.get("chat_after_button") or []))
+    check("rendered as a file it shows the selection to carry over",
+          "TEST_PICK" in (out.get("ask_box_as_file") or ""),
+          out.get("ask_box_as_file") or "")
+    drawn = ("after_text", "developability", "mutations", "files")
+    template = (Path(abi_mcp.__file__).resolve().parent
+                / "abi_panel" / "results.html").read_text()
+    card = template.split('id="tab-structure"')[1].split("</div>\n<div")[0]
+    check("every tab has somewhere for the button to appear",
+          all('class="status"' in (out.get(k) or "") for k in drawn)
+          and 'class="status"' in card,
+          str([(k, 'class="status"' in (out.get(k) or "")) for k in drawn]
+              + [("structure", 'class="status"' in card)]))
     check("each colouring has its own legend",
           all(out["legend_" + k] for k in ("paratope", "flex", "muts"))
           and "Paragraph" in out["legend_paratope"])

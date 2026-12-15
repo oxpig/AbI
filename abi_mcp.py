@@ -537,6 +537,18 @@ class HoldRead(Exception):
 #: How long a held read waits for a call before it gets the template.
 HOLD_WAIT = 20.0
 
+#: The same wait, once this connection has already served a run's page.
+#: Measured: after a call the host re-reads the tool list and asks for the
+#: slot declared *after* the call, which no call will ever fill. Holding
+#: that for 20 s and then answering with the empty template replaced a drawn
+#: panel with "no run reached it". So once there is a page to fall back on,
+#: the wait is short and the answer is that page.
+#: Measured: the host reads the slot about six seconds before it sends the
+#: call, so a short wait answers with the *previous* run's page and the
+#: panel shows stale data. Long enough for the call to arrive, short enough
+#: that a slot no call will fill still falls back.
+HOLD_WAIT_FILLED = 15.0
+
 
 def _trace(text: str) -> None:
     """One line per message, to ABI_MCP_TRACE when set: the host's order of
@@ -910,8 +922,9 @@ class Server:
             result = getattr(self, attribute)(message.get("params") or {})
         except HoldRead as held:
             import time
+            wait = HOLD_WAIT_FILLED if self.pages else HOLD_WAIT
             self.held.append((message_id, held.args[0],
-                              time.monotonic() + HOLD_WAIT))
+                              time.monotonic() + wait))
             return None
         except ValueError as exc:
             # Raised deliberately for a bad parameter -- an unknown resource
@@ -926,8 +939,29 @@ class Server:
         return {"jsonrpc": "2.0", "id": message_id, "result": result}
 
 
+def _warm_up() -> None:
+    """Import what the first `show_results` needs, before it is asked for.
+
+    Measured on this machine: building a run takes under a second, and
+    importing the module that does it takes 49 -- pandas, off a shared
+    filesystem. The host reads a call's page a few seconds before it sends
+    the call and does not wait a minute, so that import is the difference
+    between a panel and an empty one. It happens once, in the background,
+    while the session is still being set up.
+    """
+    try:
+        from abi_panel import results as _results           # noqa: F401
+        from abi_report import viewer_js
+        viewer_js()
+    except Exception as error:                 # noqa: BLE001 - not fatal
+        print(f"abi_mcp: warm-up skipped: {error!r}", file=sys.stderr,
+              flush=True)
+
+
 def serve(stdin=None, stdout=None, tools=None) -> int:
     server = Server(tools if tools is not None else abi_tools.discover())
+    import threading
+    threading.Thread(target=_warm_up, daemon=True).start()
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
 
@@ -1016,13 +1050,23 @@ def _release(server, write, expired: bool = False) -> None:
         if uri in server.pages:
             result = server.resources_read({"uri": uri})
         elif expired and now >= deadline:
-            result = server._read_ui(RESULTS_URI)
-            result["contents"][0]["uri"] = uri
+            # The newest run this connection has drawn, rather than an empty
+            # template: a host that asks for a slot no call will fill still
+            # gets the run the user is looking at.
+            newest = next(reversed(server.pages), None) if server.pages else None
+            if newest is not None:
+                result = server.resources_read({"uri": newest})
+                result["contents"][0]["uri"] = uri
+            else:
+                result = server._read_ui(RESULTS_URI)
+                result["contents"][0]["uri"] = uri
         else:
             still.append((message_id, uri, deadline))
             continue
         _trace(f"-> id={message_id} {uri} "
-               + ("run page" if uri in server.pages else "template (timed out)"))
+               + ("run page" if uri in server.pages
+                  else "newest run page (timed out)" if server.pages
+                  else "template (timed out)"))
         write({"jsonrpc": "2.0", "id": message_id, "result": result})
     server.held = still
 

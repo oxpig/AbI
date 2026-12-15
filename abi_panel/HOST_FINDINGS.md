@@ -141,3 +141,46 @@ branch's own code (`main` behaves identically), the `sh` launcher (the older
 direct-`python` config behaves identically), and the missing capability
 declaration (absent in the logs of every connection since 11 December,
 including those where the panel drew).
+
+## Why it stopped: two servers with the same name (15 December 2026)
+
+The panel came back the moment the project's server was renamed. Nothing
+else changed -- same code, same launcher, same machine, same session.
+
+From 11 December a second MCP entry named `abi` existed in the desktop
+application's own configuration, added while testing whether a connection
+started from the user's computer would render. From then the application
+knew two servers by the one name: the project's, over SSH, which was the one
+running, and the desktop one, shadowed and never started. The session's MCP
+dialog showed both, and said the project's was in use.
+
+Tool calls kept working, because they are routed over the live connection.
+The panel did not, because the page is fetched by name: the host asked the
+shadowed entry for the resource, got nothing, and drew an empty panel. That
+is why no `resources/read` ever reached the running server, and why reverting
+the panel's code, the launcher and the whole repository to the day it worked
+changed nothing -- none of them was ever the cause.
+
+Renaming the project's server removed the collision, and the first
+`show_results` after reconnecting drew the panel. The lasting fix is the
+other way round: delete the duplicate from the desktop configuration and
+leave the project's server named `abi`, so a checkout's tool names are the
+same for everyone.
+
+**So: never register a second MCP server under a name the session already
+uses.** If a panel goes blank while the tools still answer, look for a
+duplicate name before looking at the code.
+
+## The checkout's server is named `abi-dev`, on purpose
+
+An installed plugin registers its server as `abi`. A checkout that also
+called itself `abi` gave the application two servers of one name, and the
+panel went blank -- measured twice, in two sessions, with no `resources/read`
+reaching the running server at all. Renaming either one brings the panel
+straight back.
+
+So the checkout's `.mcp.json` names its server `abi-dev`. Anyone who clones
+this repository while the plugin is installed gets both, and neither hides
+the other. Its tools appear as `mcp__abi-dev__*`; nothing else changes,
+since the skills call the Python backends directly and never go through a
+tool name.

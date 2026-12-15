@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "abi": {
+    "abi-dev": {
       "command": "sh",
       "args": ["./abi_mcp_launch.sh"]
     }

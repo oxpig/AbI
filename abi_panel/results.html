@@ -104,6 +104,10 @@
   .readout { font-family: var(--mono); font-size: 12px; color: var(--muted);
              margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
   .readout b { color: var(--text); font-weight: 600; }
+  textarea.ask { display: block; width: 100%; margin-top: 6px; resize: vertical;
+          font-family: var(--mono); font-size: 12px; color: var(--text);
+          background: var(--bg); border: 1px solid var(--rule);
+          border-radius: 6px; padding: 6px; }
   .readout button { appearance: none; font: inherit; color: var(--muted);
     background: transparent; border: 1px solid var(--border);
     border-radius: 999px; padding: 0 7px; cursor: pointer; }
@@ -185,6 +189,7 @@
   <div class="seq" id="seq"></div>
   <div class="legend" id="legend"></div>
   <p class="note" id="vicinity"></p>
+  <p class="status"></p>
 </div>
 <div class="card" id="tab-mutations" hidden></div>
 <div class="card" id="tab-files" hidden></div>
@@ -386,7 +391,8 @@ function developability() {
   const rows = DATA.developability.map((row) => {
     const by = {};
     row.flags.forEach((f) => { by[f.key] = f; });
-    return "<tr" + (row.is_parental ? ' class="parental"' : "") + ">"
+    return "<tr data-name=\"" + esc(row.name) + "\""
+      + (row.is_parental ? ' class="parental"' : "") + ">"
       + '<td class="name">' + row.name
       + (row.is_parental ? ' <span class="chip">parental</span>' : "")
       + "</td>"
@@ -477,6 +483,14 @@ const RISK = {
   other: ["#8FD18F", "substitution, not risky"],
 };
 const rolesOf = (name) => ((DATA.roles || {})[name]) || null;
+// The structural risk of one position, in words, for a selection handed to
+// the model: "which risk" is the first thing asked about a substitution.
+function riskWords(name, chain, imgt) {
+  const roles = rolesOf(name);
+  const role = roles && roles[chain + ":" + imgt];
+  if (!role) return "";
+  return ", structural role: " + ((RISK[role.category] || [])[1] || role.category);
+}
 // Open on the first colouring that has something to show. TAP patches when
 // TAP ran, the structural risk when ab-diversity-select wrote roles.json,
 // and the substitutions otherwise -- never a legend reading "not run".
@@ -673,9 +687,11 @@ function buildLegend() {
   el("legend").innerHTML = bits.join("");
 }
 
+// Returns the picked residue as one sentence, for the Ask button; nothing
+// when there is no pick.
 function showReadout() {
   const bar = el("readout");
-  if (!picked) { bar.hidden = true; return; }
+  if (!picked) { bar.hidden = true; return ""; }
   const r = picked.r, sq = picked.seq;
   const bits = [picked.c + picked.i + (r ? " " + r.n : (sq ? " " + sq.a : ""))];
   bits.push((r ? r.cdr : sq && sq.cdr) ? "CDR" : "framework");
@@ -698,6 +714,8 @@ function showReadout() {
     + '<button type="button" id="unpick">clear</button>';
   bar.hidden = false;
   el("unpick").addEventListener("click", () => pick(null, null));
+  return AB.name + " residue " + bits.join(", ")
+    + riskWords(AB.name, picked.c, picked.i);
 }
 
 function pick(chain, position) {
@@ -709,7 +727,7 @@ function pick(chain, position) {
     if (!sq && !r) return;
     picked = { c: chain, i: position, seq: sq || null, r: r || null };
   }
-  showReadout();
+  selectRow(null, showReadout());
   draw();
   if (viewer) {
     // Fit the residue plus everything within 12 A of it, not the residue
@@ -996,6 +1014,8 @@ function bootStructure() {
 // itself; the next thing the user asks is read with it. One selection at a
 // time: a new one replaces the last.
 let SELECTION = null;
+//: What the host did with the last `ui/message`, carried in the report.
+let CHAT = "";
 const esc = (v) => String(v === null || v === undefined ? "" : v)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
@@ -1005,7 +1025,52 @@ function selectRow(row, text) {
   SELECTION = text;
   publish();
   const where = document.querySelector(".card:not([hidden]) .status");
-  if (where) where.textContent = text ? "Selected — ask about it in the chat: " + text : "";
+  if (!where) return;
+  if (!text) { where.innerHTML = ""; return; }
+  // Something to press, not a line telling the user what to type. In a
+  // panel the selection already reached the model and the button only
+  // says so; in the same page opened as a file there is no way back, so
+  // it puts the question on the clipboard -- one paste rather than none.
+  // The button does not write a question -- the user writes that. It says
+  // what was clicked, and hands that to the model as context, so the next
+  // thing they type is read against the right candidate, residue or flag.
+  where.innerHTML = '<button class="btn small" type="button" id="askbtn">'
+    + "Ask about this</button> <span id=\"asktext\"></span>"
+    + '<textarea class="ask" id="askbox" rows="2" readonly hidden></textarea>';
+  el("asktext").textContent = text;
+  if (where.scrollIntoView) where.scrollIntoView({block: "nearest"});
+  el("askbtn").addEventListener("click", () => {
+    const said = (words) => { el("asktext").textContent = words; };
+    if (initialized) {
+      // The selection reaches the model as context either way. But context
+      // is invisible -- the host shows nothing in the conversation -- and a
+      // button that looks like it did nothing is a button nobody trusts. So
+      // the press also puts one line in the chat, naming what was clicked
+      // and nothing else: the question is the user's to write.
+      publish();
+      said("sending to the chat\u2026");
+      request("ui/message", {
+        role: "user",
+        // The host wants an array here. The spec's own example shows a
+        // single object, and this host answers that with "expected array".
+        content: [{ type: "text", text: "Selected in the AbI panel: " + text }],
+      }).then(() => { said("in the chat \u2014 ask your question"); CHAT = "ok"; },
+              (error) => {
+                // Why the host said no is the one thing that cannot be seen
+                // from the screen, so it goes into the next report.
+                CHAT = "refused: " + (error && error.message || "no reason");
+                said("Claude knows you mean " + text
+                     + " \u2014 ask your question");
+                publish();
+              });
+      return;
+    }
+    // Opened as a file there is no way back to the conversation, so the
+    // selection goes on screen for the user to carry over themselves.
+    const box = el("askbox");
+    if (box) { box.value = text; box.hidden = false; if (box.select) box.select(); }
+    said("no link to the chat here \u2014 tell Claude you mean:");
+  });
 }
 
 function statusLine() { return '<p class="status"></p>'; }
@@ -1098,7 +1163,8 @@ function bindMutations() {
       selectRow(row, "substitution " + m.from + m.imgt + m.to + " on chain " + m.chain
         + " of " + m.cand + " (" + m.region + ", IMGT " + m.imgt + "), Paragraph "
         + (has(m.paratope) ? m.paratope.toFixed(3) + (m.in_paratope ? " = paratope" : "") : "not scored")
-        + (has(m.loop_flex) ? ", CDR-H3 flexibility " + m.loop_flex.toFixed(3) : ""));
+        + (has(m.loop_flex) ? ", CDR-H3 flexibility " + m.loop_flex.toFixed(3) : "")
+        + riskWords(m.cand, m.chain, m.imgt));
     }
   });
   card.addEventListener("change", (event) => {
@@ -1316,11 +1382,22 @@ function bindCompare() {
   });
 }
 
+// Every tab a click can land in gets the same button; a flag row is the one
+// most likely to be asked about, so it is a selection like any other.
+function bindDevelopability() {
+  el("tab-developability").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-name]");
+    if (row) selectRow(row, candidateText(row.dataset.name));
+  });
+}
+
 // --- tabs ------------------------------------------------------------------
 
 const TABS = {
   compare: () => { el("tab-compare").innerHTML = compare() + statusLine(); },
-  developability: () => { el("tab-developability").innerHTML = developability(); },
+  developability: () => {
+    el("tab-developability").innerHTML = developability() + statusLine();
+  },
   structure: bootStructure,
   mutations: redrawMutations,
   files: redrawFiles,
@@ -1328,6 +1405,7 @@ const TABS = {
 };
 // Listeners go on the cards once; the cards' contents are redrawn freely.
 bindCompare();
+bindDevelopability();
 bindMutations();
 bindFiles();
 bindLiabilities();
@@ -1380,7 +1458,8 @@ function report(line) { STATUS = line; publish(); }
 function publish() {
   const text = "AbI panel (loaded " + LOADED + "): " + STATUS
     + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
-    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "");
+    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "")
+    + (CHAT ? " [ui/message " + CHAT + "]" : "");
   if (!initialized) { pendingReport = text; return; }
   try {
     request("ui/update-model-context", { content: [{ type: "text", text }] })
