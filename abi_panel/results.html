@@ -104,7 +104,13 @@
   .readout { font-family: var(--mono); font-size: 12px; color: var(--muted);
              margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
   .readout b { color: var(--text); font-weight: 600; }
-  textarea.ask { display: block; width: 100%; margin-top: 6px; resize: vertical;
+  .hidebtn { border: 0; background: none; cursor: pointer; padding: 0 .3em;
+  color: var(--muted, #888); font-size: 1.05em; line-height: 1; opacity: .45; }
+.hidebtn:hover { opacity: 1; color: #c2410c; }
+.hiddenbar { margin: .4em 0 0; }
+.hiddenbar button { border: 0; background: none; cursor: pointer; padding: 0;
+  color: inherit; text-decoration: underline; font: inherit; }
+textarea.ask { display: block; width: 100%; margin-top: 6px; resize: vertical;
           font-family: var(--mono); font-size: 12px; color: var(--text);
           background: var(--bg); border: 1px solid var(--rule);
           border-radius: 6px; padding: 6px; }
@@ -165,6 +171,7 @@
   <div class="modesbar" id="displaybar" hidden></div>
   <h1 id="title">AbI results</h1>
   <div class="run" id="run"></div>
+  <p class="note hiddenbar" id="hiddenbar" hidden></p>
 </header>
 
 <div class="tabs" role="tablist">
@@ -327,21 +334,23 @@ function shownValue(v) {
 function compare() {
   // A column every row reads "not run" in says nothing: a Humatch call on
   // its own has no parental, so no substitutions and no light-chain check.
-  const any = (get) => DATA.candidates.some((c) => { const v = get(c); return v && v.state !== "not run"; });
+  const pool = SHOWN(DATA.candidates);
+  const any = (get) => pool.some((c) => { const v = get(c); return v && v.state !== "not run"; });
   const showSubs = any((c) => c.substitutions.VH) || any((c) => c.substitutions.VL);
   const showLight = any((c) => c.light_chain_preserved);
-  const showGenes = DATA.candidates.some((c) => c.v_genes);
-  if (!DATA.candidates.length) {
+  const showGenes = pool.some((c) => c.v_genes);
+  if (!pool.length) {
     return '<p class="empty">Nothing to show.</p>'
       + DATA.warnings.map((w) => '<p class="note warn">' + esc(w) + "</p>").join("");
   }
-  const rows = DATA.candidates.map((candidate) => {
+  const rows = pool.map((candidate) => {
     const classes = [candidate.is_parental ? "parental" : "",
                      candidate.pick ? "pick" : ""].join(" ").trim();
     return '<tr data-name="' + esc(candidate.name) + '" class="row'
       + (classes ? " " + classes : "") + '">'
       + '<td class="name">' + candidate.name
       + (candidate.is_parental ? ' <span class="chip">parental</span>' : "")
+      + hideBtn(candidate.name)
       + "</td>"
       + ["CNN_H", "CNN_L", "CNN_P"].map((key) =>
           '<td class="num">' + cell(candidate.humanness[key]) + "</td>").join("")
@@ -384,17 +393,19 @@ function limitsLine(key) {
 }
 
 function developability() {
-  if (!DATA.developability.length) {
+  const pool = SHOWN(DATA.developability);
+  if (!pool.length) {
     return '<p class="empty">No candidates to flag.</p>';
   }
   const keys = DATA.tap_keys;
-  const rows = DATA.developability.map((row) => {
+  const rows = pool.map((row) => {
     const by = {};
     row.flags.forEach((f) => { by[f.key] = f; });
     return "<tr data-name=\"" + esc(row.name) + "\""
       + (row.is_parental ? ' class="parental"' : "") + ">"
       + '<td class="name">' + row.name
       + (row.is_parental ? ' <span class="chip">parental</span>' : "")
+      + hideBtn(row.name)
       + "</td>"
       + keys.map((key) => {
           const f = by[key];
@@ -585,14 +596,20 @@ function colorMap() {
 
 function buildPicker() {
   el("picker").innerHTML = STRUCTS.map((s, i) => {
+    if (HIDDEN.has(s.name)) return "";
     const dots = DATA.tap_keys.map((key) => {
       const f = flagsOf(s.name).find((x) => x.key === key);
       const word = f && f.flag.state === "ok" ? f.flag.value : "grey";
       return '<span class="dot ' + word + '" title="' + key + " " + word + '"></span>';
     }).join("");
+    // A span, not a button: a button inside a button is invalid and the
+    // browser unnests it, which puts the cross outside the row it belongs to.
     return '<button class="pick-btn" type="button" data-i="' + i
       + '" aria-pressed="false">' + s.name
-      + '<span class="dots">' + dots + "</span></button>";
+      + '<span class="dots">' + dots + "</span>"
+      + '<span class="hidebtn" role="button" tabindex="0" data-hide="'
+      + esc(s.name) + '" title="Hide ' + esc(s.name)
+      + ' from the view">&times;</span></button>';
   }).join("");
 }
 
@@ -1014,6 +1031,17 @@ function bootStructure() {
 // itself; the next thing the user asks is read with it. One selection at a
 // time: a new one replaces the last.
 let SELECTION = null;
+
+// Candidates the user has taken off the screen. A run often holds a dozen
+// variants and a question is usually about three of them; this hides the
+// rest from every view at once. It is the view only -- the run, its CSVs and
+// what the tool returned are untouched, and one click brings them all back.
+const HIDDEN = new Set();
+const SHOWN = (list) => (list || []).filter(
+  (item) => !HIDDEN.has(item.name || item.cand));
+const hideBtn = (name) => '<button class="hidebtn" type="button" data-hide="'
+  + esc(name) + '" title="Hide ' + esc(name) + ' from the view">&times;</button>';
+
 //: What the host did with the last `ui/message`, carried in the report.
 let CHAT = "";
 const esc = (v) => String(v === null || v === undefined ? "" : v)
@@ -1053,7 +1081,12 @@ function selectRow(row, text) {
         role: "user",
         // The host wants an array here. The spec's own example shows a
         // single object, and this host answers that with "expected array".
-        content: [{ type: "text", text: "Selected in the AbI panel: " + text }],
+        // The run's path, not just its name: with two runs open in one
+        // conversation the name alone does not say which, and it is the
+        // path that lets the files behind the number be read.
+        content: [{ type: "text",
+                    text: "Selected in the AbI panel, run " + DATA.run
+                          + ": " + text }],
       }).then(() => { said("in the chat \u2014 ask your question"); CHAT = "ok"; },
               (error) => {
                 // Why the host said no is the one thing that cannot be seen
@@ -1099,12 +1132,16 @@ function mutations() {
     return '<p class="empty">' + esc((M && M.note) || "Substitutions: not run "
       + "— this run has no parental structure to number them on.") + "</p>";
   }
-  const names = [...new Set(M.rows.map((m) => m.cand))];
-  const counts = (n) => M.rows.filter((m) => m.cand === n).length;
+  const pool = SHOWN(M.rows);
+  const names = [...new Set(pool.map((m) => m.cand))];
+  const counts = (n) => pool.filter((m) => m.cand === n).length;
   const chips = '<div class="chips"><button class="chip' + (MUT.cand === "all" ? " on" : "")
-    + '" data-cand="all">all · ' + M.rows.length + "</button>"
+    + '" data-cand="all">all · ' + pool.length + "</button>"
     + names.map((n) => '<button class="chip' + (MUT.cand === n ? " on" : "")
-      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n) + "</button>").join("")
+      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n)
+      + '<span class="hidebtn" role="button" tabindex="0" data-hide="' + esc(n)
+      + '" title="Hide ' + esc(n) + ' from the view">&times;</span>'
+      + "</button>").join("")
     + "</div>";
   const bar = '<div class="bar"><select id="mregion">'
     + [["all", "every region"], ["cdr", "CDRs only"], ["fr", "framework only"]]
@@ -1112,7 +1149,7 @@ function mutations() {
         + ">" + t + "</option>").join("")
     + '</select><label><input type="checkbox" id="mpara"' + (MUT.paratopeOnly ? " checked" : "")
     + "> paratope only</label></div>";
-  const rows = M.rows.filter((m) =>
+  const rows = pool.filter((m) =>
     (MUT.cand === "all" || m.cand === MUT.cand)
     && (MUT.region === "all" || (MUT.region === "cdr") === m.region.startsWith("CDR"))
     && (!MUT.paratopeOnly || m.in_paratope));
@@ -1139,7 +1176,7 @@ function mutations() {
     + "<th>Paragraph</th><th class=\"num\">CDR-H3 flex</th><th></th></tr></thead><tbody>"
     + (body || '<tr><td colspan="8" class="empty">No substitution matches these filters.</td></tr>')
     + "</tbody></table></div>"
-    + '<p class="note">' + rows.length + " of " + M.rows.length
+    + '<p class="note">' + rows.length + " of " + pool.length
     + " substitutions against <span class=\"name\">" + esc(M.parental) + "</span>. "
     + "Paragraph scores residues near the CDRs only; elsewhere it reads <i>not scored</i>"
     + (M.with_paratope.length ? "" : " — and Paragraph was not run on this run")
@@ -1411,6 +1448,49 @@ bindFiles();
 bindLiabilities();
 const built = {};
 
+// Hiding changes what every tab holds, so every tab is built again. The
+// structure tab is the exception: its 3D viewer is bound to its element and
+// rebuilding would strand it, so only its picker is redrawn -- and if the
+// candidate on screen has just been hidden, it moves to the first one left.
+function rehide() {
+  const bar = el("hiddenbar");
+  if (bar) {
+    bar.hidden = HIDDEN.size === 0;
+    bar.innerHTML = HIDDEN.size
+      ? esc([...HIDDEN].join(", ")) + (HIDDEN.size === 1 ? " is" : " are")
+        + " hidden from the view (still in the run) \u2014 "
+        + '<button type="button" id="showall">show all</button>'
+      : "";
+    if (HIDDEN.size) {
+      el("showall").addEventListener("click", () => { HIDDEN.clear(); rehide(); });
+    }
+  }
+  // Every tab already drawn is drawn again now, rather than when it is next
+  // opened: a tab left stale shows the hidden candidate the moment it is
+  // clicked, and the user has no reason to expect that.
+  for (const key of Object.keys(TABS)) {
+    if (key === "structure" || !built[key]) continue;
+    TABS[key]();
+  }
+  if (booted && STRUCTS.length) {
+    buildPicker();
+    const left = STRUCTS.filter((x) => !HIDDEN.has(x.name));
+    if (left.length && (!AB || HIDDEN.has(AB.name))) {
+      selectStructure(STRUCTS.indexOf(left[0]));
+    }
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest && event.target.closest(".hidebtn");
+  if (!button) return;
+  // Before the row's own handler, or hiding a row would also select it.
+  event.stopPropagation();
+  event.preventDefault();
+  HIDDEN.add(button.dataset.hide);
+  rehide();
+}, true);
+
 function show(name) {
   for (const tab of document.querySelectorAll(".tab")) {
     tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
@@ -1458,7 +1538,8 @@ function report(line) { STATUS = line; publish(); }
 function publish() {
   const text = "AbI panel (loaded " + LOADED + "): " + STATUS
     + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
-    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "")
+    + (SELECTION ? " | The user selected, in run " + (DATA && DATA.run)
+                   + ": " + SELECTION : "")
     + (CHAT ? " [ui/message " + CHAT + "]" : "");
   if (!initialized) { pendingReport = text; return; }
   try {

@@ -141,6 +141,32 @@ for (const scheme of ["paratope", "flex", "muts", "patches"]) {
   setScheme(scheme);
   out["legend_" + scheme] = (panelNodes["legend"] || {}).innerHTML || "";
 }
+// Hiding a candidate: the view loses it, the run does not.
+const hideName = (DATA.candidates.find((c) => !c.is_parental)
+                  || DATA.candidates[0] || {}).name;
+out.hide_name = hideName || "";
+out.candidates_before = DATA.candidates.length;
+if (hideName) {
+  HIDDEN.add(hideName);
+  rehide();
+  out.hidden_compare = (panelNodes["tab-compare"] || {}).innerHTML || "";
+  show("developability");
+  out.hidden_developability = (panelNodes["tab-developability"] || {}).innerHTML || "";
+  show("mutations");
+  out.hidden_mutations = (panelNodes["tab-mutations"] || {}).innerHTML || "";
+  out.hidden_picker = (panelNodes["picker"] || {}).innerHTML || "";
+  out.hidden_bar = (panelNodes["hiddenbar"] || {}).innerHTML || "";
+  out.picker_crosses = ((panelNodes["picker"] || {}).innerHTML || "")
+    .split("hidebtn").length - 1;
+  out.mut_crosses = ((panelNodes["tab-mutations"] || {}).innerHTML || "")
+    .split("hidebtn").length - 1;
+  out.candidates_after_hide = DATA.candidates.length;
+  HIDDEN.clear();
+  rehide();
+  show("compare");
+  out.restored_compare = (panelNodes["tab-compare"] || {}).innerHTML || "";
+}
+
 const firstSub = ((DATA.mutations || {}).rows || [])[0];
 if (firstSub) {
   openOnStructure(firstSub);
@@ -375,6 +401,28 @@ def main() -> int:
     template = (Path(abi_mcp.__file__).resolve().parent
                 / "abi_panel" / "results.html").read_text()
     card = template.split('id="tab-structure"')[1].split("</div>\n<div")[0]
+    name = out.get("hide_name") or ""
+    check("a hidden candidate leaves every view",
+          bool(name) and all(name not in (out.get(k) or "")
+                             for k in ("hidden_compare", "hidden_developability",
+                                       "hidden_mutations", "hidden_picker")),
+          "still in: " + ", ".join(k for k in
+              ("hidden_compare", "hidden_developability",
+               "hidden_mutations", "hidden_picker")
+              if name and name in (out.get(k) or "")))
+    check("a candidate can be hidden from wherever it is named",
+          (out.get("picker_crosses") or 0) > 0 and (out.get("mut_crosses") or 0) > 0,
+          f'picker {out.get("picker_crosses")}, mutations {out.get("mut_crosses")}')
+    check("hiding takes nothing out of the run",
+          out.get("candidates_before") == out.get("candidates_after_hide"),
+          f'{out.get("candidates_before")} -> {out.get("candidates_after_hide")}')
+    check("the page says what it is hiding, and offers it back",
+          name in (out.get("hidden_bar") or "")
+          and "show all" in (out.get("hidden_bar") or ""),
+          out.get("hidden_bar") or "")
+    check("showing all brings the candidate back",
+          name in (out.get("restored_compare") or ""),
+          (out.get("restored_compare") or "")[:120])
     check("every tab has somewhere for the button to appear",
           all('class="status"' in (out.get(k) or "") for k in drawn)
           and 'class="status"' in card,
