@@ -327,6 +327,34 @@ function sortKey(mode) {
   };
 }
 
+// Candidates taken off the screen. A run of twenty is hard to read when the
+// question is about three; this drops the rest from the list, the table and
+// the structure picker at once. The report's data is untouched -- nothing is
+// removed from the run, and "show all" brings them straight back.
+const HIDDEN = new Set();
+
+function hiddenBar() {
+  let bar = document.getElementById("hiddenbar");
+  if (!bar) {
+    bar = document.createElement("p");
+    bar.id = "hiddenbar";
+    bar.style.cssText = "margin:.4em 0 0;font-size:.85em;color:#666";
+    rowsEl.parentNode.insertBefore(bar, rowsEl);
+  }
+  if (!HIDDEN.size) { bar.innerHTML = ""; bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.textContent = [...HIDDEN].join(", ")
+    + (HIDDEN.size === 1 ? " is" : " are") + " hidden from the view \u2014 ";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "show all";
+  button.style.cssText =
+    "border:0;background:none;cursor:pointer;padding:0;color:inherit;"
+    + "text-decoration:underline;font:inherit";
+  button.onclick = () => { HIDDEN.clear(); buildList(); select(order[0]); };
+  bar.appendChild(button);
+}
+
 function buildList() {
   const mode = document.getElementById("sort").value;
   // The reference scores zero risk by definition, and rows with no risk data
@@ -341,6 +369,8 @@ function buildList() {
     if (ca !== cb) return ca ? -1 : 1;
     return cmp(a, b);
   });
+  order = order.filter((i) => !HIDDEN.has(DATA.variants[i].name));
+  hiddenBar();
   rowsEl.innerHTML = "";
   order.forEach(i => {
     const v = DATA.variants[i];
@@ -359,6 +389,19 @@ function buildList() {
       '<div class="nm">' + v.name + (v.pdb ? "" : ' <span style="color:#c00">(no pdb)</span>') + "</div>" +
       '<div class="meta">' + bars(v) + tapDots(v) + crit +
         (hp !== null ? " &middot; hum " + hp.toFixed(2) : "") + "</div>";
+    const hide = document.createElement("button");
+    hide.type = "button";
+    hide.innerHTML = "&times;";
+    hide.title = "Hide " + v.name + " from the view";
+    hide.style.cssText = "float:right;border:0;background:none;cursor:pointer;"
+      + "color:#999;font-size:1.05em;line-height:1;padding:0 .2em";
+    hide.onclick = (event) => {
+      event.stopPropagation();
+      HIDDEN.add(v.name);
+      buildList();
+      if (order.length) select(order.includes(current) ? current : order[0]);
+    };
+    row.firstChild.appendChild(hide);
     row.onclick = () => select(i);
     rowsEl.appendChild(row);
   });
