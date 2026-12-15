@@ -156,6 +156,10 @@ if (hideName) {
   out.hidden_mutations = (panelNodes["tab-mutations"] || {}).innerHTML || "";
   out.hidden_picker = (panelNodes["picker"] || {}).innerHTML || "";
   out.hidden_bar = (panelNodes["hiddenbar"] || {}).innerHTML || "";
+  out.picker_crosses = ((panelNodes["picker"] || {}).innerHTML || "")
+    .split("hidebtn").length - 1;
+  out.mut_crosses = ((panelNodes["tab-mutations"] || {}).innerHTML || "")
+    .split("hidebtn").length - 1;
   out.candidates_after_hide = DATA.candidates.length;
   HIDDEN.clear();
   rehide();
@@ -406,6 +410,9 @@ def main() -> int:
               ("hidden_compare", "hidden_developability",
                "hidden_mutations", "hidden_picker")
               if name and name in (out.get(k) or "")))
+    check("a candidate can be hidden from wherever it is named",
+          (out.get("picker_crosses") or 0) > 0 and (out.get("mut_crosses") or 0) > 0,
+          f'picker {out.get("picker_crosses")}, mutations {out.get("mut_crosses")}')
     check("hiding takes nothing out of the run",
           out.get("candidates_before") == out.get("candidates_after_hide"),
           f'{out.get("candidates_before")} -> {out.get("candidates_after_hide")}')

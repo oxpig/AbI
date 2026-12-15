@@ -602,9 +602,14 @@ function buildPicker() {
       const word = f && f.flag.state === "ok" ? f.flag.value : "grey";
       return '<span class="dot ' + word + '" title="' + key + " " + word + '"></span>';
     }).join("");
+    // A span, not a button: a button inside a button is invalid and the
+    // browser unnests it, which puts the cross outside the row it belongs to.
     return '<button class="pick-btn" type="button" data-i="' + i
       + '" aria-pressed="false">' + s.name
-      + '<span class="dots">' + dots + "</span></button>";
+      + '<span class="dots">' + dots + "</span>"
+      + '<span class="hidebtn" role="button" tabindex="0" data-hide="'
+      + esc(s.name) + '" title="Hide ' + esc(s.name)
+      + ' from the view">&times;</span></button>';
   }).join("");
 }
 
@@ -1133,7 +1138,10 @@ function mutations() {
   const chips = '<div class="chips"><button class="chip' + (MUT.cand === "all" ? " on" : "")
     + '" data-cand="all">all · ' + pool.length + "</button>"
     + names.map((n) => '<button class="chip' + (MUT.cand === n ? " on" : "")
-      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n) + "</button>").join("")
+      + '" data-cand="' + esc(n) + '">' + esc(n) + " · " + counts(n)
+      + '<span class="hidebtn" role="button" tabindex="0" data-hide="' + esc(n)
+      + '" title="Hide ' + esc(n) + ' from the view">&times;</span>'
+      + "</button>").join("")
     + "</div>";
   const bar = '<div class="bar"><select id="mregion">'
     + [["all", "every region"], ["cdr", "CDRs only"], ["fr", "framework only"]]
