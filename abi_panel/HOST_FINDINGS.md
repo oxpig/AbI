@@ -141,3 +141,30 @@ branch's own code (`main` behaves identically), the `sh` launcher (the older
 direct-`python` config behaves identically), and the missing capability
 declaration (absent in the logs of every connection since 11 December,
 including those where the panel drew).
+
+## Why it stopped: two servers with the same name (15 December 2026)
+
+The panel came back the moment the project's server was renamed. Nothing
+else changed -- same code, same launcher, same machine, same session.
+
+From 11 December a second MCP entry named `abi` existed in the desktop
+application's own configuration, added while testing whether a connection
+started from the user's computer would render. From then the application
+knew two servers by the one name: the project's, over SSH, which was the one
+running, and the desktop one, shadowed and never started. The session's MCP
+dialog showed both, and said the project's was in use.
+
+Tool calls kept working, because they are routed over the live connection.
+The panel did not, because the page is fetched by name: the host asked the
+shadowed entry for the resource, got nothing, and drew an empty panel. That
+is why no `resources/read` ever reached the running server, and why reverting
+the panel's code, the launcher and the whole repository to the day it worked
+changed nothing -- none of them was ever the cause.
+
+Renaming the project's server to `abipegasus` in `.mcp.json` removed the
+collision. The first `show_results` after reconnecting drew the panel, and
+completed in 2 s rather than sitting out the 20 s slot hold.
+
+**So: never register a second MCP server under a name the session already
+uses.** If a panel goes blank while the tools still answer, look for a
+duplicate name before looking at the code.
