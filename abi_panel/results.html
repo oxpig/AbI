@@ -1040,10 +1040,19 @@ function selectRow(row, text) {
   el("askbtn").addEventListener("click", () => {
     const said = (words) => { el("asktext").textContent = words; };
     if (initialized) {
-      // In a panel the selection reaches the model as context. Pressing the
-      // button sends it again, deliberately, and says so.
+      // The selection reaches the model as context either way. But context
+      // is invisible -- the host shows nothing in the conversation -- and a
+      // button that looks like it did nothing is a button nobody trusts. So
+      // the press also puts one line in the chat, naming what was clicked
+      // and nothing else: the question is the user's to write.
       publish();
-      said("Claude knows you mean " + text + " \u2014 ask your question");
+      said("sending to the chat\u2026");
+      request("ui/message", {
+        role: "user",
+        content: { type: "text", text: "Selected in the AbI panel: " + text },
+      }).then(() => { said("in the chat \u2014 ask your question"); },
+              () => { said("Claude knows you mean " + text
+                           + " \u2014 ask your question"); });
       return;
     }
     // Opened as a file there is no way back to the conversation, so the

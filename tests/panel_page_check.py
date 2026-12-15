@@ -178,6 +178,14 @@ await tick(); await tick();
 out.ask_after_panel = (panelNodes["asktext"] || {}).textContent || "";
 out.context_after_button = sent.filter((m) => m.method === "ui/update-model-context")
                                .map((m) => m.params.content[0].text);
+// The press also says so in the conversation, because model context alone
+// is invisible and a button that shows nothing is not believed.
+const posted = sent.find((m) => m.method === "ui/message");
+out.chat_after_button = sent.filter((m) => m.method === "ui/message")
+                            .map((m) => m.params.content.text);
+if (posted) deliver({ jsonrpc: "2.0", id: posted.id, result: {} });
+await tick(); await tick();
+out.ask_after_sent = (panelNodes["asktext"] || {}).textContent || "";
 initialized = false;
 panelNodes["askbtn"].handlers = {};
 selectRow(null, "candidate TEST_PICK: CNN_P 1");
@@ -344,9 +352,17 @@ def main() -> int:
           "?" not in (out.get("ask_after_panel") or ""),
           out.get("ask_after_panel") or "")
     check("in the panel the button hands the selection to the model",
-          "TEST_PICK" in (out.get("ask_after_panel") or "")
-          and any("TEST_PICK" in line for line in out["context_after_button"]),
-          out.get("ask_after_panel") or "")
+          any("TEST_PICK" in line for line in out["context_after_button"]),
+          str(out["context_after_button"])[:160])
+    check("once the chat has it, the panel says so",
+          "chat" in (out.get("ask_after_sent") or ""),
+          out.get("ask_after_sent") or "")
+    check("the press says in the chat what was selected",
+          any("TEST_PICK" in line for line in out.get("chat_after_button") or []),
+          str(out.get("chat_after_button") or []))
+    check("what it puts in the chat is the selection, not a question",
+          all("?" not in line for line in out.get("chat_after_button") or []),
+          str(out.get("chat_after_button") or []))
     check("rendered as a file it shows the selection to carry over",
           "TEST_PICK" in (out.get("ask_box_as_file") or ""),
           out.get("ask_box_as_file") or "")
