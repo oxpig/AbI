@@ -185,6 +185,7 @@
   <div class="seq" id="seq"></div>
   <div class="legend" id="legend"></div>
   <p class="note" id="vicinity"></p>
+  <p class="status"></p>
 </div>
 <div class="card" id="tab-mutations" hidden></div>
 <div class="card" id="tab-files" hidden></div>
@@ -673,9 +674,11 @@ function buildLegend() {
   el("legend").innerHTML = bits.join("");
 }
 
+// Returns the picked residue as one sentence, for the Ask button; nothing
+// when there is no pick.
 function showReadout() {
   const bar = el("readout");
-  if (!picked) { bar.hidden = true; return; }
+  if (!picked) { bar.hidden = true; return ""; }
   const r = picked.r, sq = picked.seq;
   const bits = [picked.c + picked.i + (r ? " " + r.n : (sq ? " " + sq.a : ""))];
   bits.push((r ? r.cdr : sq && sq.cdr) ? "CDR" : "framework");
@@ -698,6 +701,7 @@ function showReadout() {
     + '<button type="button" id="unpick">clear</button>';
   bar.hidden = false;
   el("unpick").addEventListener("click", () => pick(null, null));
+  return AB.name + " residue " + bits.join(", ");
 }
 
 function pick(chain, position) {
@@ -709,7 +713,7 @@ function pick(chain, position) {
     if (!sq && !r) return;
     picked = { c: chain, i: position, seq: sq || null, r: r || null };
   }
-  showReadout();
+  selectRow(null, showReadout());
   draw();
   if (viewer) {
     // Fit the residue plus everything within 12 A of it, not the residue
@@ -1014,6 +1018,7 @@ function selectRow(row, text) {
   where.innerHTML = '<button class="btn small" type="button" id="askbtn">'
     + "Ask about this</button> <span id=\"asktext\"></span>";
   el("asktext").textContent = text;
+  if (where.scrollIntoView) where.scrollIntoView({block: "nearest"});
   el("askbtn").addEventListener("click", () => {
     const question = "About the AbI panel selection — " + text
       + ". What does it mean, and what should I do about it?";

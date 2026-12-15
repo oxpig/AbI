@@ -143,6 +143,16 @@ if (firstSub) {
   openOnStructure(firstSub);
   out.sname_after_open = (panelNodes["sname"] || {}).innerHTML || "";
 }
+// A residue clicked in the 3D view is a selection like a table row. The
+// structure tab had no status line at all, so that click gave the user
+// nothing to press -- the one place she looked first.
+const firstRes = (typeof SEQ !== "undefined" ? SEQ : [])[0];
+if (firstRes) {
+  show("structure");
+  pick(firstRes.c, firstRes.i);
+  out.structure_pick = (panelNodes["status"] || {}).innerHTML || "";
+  out.structure_pick_text = (panelNodes["asktext"] || {}).textContent || "";
+}
 FILE.sort = 0; FILE.desc = true; FILE.filter = "";
 redrawFiles();
 out.files_sorted = (panelNodes["tab-files"] || {}).innerHTML || "";
@@ -313,6 +323,11 @@ def main() -> int:
     else:
         check("a run with no CSV says so in the files tab, and nothing throws",
               "no CSV files" in out["files"], out["files"][:160])
+    if out.get("structure_pick") is not None:
+        check("a residue clicked on the structure gives the same button",
+              "Ask" in out["structure_pick"]
+              and "residue" in (out.get("structure_pick_text") or ""),
+              out["structure_pick"][:160])
     check("a selection gives the user something to press",
           "Ask" in out["ask_button"], out["ask_button"])
     check("in the panel the button hands the question to the chat",
