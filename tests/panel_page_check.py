@@ -181,8 +181,11 @@ out.context_after_button = sent.filter((m) => m.method === "ui/update-model-cont
 // The press also says so in the conversation, because model context alone
 // is invisible and a button that shows nothing is not believed.
 const posted = sent.find((m) => m.method === "ui/message");
+// This host rejects a bare object here: content is an array.
+out.chat_shape_ok = sent.filter((m) => m.method === "ui/message")
+                        .every((m) => Array.isArray(m.params.content));
 out.chat_after_button = sent.filter((m) => m.method === "ui/message")
-                            .map((m) => m.params.content.text);
+                            .map((m) => m.params.content[0].text);
 if (posted) deliver({ jsonrpc: "2.0", id: posted.id, result: {} });
 await tick(); await tick();
 out.ask_after_sent = (panelNodes["asktext"] || {}).textContent || "";
@@ -357,6 +360,8 @@ def main() -> int:
     check("once the chat has it, the panel says so",
           "chat" in (out.get("ask_after_sent") or ""),
           out.get("ask_after_sent") or "")
+    check("the chat line is sent as an array, which this host requires",
+          out.get("chat_shape_ok") is True)
     check("the press says in the chat what was selected",
           any("TEST_PICK" in line for line in out.get("chat_after_button") or []),
           str(out.get("chat_after_button") or []))

@@ -1051,7 +1051,9 @@ function selectRow(row, text) {
       said("sending to the chat\u2026");
       request("ui/message", {
         role: "user",
-        content: { type: "text", text: "Selected in the AbI panel: " + text },
+        // The host wants an array here. The spec's own example shows a
+        // single object, and this host answers that with "expected array".
+        content: [{ type: "text", text: "Selected in the AbI panel: " + text }],
       }).then(() => { said("in the chat \u2014 ask your question"); CHAT = "ok"; },
               (error) => {
                 // Why the host said no is the one thing that cannot be seen
