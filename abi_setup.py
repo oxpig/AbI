@@ -72,20 +72,53 @@ def default_cache_root() -> Path:
     return Path.home() / ".cache" / "abi"
 
 
-def free_gb(path: Path):
-    """Free space on the filesystem that would hold `path`, in GB.
+def _ceph_quota_free(probe: Path):
+    """Bytes left under the nearest CephFS quota above `probe`, or None.
 
-    It reports the filesystem, not a per-user quota: on a cluster home
-    directory the quota is usually the tighter limit, so say so where this
-    number is shown.
+    CephFS enforces quotas per directory and reports them only through
+    extended attributes: statvfs, and so disk_usage, shows the whole
+    cluster's free space (petabytes) even when the home directory is full.
+    """
+    if not hasattr(os, "getxattr"):
+        return None                    # macOS, Windows: no CephFS here
+    for directory in [probe, *probe.parents]:
+        try:
+            limit = int(os.getxattr(directory, "ceph.quota.max_bytes"))
+        except (OSError, ValueError):
+            continue
+        if limit <= 0:
+            continue                   # 0 means no quota on this directory
+        try:
+            used = int(os.getxattr(directory, "ceph.dir.rbytes"))
+        except (OSError, ValueError):
+            return None
+        return max(limit - used, 0)
+    return None
+
+
+def space(path):
+    """(free GB, what limits it) for the place that would hold `path`.
+
+    What limits it is "quota" when a CephFS quota is tighter than the
+    filesystem, else "disk". Other quota systems (NFS, Lustre) are not
+    visible here, so the "disk" figure can still be optimistic on them.
     """
     probe = Path(path).expanduser()
     while not probe.exists() and probe != probe.parent:
         probe = probe.parent
     try:
-        return round(shutil.disk_usage(probe).free / 1e9, 1)
+        free = shutil.disk_usage(probe).free
     except OSError:
-        return None
+        return None, None
+    limited_by = "disk"
+    quota_free = _ceph_quota_free(probe)
+    if quota_free is not None and quota_free < free:
+        free, limited_by = quota_free, "quota"
+    return round(free / 1e9, 1), limited_by
+
+
+def free_gb(path):
+    return space(path)[0]
 
 
 def scratch_suggestions() -> list:
@@ -164,19 +197,21 @@ def plan(args, found) -> dict:
     extra = choose_extra(found, args.extra)
     env_need = ENV_GB[extra]
     cache_need = CACHE_GB + OAS_GB[args.oas_tier]
-    where["env"].update(needs_gb=env_need, free_gb=free_gb(where["env"]["path"]))
-    where["cache"].update(needs_gb=cache_need,
-                          free_gb=free_gb(where["cache"]["path"]))
+    for key, need in (("env", env_need), ("cache", cache_need)):
+        free, limited_by = space(where[key]["path"])
+        where[key].update(needs_gb=need, free_gb=free, limited_by=limited_by)
     for key in ("env", "cache"):
         item = where[key]
         item["enough_space"] = (item["free_gb"] is None
                                 or item["free_gb"] >= item["needs_gb"] * 1.2)
     where["extra"] = extra
     where["suggestions"] = scratch_suggestions()
-    where["note"] = ("free_gb is the filesystem's free space; a home "
-                     "directory on a cluster usually has a smaller quota. "
-                     "On a cluster both places must be visible from the "
-                     "compute nodes.")
+    where["note"] = ("free_gb accounts for a CephFS quota when there is "
+                     "one (limited_by: quota). Other quota systems are not "
+                     "visible, so with limited_by: disk a cluster home "
+                     "directory may still have less room than shown. On a "
+                     "cluster both places must be visible from the compute "
+                     "nodes.")
     return where
 
 
@@ -190,8 +225,12 @@ def ask_in_terminal(where):
         if not item["ask"]:
             continue
         free = item.get("free_gb")
-        space = f", {free} GB free there" if free is not None else ""
-        say(f"Where should AbI {labels[key]} (about {item['needs_gb']} GB{space})?")
+        left = ""
+        if free is not None:
+            left = (f", {free} GB left in your quota there"
+                    if item.get("limited_by") == "quota"
+                    else f", {free} GB free there")
+        say(f"Where should AbI {labels[key]} (about {item['needs_gb']} GB{left})?")
         if free is not None and free < item["needs_gb"] * 1.2:
             say("  That is not enough room: type a place with more space.")
         answer = input(f"  [{item['path']}] ").strip()

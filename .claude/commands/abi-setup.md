@@ -36,11 +36,16 @@ place that needs choosing, in a single call:
 - **The downloads** (`cache`): "Where should AbI keep model weights and
   downloads? About {cache.needs_gb} GB to start." Same options, from `cache`.
 
+`limited_by` says what the free space is: `quota` means the user's own quota
+on that folder (CephFS), so call it "left in your quota"; `disk` means the
+whole disk.
+
 When `enough_space` is false for a place, do not offer it as recommended: say
-it has only {free_gb} GB free and recommend a suggestion instead, or ask the
-user for a place with more room. Mention, in one short sentence, that a
-cluster home directory often has a quota smaller than the free space shown,
-and that on a cluster both places must be visible from the compute nodes.
+it has only {free_gb} GB left and recommend a suggestion instead, or ask the
+user for a place with more room. When `limited_by` is `disk` on a cluster,
+mention in one short sentence that a home directory may have a quota smaller
+than the space shown. On a cluster, also say that both places must be
+visible from the compute nodes.
 Explain both in plain words: the first is AbI's software, the second is the
 AI models it downloads.
 
