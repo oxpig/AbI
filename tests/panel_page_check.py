@@ -169,27 +169,23 @@ out.context_after_pick = sent.filter((m) => m.method === "ui/update-model-contex
 // a file, where the button is the only way back. The button is the same one;
 // what it does on a click is what differs, so both clicks are made here.
 out.ask_button = (panelNodes["status"] || {}).innerHTML || "";
-globalThis.sendPrompt = (text) => { out.sent_prompt = text; };
-if (panelNodes["askbtn"] && panelNodes["askbtn"].click) panelNodes["askbtn"].click();
+// The button writes no question -- the user writes that. In a panel it
+// hands the selection to the model as context and says so; opened as a
+// file, where there is no conversation to hand it to, it puts the
+// selection on screen for the user to carry over.
+panelNodes["askbtn"].click();
+await tick(); await tick();
 out.ask_after_panel = (panelNodes["asktext"] || {}).textContent || "";
-delete globalThis.sendPrompt;
-globalThis.copiedText = "";
+out.context_after_button = sent.filter((m) => m.method === "ui/update-model-context")
+                               .map((m) => m.params.content[0].text);
+initialized = false;
 panelNodes["askbtn"].handlers = {};
 selectRow(null, "candidate TEST_PICK: CNN_P 1");
 panelNodes["askbtn"].click();
 await tick(); await tick();
-out.ask_copied = globalThis.copiedText;
-out.ask_box_after_copy = (panelNodes["askbox"] || {}).value || "";
-// The clipboard is often refused outright in a page opened as a file, and
-// the button then looked dead. The question has to land on screen anyway.
-globalThis.clipboardRefuses = true;
-panelNodes["askbtn"].handlers = {};
-selectRow(null, "candidate TEST_PICK: CNN_P 1");
-panelNodes["askbtn"].click();
-await tick(); await tick();
-out.ask_box_refused = (panelNodes["askbox"] || {}).value || "";
-out.ask_text_refused = (panelNodes["asktext"] || {}).textContent || "";
-globalThis.clipboardRefuses = false;
+out.ask_box_as_file = (panelNodes["askbox"] || {}).value || "";
+out.ask_text_as_file = (panelNodes["asktext"] || {}).textContent || "";
+initialized = true;
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -344,15 +340,16 @@ def main() -> int:
               out["structure_pick"][:160])
     check("a selection gives the user something to press",
           "Ask" in out["ask_button"], out["ask_button"])
-    check("in the panel the button hands the question to the chat",
-          "TEST_PICK" in (out.get("sent_prompt") or ""), out.get("sent_prompt") or "")
-    check("rendered as a file, with no chat to hand it to, it copies instead",
-          "TEST_PICK" in (out.get("ask_copied") or ""), out.get("ask_copied") or "")
-    check("with the clipboard refused, the question still lands on screen",
-          "TEST_PICK" in (out.get("ask_box_refused") or "")
-          and "paste" in (out.get("ask_text_refused") or ""),
-          (out.get("ask_text_refused") or "") + " | "
-          + (out.get("ask_box_refused") or "")[:80])
+    check("the button writes no question of its own",
+          "?" not in (out.get("ask_after_panel") or ""),
+          out.get("ask_after_panel") or "")
+    check("in the panel the button hands the selection to the model",
+          "TEST_PICK" in (out.get("ask_after_panel") or "")
+          and any("TEST_PICK" in line for line in out["context_after_button"]),
+          out.get("ask_after_panel") or "")
+    check("rendered as a file it shows the selection to carry over",
+          "TEST_PICK" in (out.get("ask_box_as_file") or ""),
+          out.get("ask_box_as_file") or "")
     drawn = ("after_text", "developability", "mutations", "files")
     template = (Path(abi_mcp.__file__).resolve().parent
                 / "abi_panel" / "results.html").read_text()
