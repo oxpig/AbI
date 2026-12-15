@@ -170,3 +170,17 @@ same for everyone.
 **So: never register a second MCP server under a name the session already
 uses.** If a panel goes blank while the tools still answer, look for a
 duplicate name before looking at the code.
+
+## The checkout's server is named `abi-dev`, on purpose
+
+An installed plugin registers its server as `abi`. A checkout that also
+called itself `abi` gave the application two servers of one name, and the
+panel went blank -- measured twice, in two sessions, with no `resources/read`
+reaching the running server at all. Renaming either one brings the panel
+straight back.
+
+So the checkout's `.mcp.json` names its server `abi-dev`. Anyone who clones
+this repository while the plugin is installed gets both, and neither hides
+the other. Its tools appear as `mcp__abi-dev__*`; nothing else changes,
+since the skills call the Python backends directly and never go through a
+tool name.
