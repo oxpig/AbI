@@ -171,6 +171,13 @@ reintroduce it later without asking again.
 (what a TAP flag means), reading a file the user pointed at, the session-start
 environment check, and the `nvidia-smi` / `nproc` resource check.
 
+**`show_results` is one of them: call it straight away.** It opens a run
+that already exists in the panel. It runs no model, writes nothing, changes
+nothing, and takes about a second. Asking to approve a plan before looking
+at a run that is already on disk costs the user a minute and buys nothing —
+and reading the reference and the signatures first costs them another. Show
+the run, then read whatever the next step needs.
+
 **Anything about a sequence, structure or score the user gave you goes to a
 tool** — what chain it is, its CDRs, its germline, whether it is an antibody at
 all — every time, even when you can see the answer. By eye you are often right
