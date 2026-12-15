@@ -191,7 +191,8 @@ Model weights (1.5 GB) download when each tool first runs, and the OAS database
 | `--fetch-weights` | download every model weight now rather than on first use — do this on a cluster, from a login node |
 | `--extra cpu` | force the CPU environment on a machine that has a GPU |
 | `--oas-tier none\|tiny\|small\|full` | how much of OAS to fetch (default `none` — only KA-Search needs it) |
-| `--env-dir PATH` | build the environment somewhere else — see *Where the environment is built* |
+| `--env-dir PATH` | build the environment somewhere else — see *Where the environment and the downloads go* |
+| `--cache-dir PATH` | keep model weights and the OAS database somewhere else; moves what is already there |
 
 ### What setup cannot get for you
 
@@ -234,24 +235,33 @@ route out gets a clear error rather than a long timeout. Set
 > in the config to shared storage so the job can see what the login node
 > downloaded — `$XDG_CACHE_HOME` often points at node-local scratch.
 
-### Where the environment is built
+### Where the environment and the downloads go
 
-Setup picks the place for you, and the two cases differ:
+On the first install, setup asks where to put two things, proposes a place for
+each, and shows how much room is free there:
 
-| How you have AbI | Where the environment goes |
-|---|---|
-| cloned repository | `.venv` beside the code |
-| installed as a plugin | under `${CLAUDE_PLUGIN_DATA}` — **not** the plugin root, which a version update replaces |
+| What | Size | Proposed |
+|---|---|---|
+| the environment (AbI's software) | about 4 GB on CPU, 7 GB on GPU | `.venv` beside the code for a clone; `${CLAUDE_PLUGIN_DATA}` for the plugin (**not** the plugin root, which a version update replaces) |
+| the downloads (model weights, the OAS database) | 1.5 GB, plus the OAS tier you fetch | `~/.cache/abi` |
 
-Override it with `--env-dir PATH`, which works either way. Two reasons to:
-a home directory on NFS or Lustre, where writing 4 GB of small files is several
-times slower than local disk; or one environment for a whole group, built once
-on shared storage.
+`/abi:setup` asks with buttons; `python3 abi_setup.py` in a terminal asks at the
+prompt, and Enter accepts the proposal. Run without a terminal, setup takes the
+proposals. To answer up front, pass `--env-dir PATH` and `--cache-dir PATH`.
 
-Either path is recorded in `~/.config/abi/config.json`, so a second install
-finds it. Run setup from a clone and then install the plugin, or update the
-plugin, and nothing is rebuilt: setup reads that file, adopts the interpreter if
-it is still there, and reports the install as complete.
+Reasons to choose another place: a home directory with a small quota (the free
+space shown is the filesystem's, and a cluster quota is usually tighter), a home
+on NFS or Lustre where 4 GB of small files is slow to write, or one install
+shared by a group. On a cluster, both places must be visible from the compute
+nodes.
+
+The answers are recorded in `~/.config/abi/config.json`, so a re-run or a plugin
+update reuses them without asking. The plugin and each clone keep their own
+environment. To move one later, run setup again with `--env-dir` or
+`--cache-dir`:
+- **Moving the downloads** moves what is already there.
+- **Moving the environment** builds a new one. Setup prints the old one's path
+  and size; delete it yourself when you no longer need it.
 
 ### Using an environment you already have
 
