@@ -104,6 +104,10 @@
   .readout { font-family: var(--mono); font-size: 12px; color: var(--muted);
              margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
   .readout b { color: var(--text); font-weight: 600; }
+  textarea.ask { display: block; width: 100%; margin-top: 6px; resize: vertical;
+          font-family: var(--mono); font-size: 12px; color: var(--text);
+          background: var(--bg); border: 1px solid var(--rule);
+          border-radius: 6px; padding: 6px; }
   .readout button { appearance: none; font: inherit; color: var(--muted);
     background: transparent; border: 1px solid var(--border);
     border-radius: 999px; padding: 0 7px; cursor: pointer; }
@@ -387,7 +391,8 @@ function developability() {
   const rows = DATA.developability.map((row) => {
     const by = {};
     row.flags.forEach((f) => { by[f.key] = f; });
-    return "<tr" + (row.is_parental ? ' class="parental"' : "") + ">"
+    return "<tr data-name=\"" + esc(row.name) + "\""
+      + (row.is_parental ? ' class="parental"' : "") + ">"
       + '<td class="name">' + row.name
       + (row.is_parental ? ' <span class="chip">parental</span>' : "")
       + "</td>"
@@ -1016,20 +1021,33 @@ function selectRow(row, text) {
   // says so; in the same page opened as a file there is no way back, so
   // it puts the question on the clipboard -- one paste rather than none.
   where.innerHTML = '<button class="btn small" type="button" id="askbtn">'
-    + "Ask about this</button> <span id=\"asktext\"></span>";
+    + "Ask about this</button> <span id=\"asktext\"></span>"
+    + '<textarea class="ask" id="askbox" rows="3" readonly hidden></textarea>';
   el("asktext").textContent = text;
   if (where.scrollIntoView) where.scrollIntoView({block: "nearest"});
   el("askbtn").addEventListener("click", () => {
     const question = "About the AbI panel selection — " + text
       + ". What does it mean, and what should I do about it?";
+    const said = (words) => { el("asktext").textContent = words; };
     if (typeof sendPrompt === "function") {
-      try { sendPrompt(question); el("asktext").textContent = "sent to the chat"; return; }
+      try { sendPrompt(question); said("sent to the chat"); return; }
       catch (error) { /* fall through to the clipboard */ }
     }
+    // A page opened as a file is often not allowed to write the clipboard:
+    // the API is missing, or rejects without saying so, and the button then
+    // looked dead. Whatever happens, the question itself goes on screen,
+    // selected -- so the press always does something the user can act on.
+    const show = () => {
+      const box = el("askbox");
+      if (!box) return;
+      box.value = question;
+      box.hidden = false;
+      if (box.select) box.select();
+    };
     const copy = navigator.clipboard && navigator.clipboard.writeText
       ? navigator.clipboard.writeText(question) : Promise.reject();
-    copy.then(() => { el("asktext").textContent = "copied — paste it to Claude"; },
-              () => { el("asktext").textContent = text; });
+    copy.then(() => { said("copied — paste it to Claude"); show(); },
+              () => { said("copy this and paste it to Claude:"); show(); });
   });
 }
 
@@ -1341,11 +1359,22 @@ function bindCompare() {
   });
 }
 
+// Every tab a click can land in gets the same button; a flag row is the one
+// most likely to be asked about, so it is a selection like any other.
+function bindDevelopability() {
+  el("tab-developability").addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-name]");
+    if (row) selectRow(row, candidateText(row.dataset.name));
+  });
+}
+
 // --- tabs ------------------------------------------------------------------
 
 const TABS = {
   compare: () => { el("tab-compare").innerHTML = compare() + statusLine(); },
-  developability: () => { el("tab-developability").innerHTML = developability(); },
+  developability: () => {
+    el("tab-developability").innerHTML = developability() + statusLine();
+  },
   structure: bootStructure,
   mutations: redrawMutations,
   files: redrawFiles,
@@ -1353,6 +1382,7 @@ const TABS = {
 };
 // Listeners go on the cards once; the cards' contents are redrawn freely.
 bindCompare();
+bindDevelopability();
 bindMutations();
 bindFiles();
 bindLiabilities();

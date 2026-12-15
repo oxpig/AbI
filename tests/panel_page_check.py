@@ -96,7 +96,10 @@ globalThis.panelNodes = nodes;
 globalThis.copiedText = "";
 Object.defineProperty(globalThis, "navigator", {
   configurable: true,
-  value: { clipboard: { writeText: (t) => { globalThis.copiedText = t; return Promise.resolve(); } } },
+  value: { clipboard: { writeText: (t) => {
+    if (globalThis.clipboardRefuses) return Promise.reject(new Error("denied"));
+    globalThis.copiedText = t; return Promise.resolve();
+  } } },
 });
 """
 
@@ -176,6 +179,17 @@ selectRow(null, "candidate TEST_PICK: CNN_P 1");
 panelNodes["askbtn"].click();
 await tick(); await tick();
 out.ask_copied = globalThis.copiedText;
+out.ask_box_after_copy = (panelNodes["askbox"] || {}).value || "";
+// The clipboard is often refused outright in a page opened as a file, and
+// the button then looked dead. The question has to land on screen anyway.
+globalThis.clipboardRefuses = true;
+panelNodes["askbtn"].handlers = {};
+selectRow(null, "candidate TEST_PICK: CNN_P 1");
+panelNodes["askbtn"].click();
+await tick(); await tick();
+out.ask_box_refused = (panelNodes["askbox"] || {}).value || "";
+out.ask_text_refused = (panelNodes["asktext"] || {}).textContent || "";
+globalThis.clipboardRefuses = false;
 // The route this host is known to deliver, on its own: a result with no
 // text content at all, only structuredContent.
 deliver({ method: "ui/notifications/tool-result", params: { result: {
@@ -334,6 +348,20 @@ def main() -> int:
           "TEST_PICK" in (out.get("sent_prompt") or ""), out.get("sent_prompt") or "")
     check("rendered as a file, with no chat to hand it to, it copies instead",
           "TEST_PICK" in (out.get("ask_copied") or ""), out.get("ask_copied") or "")
+    check("with the clipboard refused, the question still lands on screen",
+          "TEST_PICK" in (out.get("ask_box_refused") or "")
+          and "paste" in (out.get("ask_text_refused") or ""),
+          (out.get("ask_text_refused") or "") + " | "
+          + (out.get("ask_box_refused") or "")[:80])
+    drawn = ("after_text", "developability", "mutations", "files")
+    template = (Path(abi_mcp.__file__).resolve().parent
+                / "abi_panel" / "results.html").read_text()
+    card = template.split('id="tab-structure"')[1].split("</div>\n<div")[0]
+    check("every tab has somewhere for the button to appear",
+          all('class="status"' in (out.get(k) or "") for k in drawn)
+          and 'class="status"' in card,
+          str([(k, 'class="status"' in (out.get(k) or "")) for k in drawn]
+              + [("structure", 'class="status"' in card)]))
     check("each colouring has its own legend",
           all(out["legend_" + k] for k in ("paratope", "flex", "muts"))
           and "Paragraph" in out["legend_paratope"])
