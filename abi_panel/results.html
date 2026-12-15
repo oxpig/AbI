@@ -1053,7 +1053,12 @@ function selectRow(row, text) {
         role: "user",
         // The host wants an array here. The spec's own example shows a
         // single object, and this host answers that with "expected array".
-        content: [{ type: "text", text: "Selected in the AbI panel: " + text }],
+        // The run's path, not just its name: with two runs open in one
+        // conversation the name alone does not say which, and it is the
+        // path that lets the files behind the number be read.
+        content: [{ type: "text",
+                    text: "Selected in the AbI panel, run " + DATA.run
+                          + ": " + text }],
       }).then(() => { said("in the chat \u2014 ask your question"); CHAT = "ok"; },
               (error) => {
                 // Why the host said no is the one thing that cannot be seen
@@ -1458,7 +1463,8 @@ function report(line) { STATUS = line; publish(); }
 function publish() {
   const text = "AbI panel (loaded " + LOADED + "): " + STATUS
     + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
-    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "")
+    + (SELECTION ? " | The user selected, in run " + (DATA && DATA.run)
+                   + ": " + SELECTION : "")
     + (CHAT ? " [ui/message " + CHAT + "]" : "");
   if (!initialized) { pendingReport = text; return; }
   try {
