@@ -1014,6 +1014,8 @@ function bootStructure() {
 // itself; the next thing the user asks is read with it. One selection at a
 // time: a new one replaces the last.
 let SELECTION = null;
+//: What the host did with the last `ui/message`, carried in the report.
+let CHAT = "";
 const esc = (v) => String(v === null || v === undefined ? "" : v)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
@@ -1050,9 +1052,15 @@ function selectRow(row, text) {
       request("ui/message", {
         role: "user",
         content: { type: "text", text: "Selected in the AbI panel: " + text },
-      }).then(() => { said("in the chat \u2014 ask your question"); },
-              () => { said("Claude knows you mean " + text
-                           + " \u2014 ask your question"); });
+      }).then(() => { said("in the chat \u2014 ask your question"); CHAT = "ok"; },
+              (error) => {
+                // Why the host said no is the one thing that cannot be seen
+                // from the screen, so it goes into the next report.
+                CHAT = "refused: " + (error && error.message || "no reason");
+                said("Claude knows you mean " + text
+                     + " \u2014 ask your question");
+                publish();
+              });
       return;
     }
     // Opened as a file there is no way back to the conversation, so the
@@ -1448,7 +1456,8 @@ function report(line) { STATUS = line; publish(); }
 function publish() {
   const text = "AbI panel (loaded " + LOADED + "): " + STATUS
     + (DISPLAY_NOTE ? " (" + DISPLAY_NOTE + ")" : "")
-    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "");
+    + (SELECTION ? " | The user selected, in the panel: " + SELECTION : "")
+    + (CHAT ? " [ui/message " + CHAT + "]" : "");
   if (!initialized) { pendingReport = text; return; }
   try {
     request("ui/update-model-context", { content: [{ type: "text", text }] })
