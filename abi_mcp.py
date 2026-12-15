@@ -543,7 +543,11 @@ HOLD_WAIT = 20.0
 #: that for 20 s and then answering with the empty template replaced a drawn
 #: panel with "no run reached it". So once there is a page to fall back on,
 #: the wait is short and the answer is that page.
-HOLD_WAIT_FILLED = 2.0
+#: Measured: the host reads the slot about six seconds before it sends the
+#: call, so a short wait answers with the *previous* run's page and the
+#: panel shows stale data. Long enough for the call to arrive, short enough
+#: that a slot no call will fill still falls back.
+HOLD_WAIT_FILLED = 15.0
 
 
 def _trace(text: str) -> None:
@@ -935,8 +939,29 @@ class Server:
         return {"jsonrpc": "2.0", "id": message_id, "result": result}
 
 
+def _warm_up() -> None:
+    """Import what the first `show_results` needs, before it is asked for.
+
+    Measured on this machine: building a run takes under a second, and
+    importing the module that does it takes 49 -- pandas, off a shared
+    filesystem. The host reads a call's page a few seconds before it sends
+    the call and does not wait a minute, so that import is the difference
+    between a panel and an empty one. It happens once, in the background,
+    while the session is still being set up.
+    """
+    try:
+        from abi_panel import results as _results           # noqa: F401
+        from abi_report import viewer_js
+        viewer_js()
+    except Exception as error:                 # noqa: BLE001 - not fatal
+        print(f"abi_mcp: warm-up skipped: {error!r}", file=sys.stderr,
+              flush=True)
+
+
 def serve(stdin=None, stdout=None, tools=None) -> int:
     server = Server(tools if tools is not None else abi_tools.discover())
+    import threading
+    threading.Thread(target=_warm_up, daemon=True).start()
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
 
