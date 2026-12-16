@@ -182,7 +182,6 @@ def main() -> int:
     # server's working directory is the host's, not the repository, so a
     # relative path cannot be resolved against it.
     if runs:
-        import os
         one = runs[0]
         spellings = [str(one), f"outputs/claude_code/{one.name}",
                      f"claude_code/{one.name}"]
