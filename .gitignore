@@ -69,3 +69,8 @@ space2_clusters_*.csv
 testset_with_issues.csv
 abagent_reference_cot.md
 raw_video/
+
+# ---- Demo video: uploaded to GitHub as an attachment, never committed ----
+*.mp4
+*.m4v
+*.mov

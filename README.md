@@ -1,98 +1,124 @@
 # AbI — OPIG Antibody Engineering Assistant
 
-AbI is a [Claude Code](https://claude.com/claude-code) agent that drives OPIG's
-antibody engineering tools — for **optimization** (humanization + developability),
-**characterization**, **structure analysis**, and **similarity search**. You talk to
-it in natural language; it runs the tools, interprets the results, and (for
-optimization) walks a gated, user-checkpointed pipeline.
+AbI is an AI assistant for antibody engineering, providing a natural-language
+interface to OPIG's antibody engineering tools. It runs tools, interprets
+results, and supports both individual analyses and multi-step antibody
+optimisation workflows.
 
-## Start here — with Claude
+No programming experience is required.
 
-This is the supported route, and you do not need to know how to code. AbI
-runs inside the **Claude Code app**: you type what you want in ordinary
-English, and it runs the scientific tools for you.
+<!-- VIDEO: upload AbI_demo.mp4 in GitHub's README editor (drag it into the
+     text box) and replace the line below with the URL GitHub inserts,
+     https://github.com/user-attachments/assets/..., on a line of its own. -->
+https://github.com/user-attachments/assets/REPLACE-WITH-UPLOADED-VIDEO-ID
 
-**1. Open the Claude Code app and pick a folder.** Any folder will do — your
-Documents folder is fine. AbI will keep its results there. You are not
-expected to put anything in it yourself.
+## Quick start
 
-**2. Type these three lines, one at a time**, into the message box, pressing
-Enter after each and waiting for it to finish:
+AbI runs inside the [Claude Code](https://claude.com/claude-code) app.
 
-```
-/plugin marketplace add oxpig/AbI
-```
+1. Open the Claude Code app and choose a folder (any folder — AbI saves its
+   results there).
+2. Type these three commands into the message box, one at a time:
 
-```
-/plugin install abi@oxpig
-```
+   ```
+   /plugin marketplace add oxpig/AbI
+   ```
 
-```
-/abi:setup
-```
+   ```
+   /plugin install abi@oxpig
+   ```
 
-The third one does the real work: it looks at your computer, installs the right
-version of everything, tests it, and tells you what your machine can do. It
-takes a few minutes on a good connection and downloads about 1 GB (4 GB on a
-computer with an NVIDIA graphics card). You only ever do this once. Each
-scientific model downloads the first time you use it.
+   ```
+   /abi:setup
+   ```
 
-**3. Then just ask.** For example, paste an antibody sequence and type:
+3. Paste an antibody sequence and ask a question, for example:
 
-> Can you number this antibody with ANARCI?
+   > Can you assess the humanness score of this antibody?
 
-or
+Setup automatically installs dependencies, tests them, and reports what your
+machine can run. It is a one-time step of a few minutes (about 1 GB to
+download, 4 GB with an NVIDIA GPU). If something goes wrong later, type
+`/abi:doctor`.
 
-> How human is this antibody? Humanize it if it needs it.
+The `abi` plugin can be disabled or re-enabled at any time from the plugins panel.
 
-If something looks wrong later, type `/abi:doctor` and it will tell you what
-is broken and how to fix it.
+> [!WARNING]
+> **Private or proprietary sequences.** The scientific tools run on your own
+> machine, but everything you type or paste into the conversation, including
+> sequences, and the tool results AbI reads back are sent to Anthropic's AI
+> model to be processed. Do not paste confidential sequences unless your
+> organisation's data policy allows it.
 
-**Turning it off.** Once AbI is installed, Claude reaches for it whenever a
-question is about an antibody — which is the point, but not always what you
-want. Open the plugins panel and disable `abi`, or set it in
-`~/.claude/settings.json`:
+## What can AbI do?
 
-```json
-{ "enabledPlugins": { "abi@oxpig": false } }
-```
+| Capability | Example prompt |
+|---|---|
+| Characterise a sequence — numbering, chain type, species, CDRs, germline, liabilities, humanness | *"Is this an antibody? What can you tell me about it?"* |
+| Assess and improve humanness | *"Can you assess the humanness score of this antibody?"* |
+| Check developability | *"Run TAP on this antibody."* |
+| Predict and analyse structure — model confidence, paratope, CDR-loop flexibility | *"Predict the structure and tell me the paratope and loop flexibility."* |
+| Search known antibodies in OAS | *"Find the closest known antibodies to this VH."* |
+| Run a full optimisation campaign | *"Humanise and optimise this antibody and give me 5 diverse candidates."* |
+| Visualise results | *"Show me the candidates and which mutations are risky."* |
 
-Nothing is deleted: the environment and the weights stay where they are, and
-enabling it again costs no download. For one answer rather than for good, just
-say you want it answered without running anything.
+<table align="center">
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/screenshots/structural-risk.png" alt="A humanised antibody candidate with each substitution coloured by structural risk" width="400"><br>
+      <em>Visualisation of mutation risks identified by AbI, coloured by where each substitution sits in the structure.</em>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/screenshots/structure-viewer.png" alt="AbI report showing a predicted structure coloured by Paragraph paratope score" width="400"><br>
+      <em>The predicted paratope, coloured by Paragraph score.</em>
+    </td>
+  </tr>
+</table>
 
-## The environment
+## Optimisation workflow
 
-`/abi:setup` builds one pinned Python environment (`>=3.11,<3.12`) holding the
-tools below. Three entry points share it: the skills, which call the backends in
-`claude_agent.py`; `abi_cli.py`, for a shell or a script; and `abi_mcp.py`, which
-serves the same tools over MCP — JSON schemas included — to any client that
-speaks the protocol.
+For a full optimisation, AbI works through these phases in order, pausing for
+your approval between them (or running unattended, if you ask it to):
 
-| Tool | Version | What it does |
+1. **Intake** — agrees the objective, number of candidates and mutation budget.
+2. **Validate** — numbers both chains and confirms they are antibody variable domains.
+3. **Humanise** — scores humanness and humanises the framework, leaving the CDRs intact.
+4. **Developability** — runs TAP and a liability scan, then fixes issues one at a time.
+5. **Diversify and select** — generates a candidate pool, screens it for binding risk, and picks the final set.
+
+Throughout, **binding comes first**: CDRs and the paratope are protected, and
+every generated residue is re-checked.
+
+## Integrated tools
+
+AbI installs and drives the following tools. Exact versions are pinned in
+`pyproject.toml` and `uv.lock`.
+
+| Purpose | Tool | What it does |
 |---|---|---|
-| ANARCI | `2026.2.13.2` | IMGT / Chothia / Kabat numbering, chain type, species, germline assignment |
-| ANARCII | `2.0.5` | alignment-free ML numbering, the successor to ANARCI |
-| SCALOP | `fcf193d` | canonical CDR conformation class |
-| TAP | `>=2.0.1` | five developability flags — CDR length, PSH, PPC, PNC, SFvCSP — against 934 clinical-stage therapeutics |
-| Humatch | `06205ad` | CNN humanness per chain and paired; germline-targeted humanisation |
-| Hu-mAb | SAbBox | per-V-gene Random-Forest humanness |
-| ImmuneBuilder (ABodyBuilder2) | `1.2` | Fv structure prediction with per-residue predicted error |
-| Paragraph | `1052d66` | paratope prediction — the residues that contact the antigen |
-| ITsFlexible | `710600a` | per-loop CDR flexibility, in calibrated bands |
-| AbLang | `0.3.1` | single-chain language model; restores truncated residues |
-| AbLang2 | `0.2.1` | paired VH/VL language model; scores and proposes residues at masked positions |
-| LICHEN | `b24c080` | a light chain co-optimized for the given heavy, and its score |
-| p-IgGen | `a4030ba` | paired generative model, for expanding a pool past what masking reaches |
-| KA-Search | `0.0.20` | nearest neighbours in OAS, by whole-chain or CDR identity |
-| SPACE2 | `1c98bd1` | structural clustering of a candidate pool |
-| AntiFold | `0.3.1` | inverse folding — redesigns a region against its own structure. DTU, not OPIG |
+| **Numbering and annotation** | ANARCI | IMGT / Chothia / Kabat numbering, chain type, species, germline |
+| | ANARCII | alignment-free ML numbering |
+| | SCALOP | canonical CDR conformation class |
+| **Humanness and humanisation** | Humatch | CNN humanness per chain and paired; germline-targeted humanisation |
+| | Hu-mAb | per-V-gene Random-Forest humanness (optional, OPIG-internal) |
+| **Developability** | TAP | five developability metrics against clinical-stage therapeutics |
+| **Structure** | ImmuneBuilder (ABodyBuilder2) | Fv structure prediction with per-residue error |
+| | Paragraph | paratope prediction |
+| | ITsFlexible | CDR-loop flexibility |
+| **Sequence design and generation** | AbLang | single-chain language model; restores truncated residues |
+| | AbLang2 | paired VH/VL language model; scores and proposes residues |
+| | LICHEN | generates a light chain for a given heavy chain |
+| | p-IgGen | paired generative model |
+| | AntiFold | inverse folding against the antibody's own structure (DTU) |
+| **Repertoire search and clustering** | KA-Search | nearest neighbours in OAS |
+| | SPACE2 | structural clustering of candidates |
 
-## Start here — with your own agent, or none
+Please cite the original tools alongside AbI when you use their results.
 
-The tools are plain Python and depend on no model, so anything can drive them.
+## Advanced usage
 
-**1. Get the code and build the environment.** You need Python 3.11+ and git.
+The tools are plain Python and need no AI model, so you can drive them from
+your own agent, a script, or the command line. You need Python 3.11+ and git:
 
 ```bash
 git clone https://github.com/oxpig/AbI.git && cd AbI
@@ -102,26 +128,14 @@ git clone https://github.com/oxpig/AbI.git && cd AbI
 python3 abi_setup.py
 ```
 
-Setup detects the machine, builds a GPU or CPU environment accordingly,
-verifies the result by running real tools, and prints what this machine can
-and cannot do. It downloads about 4.2 GB for the GPU environment (1 GB for
-CPU), which unpacks to 8.9 GB (4.3 GB) on disk. You do it once. The model
-weights, 1.5 GB in all, are **not** fetched by setup: each tool downloads its
-own on first use, into a shared cache. `--fetch-weights` gets them all up
-front. The OAS database is **not** fetched by
-default: only KA-Search uses it, and the smallest usable tier is another
-2.8 GB, so pass `--oas-tier small` if you want to search OAS.
-`python3 abi_setup.py --check` reports the state of an existing install
-without changing anything.
+Model weights download on first use (`--fetch-weights` gets them all now), and
+the OAS database only when asked for (`--oas-tier small`).
+`python3 abi_setup.py --check` reports on an existing install without changing it.
 
-**2. Then pick a door.**
+### Available interfaces
 
-**MCP**, the usual way to give an agent a set of tools. `abi_mcp.py` serves
-all 22 over stdio, and the client gets their names, argument schemas and usage
-notes from the server, so there is nothing to declare by hand. It also serves
-`abi://reference` as a resource — the tool reference with VRAM and runtime
-costs, the Core Principles and the optimization spine — so a client on another
-model can read the same operating notes the skills give Claude:
+**MCP server** — `abi_mcp.py` serves every tool over stdio, with argument
+schemas and usage notes, plus the `abi://reference` resource:
 
 ```json
 {
@@ -134,9 +148,7 @@ model can read the same operating notes the skills give Claude:
 }
 ```
 
-**The command line**, for scripts, cluster jobs and no agent at all. JSON on
-stdout, exit 1 on failure. Run it with the interpreter setup built, from the
-repository — the tools are installed in that environment, not on `PATH`:
+**Command line** — JSON on stdout, exit code 1 on failure:
 
 ```bash
 .venv/bin/python -m abi_cli list
@@ -146,21 +158,17 @@ repository — the tools are installed in that environment, not on `PATH`:
 .venv/bin/python -m abi_cli run_tap --heavy QVQ... --light DIQ...
 ```
 
-**The agent instructions** are in `.claude/skills/` as plain Markdown: the
-gated optimization pipeline and the per-phase procedures. They are written for
-Claude Code and name two of its tools — `AskUserQuestion` for the interview
-steps, `Artifact` for publishing a report — and the rest is
-framework-neutral prose. Adapt them to your own agent as you see fit; we don't
-maintain ports. How closely a given model follows a gated procedure is worth
-measuring rather than assuming, which is what
-`tests/baseline_benchmark_prompts.md` is for.
+**Agent instructions** — `.claude/skills/` holds the workflow as plain
+Markdown. It is written for Claude Code but is mostly framework-neutral, and
+`tests/baseline_benchmark_prompts.md` lets you measure how well another model
+follows it.
 
 ---
 
-## For developers
+## Development
 
-`CLAUDE.md` = agent behavior. `abi_reference.md` = Core Principles + the
-optimization spine. `abi_signatures.md` = the tool catalog.
+The `ab-conduct` skill = agent behaviour (`CLAUDE.md` only points at it). `abi_reference.md` = Core Principles + the
+optimisation workflow. `abi_signatures.md` = the tool catalog.
 `.claude/skills/` = per-phase and standalone procedures.
 
 ### Install from a clone
@@ -182,7 +190,7 @@ runs a quick check with real tools, and prints what this machine can and cannot
 do.
 
 The first run downloads about 4.2 GB for the GPU environment (1 GB for CPU).
-Model weights (1.5 GB) download when each tool first runs, and the OAS database
+Model weights (2.1 GB) download when each tool first runs, and the OAS database
 (2.8 GB) only when you ask for it. Useful flags:
 
 | Flag | Why |
@@ -194,13 +202,14 @@ Model weights (1.5 GB) download when each tool first runs, and the OAS database
 | `--env-dir PATH` | build the environment somewhere else — see *Where the environment and the downloads go* |
 | `--cache-dir PATH` | keep model weights and the OAS database somewhere else; moves what is already there |
 
-### What setup cannot get for you
+### Optional dependencies
 
-One asset is OPIG-internal and has no public source:
+Two assets are OPIG-internal and have no public source. `run_humab` needs both:
 
 | Asset | Blocks | Effect elsewhere |
 |---|---|---|
-| Hu-mAb Random-Forest models | `run_humab` | none by default — humanness uses Humatch, and Hu-mAb is opt-in |
+| SAbBox Singularity image | `run_humab` | none by default — humanness uses Humatch, and Hu-mAb is opt-in |
+| Hu-mAb Random-Forest models | `run_humab` | as above |
 
 Inside OPIG, point at the shared copies in `~/.config/abi/config.json` and both
 work:
@@ -208,6 +217,7 @@ work:
 ```json
 {
   "assets": {
+    "sabbox_image": "/path/to/sabbox.sif",
     "humab_models": "/path/to/humab_models"
   }
 }
@@ -242,15 +252,16 @@ each, and shows how much room is free there:
 
 | What | Size | Proposed |
 |---|---|---|
-| the environment (AbI's software) | about 4 GB on CPU, 7 GB on GPU | `.venv` beside the code for a clone; `${CLAUDE_PLUGIN_DATA}` for the plugin (**not** the plugin root, which a version update replaces) |
-| the downloads (model weights, the OAS database) | 1.5 GB, plus the OAS tier you fetch | `~/.cache/abi` |
+| the environment (AbI's software) | about 4 GB on CPU, 9 GB on GPU | `.venv` beside the code for a clone; `${CLAUDE_PLUGIN_DATA}` for the plugin (**not** the plugin root, which a version update replaces) |
+| the downloads (model weights, the OAS database) | 2.1 GB, plus the OAS tier you fetch | `~/.cache/abi` |
 
 `/abi:setup` asks with buttons; `python3 abi_setup.py` in a terminal asks at the
 prompt, and Enter accepts the proposal. Run without a terminal, setup takes the
 proposals. To answer up front, pass `--env-dir PATH` and `--cache-dir PATH`.
 
-Reasons to choose another place: a home directory with a small quota (the free
-space shown is the filesystem's, and a cluster quota is usually tighter), a home
+Reasons to choose another place: a home directory with a small quota (setup counts
+a CephFS quota in the free space it shows; other quotas, such as NFS or Lustre
+ones, it cannot see, so the real room there may be less), a home
 on NFS or Lustre where 4 GB of small files is slow to write, or one install
 shared by a group. On a cluster, both places must be visible from the compute
 nodes.
@@ -283,13 +294,13 @@ differently will fail on its own.
 *builds*, not a way to adopt what is there: `uv sync` prunes whatever the
 lockfile does not list.
 
-### OAS database tiers
+### OAS database tiers (recommended: `small`)
 
 The tiers differ in **coverage**, not just size. `tiny` holds human heavy chains
 only, so `species=` is inert and `chain="Light"` fails outright against it:
 
 - tiny, 10M seqs, 260 MB
-- small, 86M seqs, 2.8 GB — the floor for honest results, and what to ask for
+- small, 86M seqs, 2.8 GB — the recommended tier: the smallest that gives representative results
 - full, 2.4B seqs, 63 GB
 
 Setup fetches none of them. KA-Search is the only tool that reads OAS, so the
@@ -306,90 +317,28 @@ instead of downloading it.
 
 | Platform | Status |
 |---|---|
-| Linux + NVIDIA | verified: setup 5/5, every tool 7/7 |
-| Linux CPU-only | verified: every tool 7/7 |
-| macOS (Apple silicon) | **untested.** No GPU is possible there; some compiled wheels may not have arm64 builds |
+| Linux + NVIDIA | verified: setup 5/5, every tool except Hu-mAb |
+| Linux CPU-only | verified: setup 5/5, every tool except Hu-mAb |
+| macOS (Apple silicon) | works: CPU only (no GPU is possible there). Needs macOS 14 or later and the Xcode command-line tools (`xcode-select --install`) |
 | Windows | untested |
 
-## The optimization pipeline
+### Skills
 
-When you ask AbI to optimize or humanize an antibody, it walks a fixed, gated
-pipeline — **one phase at a time, pausing for your approval between phases**:
+`ab-conduct` holds the operating rules and is loaded before any tool runs;
+every other skill opens by loading it. Pipeline skills: `ab-optimization-intake`,
+`ab-opt-validate`, `ab-opt-humanize`, `ab-opt-developability-fix`,
+`ab-opt-diversify`, `ab-diversity-select`. Standalone skills: `ab-characterize`,
+`ab-structure-analysis`, `ab-search`, `ab-visualize`.
 
-- **Phase 0 — Intake** — asks what you want: objective, how many candidates, how
-  diverse, V-gene breadth, mutation budget, and whether to checkpoint each phase or
-  run unattended.
-- **Phase 1 — Validate** — numbers both chains (ANARCI), confirms they're antibody
-  variable domains (**stops** on a TCR or non-antibody), notes chain type + species,
-  and restores any truncated chain.
-- **Phase 2 — Check humanness → humanize if needed** — scores humanness with **two**
-  tools (Humatch + Hu-mAb). If a chain isn't human enough, it humanizes the
-  *framework* (keeping the CDRs / binding loops intact) and builds variants across
-  therapeutic V-gene families.
-- **Phases 3–4 — Assess & fix developability** — runs **TAP** (aggregation / charge /
-  hydrophobicity flags) and scans for **sequence liabilities**, then fixes issues
-  in priority order: targeted liability fixes → framework charge/hydrophobicity
-  compensation → CDR fixes only as a last resort. One change at a time, re-scored
-  after each.
-- **Phase 5a — Diversify** — over-generates a pool of candidates (LICHEN, AbLang2
-  masking, …), then screens them for anything that risks antigen binding.
-- **Phase 5b — Select** — picks the final N by the axis you choose: structural
-  diversity, distinct mutations, mutation-count spread, or best score.
+### CPU-compatible tools
 
-Two rules hold throughout: **binding comes first** (CDRs/paratope are protected,
-generated residues are re-checked), and **no single fix is stamped onto every
-candidate** without a real search for alternatives.
-
-## Skills
-
-`ab-conduct` carries the operating rules and is read **before any tool runs**:
-present a plan and get approval first, show the non-trivial parameters chosen,
-keep `state.json` current, and check resources before a long job. Its two
-companion files cover delegation (`operators.md`) and tool failures
-(`failures.md`). Every other skill opens by loading it.
-
-Each pipeline phase is then a **skill** the agent loads only while that phase is
-active (so it isn't holding the whole procedure at once):
-
-| Skill | Phase | What it does |
-|---|---|---|
-| `ab-optimization-intake` | 0 | Interviews you for campaign requirements → writes `intake_config` (incl. checkpoint preference). |
-| `ab-opt-validate` | 1 | ANARCII numbering, chain type; STOP on non-antibody / TCR; restore incomplete chains. |
-| `ab-opt-humanize` | 2 | Humanness via Humatch + Hu-mAb (Hu-mAb refines the Humatch output); framework V-gene diversity. |
-| `ab-opt-developability-fix` | 3–4 | TAP + liabilities, then directed liability / framework / CDR fixes. Holds the TAP + liability tables. |
-| `ab-opt-diversify` | 5a | 3-question diversity gate, over-generation (LICHEN + AbLang2), binding-risk screens, reflection checkpoint. |
-| `ab-diversity-select` | 5b | Structure-aware final selection + selection-intent question (structural / distinct-mutations / mutation-count-spread / score-first). Bundled Python scripts. |
-
-**Standalone tool skills** (not part of the pipeline — use any on their own):
-
-| Skill | What it does |
-|---|---|
-| `ab-search` | KA-Search over OAS — closest / most similar antibodies, similar-CDR3 relatives, repertoire proximity. Defaults to the `small` DB, not the misleading `tiny` default. |
-| `ab-characterize` | One-pass profile of a sequence: number + chain type + species + CDRs + closest germline, liabilities scan, humanness snapshot. Describe-only. |
-| `ab-structure-analysis` | Predict structure (ABodyBuilder2) + model confidence + paratope (Paragraph) + CDR-loop flexibility (ITsFlexible). |
-| `ab-visualize` | Build a self-contained HTML report for a run — candidate table, substitutions marked by structural risk, 3D viewer against the parental. Also TAP's patch map: ask why a flag is amber and it renders the five metrics against TAP's thresholds with the patch residues on the structure. Read-only; works on runs made before the skill existed. |
-
-## Example asks
-
-- *"Humanize and optimize this antibody, give me 5 diverse candidates."* → the full
-  pipeline above.
-- *"Is this an antibody?"* → `ab-characterize`, which also numbers it and
-  reports the CDRs, germline, liabilities and humanness.
-- *"Predict the structure and tell me the paratope and loop flexibility."* →
-  `ab-structure-analysis`.
-- *"Find the closest known antibodies to this VH in OAS."* → `ab-search`.
-
-## Tools
-
-CPU tools (fast, free-running): `anarci_number`, `check_liabilities`,
+Run without a GPU: `anarci_number`, `check_liabilities`,
 `suggest_liability_fixes`, `mutate_sequence`, `run_scalop`, `run_paragraph`,
 `run_itsflexible`, `run_kasearch`, `ablang_restore`.
-GPU tools: `humatch_classify`, `humatch_humanise`, `predict_structure`, `run_tap`,
-`run_antifold`, `ablang2_score`, `run_lichen`, `run_piggen`.
-`run_humab` runs inside the OPIG-internal SAbBox singularity container.
-`run_tap` was open-sourced on 2026-12-01 and now runs natively, everywhere.
-
-Full signatures, VRAM/runtime, and usage notes are in `abi_signatures.md`.
+GPU recommended: `humatch_classify`, `humatch_humanise`, `predict_structure`,
+`run_tap`, `run_antifold`, `ablang2_score`, `run_lichen`, `run_piggen`.
+`run_humab` runs inside the OPIG-internal SAbBox container.
+Full signatures, VRAM and runtime are in `abi_signatures.md`.
 
 ### Calling a tool directly
 
@@ -426,30 +375,6 @@ For an MCP client, give the **file** path (`.../abi_mcp.py`), not
 where the module would not be on the path. That directory is also where the
 tools write their output.
 
-## Layout
-
-```
-claude_agent.py          tool backends (the execute_* functions)
-humatch_wrapper.py       Humatch shell-out helper (required by humatch tools)
-abi_reference.md         Core Principles + the optimization spine
-abi_signatures.md        tool catalog: signatures, VRAM/runtime, usage notes
-CLAUDE.md                points at ab-conduct; a plugin root's CLAUDE.md is
-                         never loaded as context, so the rules ship as a skill
-.claude/skills/          ab-conduct (operating rules) + per-phase + standalone
-.claude/commands/        /abi:setup, /abi:doctor, /abi:report
-
-abi_setup.py            install, verify and report on this machine
-abi_config.py           where assets live; abi_weights.py caches them
-abi_tools.py            the tools read out of claude_agent.py, once
-abi_cli.py              python -m abi_cli <tool> --flags
-abi_mcp.py              MCP over stdio
-abi_tap_annotation.py   TAP's per-residue patch annotation
-abi_report/             HTML reports: a run, or TAP's patch map
-
-tests/                   skill-check + benchmark prompts, regression + timing
-outputs/                 run directories (state.json, results, structures, logs)
-```
-
 ## The research branch
 
 All benchmarking and research materials are available on the
@@ -480,10 +405,3 @@ to them.
 ## Citation
 
 *To be added.*
-
-## Not for clinical use
-
-AbI is a research tool. It reports what the models predict, not what a molecule
-will do in an animal or a person. Nothing it produces has been experimentally
-validated by AbI itself, and no output of it is a substitute for laboratory
-characterisation.
