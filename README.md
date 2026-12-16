@@ -7,10 +7,7 @@ optimisation workflows.
 
 No programming experience is required.
 
-<!-- VIDEO: upload AbI_demo.mp4 in GitHub's README editor (drag it into the
-     text box) and replace the line below with the URL GitHub inserts,
-     https://github.com/user-attachments/assets/..., on a line of its own. -->
-https://github.com/user-attachments/assets/REPLACE-WITH-UPLOADED-VIDEO-ID
+https://github.com/user-attachments/assets/fc7f7757-e9e8-467e-87db-228c232f09a5
 
 ## Quick start
 
