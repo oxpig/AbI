@@ -543,11 +543,18 @@ HOLD_WAIT = 20.0
 #: that for 20 s and then answering with the empty template replaced a drawn
 #: panel with "no run reached it". So once there is a page to fall back on,
 #: the wait is short and the answer is that page.
-#: Measured: the host reads the slot about six seconds before it sends the
-#: call, so a short wait answers with the *previous* run's page and the
-#: panel shows stale data. Long enough for the call to arrive, short enough
-#: that a slot no call will fill still falls back.
-HOLD_WAIT_FILLED = 15.0
+#: Measured: the host reads the slot before it sends the call, and the gap
+#: is not small or steady -- 2 s, 6 s, and 17 s on three consecutive calls,
+#: because it widens with however long the model takes between naming the
+#: tool and sending it. Answer too early and the panel draws the *previous*
+#: run, which reads as a bug in the run rather than a race: the user sees a
+#: colouring "not run" that the run in fact carries.
+#:
+#: So the wait is generous. It costs nothing when a call is coming, and in
+#: the other case -- a slot the host asks for after a call, which no call
+#: will ever fill -- the fallback is the page already on screen, so waiting
+#: longer changes nothing the user can see.
+HOLD_WAIT_FILLED = 45.0
 
 
 def _trace(text: str) -> None:
