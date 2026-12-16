@@ -550,11 +550,12 @@ HOLD_WAIT = 20.0
 #: run, which reads as a bug in the run rather than a race: the user sees a
 #: colouring "not run" that the run in fact carries.
 #:
-#: So the wait is generous. It costs nothing when a call is coming, and in
-#: the other case -- a slot the host asks for after a call, which no call
-#: will ever fill -- the fallback is the page already on screen, so waiting
-#: longer changes nothing the user can see.
-HOLD_WAIT_FILLED = 45.0
+#: The ceiling is the host's own patience: it cancels a `resources/read`
+#: exactly 30 seconds in and draws "Couldn't load this widget". A hold
+#: longer than that never answers at all, which is worse than answering
+#: with the previous run. So: comfortably past the widest gap measured,
+#: comfortably inside the host's 30.
+HOLD_WAIT_FILLED = 25.0
 
 
 def _trace(text: str) -> None:
